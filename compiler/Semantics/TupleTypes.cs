@@ -59,7 +59,24 @@ internal sealed partial class SemanticType
         }
         for (int index = 0; index < Components.Count; index += 1)
         {
-            if (Components[index].Component != components[index])
+            SemanticType component = Components[index].Component!;
+            if (Kind == SemanticTypeKind.Union)
+            {
+                bool found = false;
+                foreach (SemanticType requested in components)
+                {
+                    if (requested == component)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    return false;
+                }
+            }
+            else if (component != components[index])
             {
                 return false;
             }
@@ -77,7 +94,24 @@ internal sealed partial class SemanticType
         }
         for (int index = 0; index < Components.Count; index += 1)
         {
-            if (Components[index].Component != other.Components[index].Component)
+            SemanticType component = Components[index].Component!;
+            if (Kind == SemanticTypeKind.Union)
+            {
+                bool found = false;
+                foreach (SemanticTypeComponent candidate in other.Components)
+                {
+                    if (candidate.Component == component)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    return false;
+                }
+            }
+            else if (component != other.Components[index].Component)
             {
                 return false;
             }
@@ -85,23 +119,37 @@ internal sealed partial class SemanticType
         return true;
     }
 
-    internal partial SemanticType(SemanticAnalysis analysis, IReadOnlyList<SemanticType> components)
+    internal partial SemanticType(SemanticAnalysis analysis, IReadOnlyList<SemanticType> components,
+        SemanticTypeKind kind)
     {
-        if (analysis.Destroyed || analysis.Compilation is null || components.Count == 0)
+        if (analysis.Destroyed || analysis.Compilation is null || components.Count == 0
+            || kind is not (SemanticTypeKind.Tuple or SemanticTypeKind.Union)
+            || (kind == SemanticTypeKind.Union && components.Count < 2))
         {
-            throw new InvalidOperationException("Invalid tuple owner or empty tuple key.");
+            throw new InvalidOperationException("Invalid structural type owner or component key.");
         }
         // Validate the complete request before establishing any relationships.
         foreach (SemanticType component in components)
         {
             if (component.Destroyed || component.Analysis != analysis)
             {
-                throw new InvalidOperationException("Invalid tuple component.");
+                throw new InvalidOperationException("Invalid structural type component.");
             }
         }
-        Kind = SemanticTypeKind.Tuple;
+        if (kind == SemanticTypeKind.Union)
+        {
+            HashSet<SemanticType> unique = new();
+            foreach (SemanticType component in components)
+            {
+                if (component.Kind == SemanticTypeKind.Union || !unique.Add(component))
+                {
+                    throw new InvalidOperationException("A union key must be flattened and distinct.");
+                }
+            }
+        }
+        Kind = kind;
         ScalarTag = ScalarKind.Unit;
-        Hash = TupleHash(components);
+        Hash = kind == SemanticTypeKind.Tuple ? TupleHash(components) : UnionHash(components);
         try
         {
             foreach (SemanticType component in components)
@@ -133,48 +181,48 @@ internal sealed partial class SemanticType
 
     internal partial void AddComponent(SemanticTypeComponent link, SemanticType component)
     {
-        if (Destroyed || Kind != SemanticTypeKind.Tuple || Analysis is not null
-            || link.Tuple is not null || link.Component is not null
+        if (Destroyed || Kind is not (SemanticTypeKind.Tuple or SemanticTypeKind.Union) || Analysis is not null
+            || link.Container is not null || link.Component is not null
             || component.Destroyed || component.Analysis is null || component.Analysis.Destroyed
             || (Components.Count != 0
                 && Components[0].Component!.Analysis != component.Analysis))
         {
-            throw new InvalidOperationException("Cannot change a published tuple key or attach an invalid component.");
+            throw new InvalidOperationException("Cannot change a published structural key or attach an invalid component.");
         }
         Components.EnsureCapacity(Components.Count + 1);
         component.ComponentUses.EnsureCapacity(component.ComponentUses.Count + 1);
         Components.Add(link);
         component.ComponentUses.Add(link);
-        link.Tuple = this;
+        link.Container = this;
         link.Component = component;
     }
 
     internal partial void RemoveComponent(SemanticTypeComponent link)
     {
         SemanticType? component = link.Component;
-        if (!Destroyed || link.Tuple != this || component is null
+        if (!Destroyed || link.Container != this || component is null
             || !Components.Contains(link) || !component.ComponentUses.Contains(link))
         {
-            throw new InvalidOperationException("Cannot remove a live tuple key component or an unrelated link.");
+            throw new InvalidOperationException("Cannot remove a live structural key component or an unrelated link.");
         }
         Components.Remove(link);
         component.ComponentUses.Remove(link);
-        link.Tuple = null;
+        link.Container = null;
         link.Component = null;
     }
 }
 
 internal sealed partial class SemanticTypeComponent
 {
-    internal partial SemanticTypeComponent(SemanticType tuple, SemanticType component)
+    internal partial SemanticTypeComponent(SemanticType container, SemanticType component)
     {
-        tuple.AddComponent(this, component);
+        container.AddComponent(this, component);
     }
 
     internal partial void Destroy()
     {
-        // The tuple owns the occurrence. Detaching it never deletes the shared
-        // component; component retirement instead asks dependent tuples to retire.
-        Tuple?.RemoveComponent(this);
+        // The container owns the link. Detaching it never deletes the shared
+        // component; component retirement asks dependent containers to retire.
+        Container?.RemoveComponent(this);
     }
 }

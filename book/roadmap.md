@@ -68,20 +68,22 @@ Demonstrated lists cover owning and reference memberships, independent bindings,
 
 ## Future chapter sequence — current planning order
 
-After completing and accepting Chapter 13, use this dependency order. Only Chapter
-14 has a fixed number; later topics may split into chapters when development earns
-that boundary. This supersedes the older broad sketch in the book index.
+Chapters 13 through 15 are implemented and accepted;
+later topics may split into chapters when development earns that boundary. This
+supersedes the older broad sketch in the book index.
 
 1. **Chapter 14: single-threaded safety closure.** Ordinary containers own counted
    elements, including values read from participant links; layout-specific handles
    and the focused lifetime/ownership audit support the safety boundary. Mandatory
    relationship construction is deferred beyond this book.
-2. **Enums, tagged unions, and pattern matching.** Implement active-variant storage,
+2. **Chapter 15: enums, tagged unions, and pattern matching.** Implement active-variant storage,
    construction, discriminant checking, exhaustive matching, payload binding,
    copying/moving and destruction of only the active payload. Include generic
    tagged types needed for Result<T>; do not make compiler clients maintain a
    disconnected tag and payload convention. Existing language contracts guide the
-   work; enum parsing is not semantic or runtime implementation.
+   work; enum parsing is not semantic or runtime implementation. Ordinary payload
+   bindings are immutable copies. Explicit borrowed-payload patterns are deferred
+   beyond this chapter; their future lifetime guarantees remain in the spec.
 3. **Generators and iteration.** Ordinary reusable traversal, then explicit safe
    current-item destruction with cleanup on early exit. Split safe traversal if
    needed; read-only graph algorithms need not wait for deletion-safe iteration.

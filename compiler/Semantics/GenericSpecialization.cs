@@ -8,7 +8,7 @@ internal sealed partial class GenericSpecialization
     internal partial GenericSpecialization(SemanticSymbol template, IReadOnlyList<SemanticType> types)
     {
         SemanticAnalysis? analysis = template.Scope?.Analysis;
-        if (template.Destroyed || template.Kind != SymbolKind.Function
+        if (template.Destroyed || template.Kind is not (SymbolKind.Function or SymbolKind.Enum)
             || template.Specialization is not null || template.Declaration is null
             || template.GenericParameters()?.ChildCount() != types.Count
             || analysis is null || analysis.Destroyed)
@@ -49,7 +49,7 @@ internal sealed partial class GenericSpecialization
                 }
                 pending.Push((frame.Original, frame.Copy, frame.Next + 1));
                 SyntaxNode original = frame.Original.ChildAt(frame.Next);
-                // Concrete bindings live in the callable's private scope.
+                // Concrete bindings live in the declaration's private scope.
                 if (frame.Original == sourceRoot && original.Kind == SyntaxKind.TypeParameters)
                 {
                     continue;
@@ -89,7 +89,7 @@ internal sealed partial class GenericSpecialization
 
     internal partial void AddBinding(GenericBinding binding, SemanticType type)
     {
-        if (Destroyed || Analysis is null || Nodes.Count != 0 || Function is not null
+        if (Destroyed || Analysis is null || Nodes.Count != 0 || Declaration is not null
             || type.Destroyed || type.Analysis != Analysis
             || binding.Destroyed || binding.Specialization is not null || binding.Type is not null)
         {
@@ -116,7 +116,7 @@ internal sealed partial class GenericSpecialization
     {
         // This is construction admission, not ownership transfer. An existing
         // source member may be original parsed syntax and must never be adopted.
-        if (Destroyed || Analysis is null || Analysis.Destroyed || Function is not null
+        if (Destroyed || Analysis is null || Analysis.Destroyed || Declaration is not null
             || source.Destroyed || source.Parent != Analysis.Compilation
             || node.Destroyed || node.Specialization is not null || node.MultiClass is not null || node.Source is not null
             || node.Parent is not null || node.ChildCount() != 0
@@ -157,28 +157,28 @@ internal sealed partial class GenericSpecialization
         scope.Specialization = null;
     }
 
-    internal partial void AddFunction(SemanticSymbol function)
+    internal partial void AddDeclaration(SemanticSymbol declaration)
     {
-        if (Destroyed || Function is not null || function.Destroyed
-            || function.Kind != SymbolKind.Function || function.Specialization is not null
-            || function.Name != Template?.Name
-            || (function.Scope is not null && function.Scope != Template.Scope)
-            || (function.Declaration is not null && function.Declaration != Root()))
+        if (Destroyed || Declaration is not null || declaration.Destroyed
+            || declaration.Kind != Template?.Kind || declaration.Specialization is not null
+            || declaration.Name != Template?.Name
+            || (declaration.Scope is not null && declaration.Scope != Template.Scope)
+            || (declaration.Declaration is not null && declaration.Declaration != Root()))
         {
-            throw new InvalidOperationException("Cannot attach specialized callable.");
+            throw new InvalidOperationException("Cannot attach specialized declaration.");
         }
-        Function = function;
-        function.Specialization = this;
+        Declaration = declaration;
+        declaration.Specialization = this;
     }
 
-    internal partial void RemoveFunction(SemanticSymbol function)
+    internal partial void RemoveDeclaration(SemanticSymbol declaration)
     {
-        if (Function != function || function.Specialization != this || !function.Destroyed)
+        if (Declaration != declaration || declaration.Specialization != this || !declaration.Destroyed)
         {
-            throw new InvalidOperationException("Different specialized callable owner.");
+            throw new InvalidOperationException("Different specialized declaration owner.");
         }
-        Function = null;
-        function.Specialization = null;
+        Declaration = null;
+        declaration.Specialization = null;
     }
 
     internal partial void Destroy()
@@ -188,10 +188,10 @@ internal sealed partial class GenericSpecialization
             return;
         }
         Analysis?.ClearIr();
-        // Mark first: shared-owner cascades may return through the callable,
+        // Mark first: shared-owner cascades may return through the declaration,
         // a binding, or a derived node while this teardown is in progress.
         Destroyed = true;
-        Function?.Destroy();
+        Declaration?.Destroy();
         while (Scopes.Count != 0)
         {
             Scopes[Scopes.Count - 1].Destroy();
@@ -247,9 +247,26 @@ internal sealed partial class SemanticAnalysis
         return null;
     }
 
+    internal partial IEnumerable<GenericSpecialization> ConcreteEnums()
+    {
+        foreach (GenericSpecialization instance in Specializations)
+        {
+            if (instance.Template!.Kind == SymbolKind.Enum)
+            {
+                yield return instance;
+            }
+        }
+    }
+
     internal partial IEnumerable<GenericSpecialization> ConcreteFunctions()
     {
-        return Specializations.AsReadOnly();
+        foreach (GenericSpecialization specialization in Specializations)
+        {
+            if (specialization.Template?.Kind == SymbolKind.Function)
+            {
+                yield return specialization;
+            }
+        }
     }
 
     internal partial void AddSpecialization(GenericSpecialization specialization)
@@ -294,7 +311,7 @@ internal sealed partial class SemanticSymbol
 
     internal partial void AddSpecialization(GenericSpecialization specialization)
     {
-        if (Destroyed || Kind != SymbolKind.Function || specialization.Destroyed
+        if (Destroyed || Kind is not (SymbolKind.Function or SymbolKind.Enum) || specialization.Destroyed
             || specialization.Template is not null || specialization.Analysis != Scope?.Analysis)
         {
             throw new InvalidOperationException("Cannot attach specialization template.");

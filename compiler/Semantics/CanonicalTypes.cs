@@ -8,6 +8,21 @@ namespace Lyric;
 // object, while a miss constructs one object with all dependency links attached.
 internal sealed partial class SemanticAnalysis
 {
+    internal partial IEnumerable<SemanticType> CanonicalTypes()
+    {
+        foreach (List<SemanticType>? bucket in TypeBuckets)
+        {
+            if (bucket is null)
+            {
+                continue;
+            }
+            foreach (SemanticType type in bucket)
+            {
+                yield return type;
+            }
+        }
+    }
+
     internal partial SemanticType ArrayType(SemanticType element)
     {
         if (Destroyed || Compilation is null || element.Destroyed || element.Analysis != this)
@@ -124,7 +139,7 @@ internal sealed partial class SemanticType
         ScalarKind scalar, SemanticType? element, SemanticSymbol? declaration)
     {
         if (analysis.Destroyed || analysis.Compilation is null || !Enum.IsDefined(kind)
-            || kind == SemanticTypeKind.Tuple
+            || kind is SemanticTypeKind.Tuple or SemanticTypeKind.Union
             || !Enum.IsDefined(scalar)
             || (kind is SemanticTypeKind.Array or SemanticTypeKind.Nullable) != (element is not null)
             || (kind == SemanticTypeKind.Nullable
@@ -134,7 +149,7 @@ internal sealed partial class SemanticType
             || (kind != SemanticTypeKind.Scalar && scalar != ScalarKind.Unit)
             || (element is not null && (element.Destroyed || element.Analysis != analysis))
             || (declaration is not null && (declaration.Destroyed
-                || declaration.Kind is not (SymbolKind.Class or SymbolKind.Struct) || declaration.Scope?.Analysis != analysis
+                || declaration.Kind is not (SymbolKind.Class or SymbolKind.Struct or SymbolKind.Enum) || declaration.Scope?.Analysis != analysis
                 || declaration.NominalType is not null)))
         {
             throw new InvalidOperationException("Invalid canonical type payload or owner.");
@@ -351,7 +366,7 @@ internal sealed partial class SemanticType
         // Dependency retirement cascades toward users, never toward components.
         while (ComponentUses.Count != 0)
         {
-            ComponentUses[ComponentUses.Count - 1].Tuple!.Destroy();
+            ComponentUses[ComponentUses.Count - 1].Container!.Destroy();
         }
         while (Components.Count != 0)
         {
@@ -393,7 +408,7 @@ internal sealed partial class SemanticSymbol
 {
     internal partial void AddNominalType(SemanticType type)
     {
-        if (Destroyed || Kind is not (SymbolKind.Class or SymbolKind.Struct) || Scope?.Analysis is null
+        if (Destroyed || Kind is not (SymbolKind.Class or SymbolKind.Struct or SymbolKind.Enum) || Scope?.Analysis is null
             || Scope.Analysis.Destroyed || NominalType is not null || type.Destroyed
             || type.Kind != SemanticTypeKind.Nominal || type.Declaration is not null
             || type.Analysis is not null)

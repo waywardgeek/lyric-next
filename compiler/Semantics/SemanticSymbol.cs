@@ -13,6 +13,17 @@ internal sealed partial class SemanticScope
             // but is not an unqualified lexical namespace.
             if (scope.MemberOwner is not null)
             {
+                // A concrete enum's type parameters are lexical type bindings,
+                // not receiver members. Do not expose its variants or fields.
+                if (scope.MemberOwner.Kind == SymbolKind.Enum
+                    && scope.MemberOwner.Specialization is not null)
+                {
+                    SemanticSymbol? binding = scope.LookupMember(name);
+                    if (binding?.Kind == SymbolKind.Type)
+                    {
+                        return binding;
+                    }
+                }
                 continue;
             }
             SemanticSymbol? symbol = scope.LookupMember(name);
@@ -334,11 +345,11 @@ internal sealed partial class SemanticSymbol
         }
         if (specialization is not null
             && (specialization.Destroyed || specialization.Analysis != analysis
-                || specialization.Template?.Scope != scope || specialization.Function is not null
-                || kind != SymbolKind.Function || name != specialization.Template.Name
+                || specialization.Template?.Scope != scope || specialization.Declaration is not null
+                || kind != specialization.Template.Kind || name != specialization.Template.Name
                 || declaration != specialization.Root()))
         {
-            throw new InvalidOperationException("Invalid specialized callable parents.");
+            throw new InvalidOperationException("Invalid specialized declaration parents.");
         }
         if (multiClass is not null
             && (specialization is not null || multiClass.Destroyed || multiClass.Analysis != analysis
@@ -372,7 +383,7 @@ internal sealed partial class SemanticSymbol
         Kind = kind;
         Builtin = builtin;
         Mutable = mutable;
-        specialization?.AddFunction(this);
+        specialization?.AddDeclaration(this);
         try
         {
             scope.AddSymbol(this, declaration);
@@ -433,7 +444,7 @@ internal sealed partial class SemanticSymbol
         }
         Destroyed = true;
         Scope?.RemoveSymbol(this);
-        Specialization?.RemoveFunction(this);
+        Specialization?.RemoveDeclaration(this);
         MultiClass?.RemoveContribution(this);
     }
 }

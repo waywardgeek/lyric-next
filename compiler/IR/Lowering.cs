@@ -63,7 +63,7 @@ internal sealed partial class Compilation
                         }
                         continue;
                     }
-                    if (declaration.Kind is SyntaxKind.Interface or SyntaxKind.Impl)
+                    if (declaration.Kind is SyntaxKind.Interface or SyntaxKind.Impl or SyntaxKind.Enum)
                     {
                         // Their concrete contributions were discovered through
                         // the owning classes; templates have no executable body.
@@ -89,7 +89,7 @@ internal sealed partial class Compilation
             }
             foreach (GenericSpecialization specialization in Analysis.ConcreteFunctions())
             {
-                SemanticSymbol function = specialization.Function!;
+                SemanticSymbol function = specialization.Declaration!;
                 SupportedType(function.Type!, function.Declaration!);
                 _ = new IrFunction(program, function);
             }
@@ -311,8 +311,8 @@ internal sealed partial class Compilation
             }
             IrKind ReadKind(SemanticType type)
             {
-                if (type.ArrayDepth > 0 || type.Kind == SemanticTypeKind.Tuple
-                    || type.Declaration?.Kind == SymbolKind.Struct)
+                if (type.ArrayDepth > 0 || type.Kind is SemanticTypeKind.Tuple or SemanticTypeKind.Union
+                    || type.Declaration?.Kind is SymbolKind.Struct or SymbolKind.Enum)
                 {
                     return IrKind.Copy;
                 }
@@ -325,6 +325,14 @@ internal sealed partial class Compilation
                 if (type.Kind == SemanticTypeKind.Tuple)
                 {
                     return IrKind.DropTuple;
+                }
+                if (type.Kind == SemanticTypeKind.Union)
+                {
+                    return IrKind.DropUnion;
+                }
+                if (type.Declaration?.Kind == SymbolKind.Enum)
+                {
+                    return IrKind.DropEnum;
                 }
                 if (type.Declaration?.Kind == SymbolKind.Struct)
                 {
@@ -343,7 +351,8 @@ internal sealed partial class Compilation
                 bool borrowedLocal = kind == IrKind.Local
                     && declaration.BorrowsParticipantLocal(symbol);
                 if (registerOwner && !borrowedLocal && Owned(type) && (kind is IrKind.Local or IrKind.Copy or IrKind.Ref
-                    or IrKind.NewArray or IrKind.NewTuple or IrKind.NewStruct or IrKind.NewObject
+                    or IrKind.NewArray or IrKind.NewTuple or IrKind.NewStruct or IrKind.EnumValue or IrKind.EnumPayload
+                    or IrKind.UnionValue or IrKind.UnionPayload or IrKind.NewObject
                     or IrKind.Call or IrKind.NullHandle or IrKind.WrapNullable or IrKind.UnwrapNullable
                     || kind == IrKind.CallInitializer && result == IrResult.Value))
                 {
@@ -404,7 +413,7 @@ internal sealed partial class Compilation
                     }
                 }
             }
-            void Cleanup(IrNode output, IrNode scope, SyntaxNode origin)
+            void Cleanup(IrNode output, IrNode scope, SyntaxNode origin, int firstOwner = 0)
             {
                 if (!owners.TryGetValue(scope, out List<IrNode>? list))
                 {
@@ -412,7 +421,7 @@ internal sealed partial class Compilation
                 }
                 // Preserve reverse declaration order, as in the existing emitter.
                 // Empty holders are valid: transfers have already cleared them.
-                for (int i = list.Count - 1; i >= 0; i -= 1)
+                for (int i = list.Count - 1; i >= firstOwner; i -= 1)
                 {
                     IrNode release = Add(output,
                         DropKind(list[i].Type!), origin);
@@ -438,6 +447,84 @@ internal sealed partial class Compilation
                 if (value.Type == type)
                 {
                     return value;
+                }
+                if (SemanticTypes.CanWidenUnion(value.Type!, type))
+                {
+                    // Source and destination may assign different internal tags.
+                    // Test the saved source once per branch and re-inject its exact
+                    // payload; never copy tags between canonical union layouts.
+                    SemanticType source = value.Type!;
+                    IrNode current = region;
+                    List<(IrNode Choice, IrNode Otherwise)> joins = new();
+                    for (int index = 0; index < source.ComponentCount(); index++)
+                    {
+                        IrNode selected = current;
+                        if (index + 1 < source.ComponentCount())
+                        {
+                            IrNode test = Add(current, IrKind.UnionIs, origin,
+                                Analysis!.ScalarType(ScalarKind.Bool), IrResult.Value,
+                                literal: new IrLiteral(index));
+                            Input(test, value);
+                            IrNode choice = Add(current, IrKind.If, origin, type, IrResult.Value);
+                            Input(choice, test);
+                            selected = Region(choice, IrRole.Then, origin);
+                            IrNode otherwise = Region(choice, IrRole.Else, origin);
+                            joins.Add((choice, otherwise));
+                            current = otherwise;
+                        }
+                        SemanticType payloadType = source.ComponentAt(index);
+                        IrNode payload = Add(selected, IrKind.UnionPayload, origin,
+                            payloadType, IrResult.Value, literal: new IrLiteral(index));
+                        Input(payload, value);
+                        // Subset widening maps exact identities, not compatible
+                        // injection. A destination may contain both T and T?.
+                        int targetIndex = SemanticTypes.UnionAlternativeIndex(payloadType, type);
+                        IrNode transferredPayload = Transfer(selected, origin, payload);
+                        IrNode wrappedPayload = Add(selected, IrKind.UnionValue, origin,
+                            type, IrResult.Value, literal: new IrLiteral(targetIndex));
+                        Input(wrappedPayload, transferredPayload);
+                        End(selected, IrKind.Yield, origin, wrappedPayload, type);
+                    }
+                    // The innermost else already yields the final payload. Outer
+                    // else regions yield their nested decision, from inside out.
+                    for (int index = joins.Count - 2; index >= 0; index--)
+                    {
+                        End(joins[index].Otherwise, IrKind.Yield, origin,
+                            joins[index + 1].Choice, type);
+                    }
+                    return joins[0].Choice;
+                }
+                int alternative = SemanticTypes.UnionInjectionIndex(value.Type!, type);
+                if (alternative >= 0)
+                {
+                    // Convert the already-evaluated source before installing its
+                    // descriptor. Nullable conversion transfers the same owner.
+                    SemanticType payloadType = type.ComponentAt(alternative);
+                    IrNode convertedPayload = Widen(region, origin, value, payloadType);
+                    IrNode payload = Transfer(region, origin, convertedPayload);
+                    IrNode wrapped = Add(region, IrKind.UnionValue, origin, type,
+                        IrResult.Value, literal: new IrLiteral(alternative));
+                    Input(wrapped, payload);
+                    return wrapped;
+                }
+                SemanticSymbol? variant = SemanticTypes.WrappingVariant(value.Type!, type);
+                if (variant is not null)
+                {
+                    // The operand is already evaluated. Injection builds a tagged
+                    // value, never a numeric cast or a second source evaluation.
+                    // Selection guarantees exactly one field and at most a direct
+                    // nullable conversion. Convert before publishing the payload.
+                    SemanticType payloadType = value.Type!;
+                    foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                    {
+                        payloadType = field.Type!;
+                    }
+                    IrNode convertedPayload = Widen(region, origin, value, payloadType);
+                    IrNode payload = Transfer(region, origin, convertedPayload);
+                    IrNode wrapped = Add(region, IrKind.EnumValue, origin, type,
+                        IrResult.Value, symbol: variant);
+                    Input(wrapped, payload);
+                    return wrapped;
                 }
                 if (!SemanticTypes.CanWiden(value.Type!, type))
                 {
@@ -617,6 +704,15 @@ internal sealed partial class Compilation
                 {
                     SemanticFact fact = node.Fact!;
                     SupportedType(fact.Type, node);
+                    if (node.Kind is SyntaxKind.Name or SyntaxKind.Member
+                        && fact.Symbol?.Kind == SymbolKind.Variant)
+                    {
+                        // The checker admits this spelling only for zero payloads.
+                        // Keep the ordinary enum result ownership and cleanup path.
+                        done(Add(region, IrKind.EnumValue, node, fact.Type,
+                            IrResult.Value, symbol: fact.Symbol));
+                        return;
+                    }
                     if (fact.IntegerConstant is not null)
                     {
                         done(Add(region, IrKind.Constant, node, fact.Type, IrResult.Value,
@@ -739,8 +835,450 @@ internal sealed partial class Compilation
                         case SyntaxKind.Group:
                             Expression(node.ChildAt(0), region, loop, done);
                             return;
+                        case SyntaxKind.VariantTest:
+                            // Inspect only the tag of the once-evaluated subject.
+                            // Its normal owning region retains responsibility for cleanup.
+                            Expression(node.ChildAt(0), region, loop, subject =>
+                            {
+                                IrNode test = Add(region, IrKind.EnumIs, node, fact.Type,
+                                    IrResult.Value, symbol: fact.Symbol);
+                                Input(test, subject);
+                                done(test);
+                            });
+                            return;
                         case SyntaxKind.MatchType:
                             SelectedBlock(node, region, loop, done);
+                            return;
+                        case SyntaxKind.Match:
+                            Expression(node.ChildAt(0), region, loop, scrutinee =>
+                            {
+                                SemanticType boolean = Analysis!.ScalarType(ScalarKind.Bool);
+                                void Arm(int armIndex, IrNode destination, Action<IrNode> finished)
+                                {
+                                    SyntaxNode arm = node.ChildAt(armIndex);
+                                    SyntaxNode body = arm.ChildAt(arm.ChildCount() - 1);
+                                    List<IrNode> bindings = new();
+                                    SyntaxNode first = node.ChildAt(armIndex).ChildAt(0).ChildAt(0);
+                                    void DeclareBinding(SyntaxNode binding)
+                                    {
+                                        if (binding.Fact?.Symbol?.Kind == SymbolKind.Variant)
+                                        {
+                                            if (binding.ChildCount() == 2)
+                                            {
+                                                SyntaxNode arguments = binding.ChildAt(1);
+                                                for (int index = 0; index < arguments.ChildCount(); index += 1)
+                                                {
+                                                    DeclareBinding(arguments.ChildAt(index));
+                                                }
+                                            }
+                                            return;
+                                        }
+                                        if (binding.Kind is SyntaxKind.Wildcard or SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative)
+                                        {
+                                            return;
+                                        }
+                                        if (binding.Kind == SyntaxKind.PatternTuple)
+                                        {
+                                            for (int index = 0; index < binding.ChildCount(); index += 1)
+                                            {
+                                                DeclareBinding(binding.ChildAt(index));
+                                            }
+                                            return;
+                                        }
+                                        SemanticSymbol symbol = binding.Fact!.Symbol!;
+                                        IrNode holder = Add(destination, IrKind.Local, binding,
+                                            symbol.Type, IrResult.Address, symbol: symbol,
+                                            registerOwner: false);
+                                        storage.Add(symbol, holder);
+                                        bindings.Add(holder);
+                                    }
+                                    if (first.Kind is SyntaxKind.PatternTuple or SyntaxKind.PatternTyped
+                                        || first.Fact?.Symbol?.Kind == SymbolKind.Local)
+                                    {
+                                        DeclareBinding(first);
+                                    }
+                                    else if (first.ChildCount() == 2)
+                                    {
+                                        for (int index = 0; index < first.ChildAt(1).ChildCount(); index += 1)
+                                        {
+                                            DeclareBinding(first.ChildAt(1).ChildAt(index));
+                                        }
+                                    }
+                                    void OwnBindings(IrNode owner)
+                                    {
+                                        foreach (IrNode holder in bindings)
+                                        {
+                                            if (Owned(holder.Type!))
+                                            {
+                                                Own(owner, holder);
+                                            }
+                                        }
+                                    }
+                                    // Short-circuit alternatives before evaluating the guard.
+                                    // Each extraction uses its own variant fields, but writes
+                                    // the same arm locals. A false guard never retries a pattern.
+                                    void Select(int index, IrNode output, Action<IrNode> selected)
+                                    {
+                                        SyntaxNode pattern = node.ChildAt(armIndex).ChildAt(0).ChildAt(index);
+                                        if (pattern.Kind == SyntaxKind.Wildcard)
+                                        {
+                                            selected(Add(output, IrKind.Constant, pattern, boolean,
+                                                IrResult.Value, literal: new IrLiteral(true)));
+                                            return;
+                                        }
+                                        // Test selective leaves before installing any owning
+                                        // bindings. Failed alternatives leave shared holders empty.
+                                        void TestLeaves(SyntaxNode part, IrNode value, IrNode output,
+                                            List<IrNode> tests)
+                                        {
+                                            if (part.Kind == SyntaxKind.PatternTyped)
+                                            {
+                                                // Selection reads only the tag. Copy the payload later,
+                                                // after all structural tests for this alternative succeed.
+                                                IrNode subject = value;
+                                                if (value.Result == IrResult.Address)
+                                                {
+                                                    subject = Add(output, IrKind.Load, part, value.Type, IrResult.Value);
+                                                    Input(subject, value);
+                                                }
+                                                int alternative = SemanticTypes.UnionAlternativeIndex(part.Fact!.Type, subject.Type!);
+                                                IrNode tag = Add(output, IrKind.UnionIs, part, boolean,
+                                                    IrResult.Value, literal: new IrLiteral(alternative));
+                                                Input(tag, subject);
+                                                tests.Add(tag);
+                                                return;
+                                            }
+                                            if (part.Fact?.Symbol?.Kind == SymbolKind.Variant)
+                                            {
+                                                // Every nested payload read is dominated by its own
+                                                // tag check. Temporary copies die before this test
+                                                // yields; successful leaf bindings are copied later.
+                                                IrNode subject = value;
+                                                if (value.Result == IrResult.Address)
+                                                {
+                                                    subject = Add(output, IrKind.Load, part, value.Type, IrResult.Value);
+                                                    Input(subject, value);
+                                                }
+                                                IrNode tag = Add(output, IrKind.EnumIs, part, boolean,
+                                                    IrResult.Value, symbol: part.Fact.Symbol);
+                                                Input(tag, subject);
+                                                IrNode choice = Add(output, IrKind.If, part, boolean, IrResult.Value);
+                                                Input(choice, tag);
+                                                IrNode yes = Region(choice, IrRole.Then, part);
+                                                IrNode no = Region(choice, IrRole.Else, part);
+                                                IrNode rejected = Add(no, IrKind.Constant, part, boolean,
+                                                    IrResult.Value, literal: new IrLiteral(false));
+                                                End(no, IrKind.Yield, part, rejected, boolean);
+                                                List<IrNode> nestedTests = new();
+                                                List<SemanticSymbol> fields = new(part.Fact.Symbol.MemberScope!.Fields());
+                                                for (int index = 0; index < fields.Count; index += 1)
+                                                {
+                                                    SyntaxNode child = part.ChildAt(1).ChildAt(index);
+                                                    if (child.Kind is SyntaxKind.Wildcard
+                                                        || child.Fact?.Symbol?.Kind == SymbolKind.Local)
+                                                    {
+                                                        continue;
+                                                    }
+                                                    IrNode payload = Add(yes, IrKind.EnumPayload, child,
+                                                        fields[index].Type, IrResult.Value, symbol: fields[index]);
+                                                    Input(payload, subject);
+                                                    TestLeaves(child, payload, yes, nestedTests);
+                                                }
+                                                IrNode All(int index, IrNode region)
+                                                {
+                                                    if (index == nestedTests.Count)
+                                                    {
+                                                        return Add(region, IrKind.Constant, part, boolean,
+                                                            IrResult.Value, literal: new IrLiteral(true));
+                                                    }
+                                                    IrNode both = Add(region, IrKind.If, part, boolean, IrResult.Value);
+                                                    Input(both, nestedTests[index]);
+                                                    IrNode next = Region(both, IrRole.Then, part);
+                                                    IrNode failed = Region(both, IrRole.Else, part);
+                                                    IrNode rest = All(index + 1, next);
+                                                    End(next, IrKind.Yield, part, rest, boolean);
+                                                    IrNode negative = Add(failed, IrKind.Constant, part, boolean,
+                                                        IrResult.Value, literal: new IrLiteral(false));
+                                                    End(failed, IrKind.Yield, part, negative, boolean);
+                                                    return both;
+                                                }
+                                                IrNode result = All(0, yes);
+                                                Cleanup(yes, yes, part);
+                                                End(yes, IrKind.Yield, part, result, boolean);
+                                                tests.Add(choice);
+                                                return;
+                                            }
+                                            if (part.Kind is SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative)
+                                            {
+                                                SemanticType literalType = part.Fact!.Type;
+                                                if (value.Result == IrResult.Address)
+                                                {
+                                                    IrNode loaded = Add(output, IrKind.Load, part, literalType, IrResult.Value);
+                                                    Input(loaded, value);
+                                                    value = loaded;
+                                                }
+                                                // Compare decoded content without allocating a literal array. The
+                                                // length branch dominates every byte read, including in unsafe code.
+                                                if (Text(part).StartsWith("\"", StringComparison.Ordinal))
+                                                {
+                                                    byte[] bytes = part.Source!.LiteralBytes(part.TextOffset, part.TextLength).ToArray();
+                                                    SemanticType sizeType = Analysis!.ScalarType(ScalarKind.U64);
+                                                    SemanticType byteType = Analysis!.ScalarType(ScalarKind.U8);
+                                                    IrNode length = Add(output, IrKind.ArrayLength, part, sizeType, IrResult.Value);
+                                                    Input(length, value);
+                                                    IrNode wanted = Add(output, IrKind.Constant, part, sizeType, IrResult.Value,
+                                                        literal: new IrLiteral(new System.Numerics.BigInteger(bytes.Length)));
+                                                    IrNode sameLength = Add(output, IrKind.Binary, part, boolean, IrResult.Value, operation: "==");
+                                                    Input(sameLength, length);
+                                                    Input(sameLength, wanted);
+                                                    IrNode choice = Add(output, IrKind.If, part, boolean, IrResult.Value);
+                                                    Input(choice, sameLength);
+                                                    IrNode yes = Region(choice, IrRole.Then, part);
+                                                    IrNode no = Region(choice, IrRole.Else, part);
+                                                    IrNode rejected = Add(no, IrKind.Constant, part, boolean, IrResult.Value,
+                                                        literal: new IrLiteral(false));
+                                                    End(no, IrKind.Yield, part, rejected, boolean);
+                                                    IrNode allBytesEqual = Add(yes, IrKind.Constant, part, boolean, IrResult.Value,
+                                                        literal: new IrLiteral(true));
+                                                    for (int index = 0; index < bytes.Length; index += 1)
+                                                    {
+                                                        IrNode offset = Add(yes, IrKind.Constant, part, sizeType, IrResult.Value,
+                                                            literal: new IrLiteral(new System.Numerics.BigInteger(index)));
+                                                        IrNode address = Add(yes, IrKind.SelectIndex, part, byteType, IrResult.Address);
+                                                        Input(address, value);
+                                                        Input(address, offset);
+                                                        IrNode actual = Add(yes, IrKind.Load, part, byteType, IrResult.Value);
+                                                        Input(actual, address);
+                                                        IrNode expectedByte = Add(yes, IrKind.Constant, part, byteType, IrResult.Value,
+                                                            literal: new IrLiteral(new System.Numerics.BigInteger(bytes[index])));
+                                                        IrNode byteEqual = Add(yes, IrKind.Binary, part, boolean, IrResult.Value, operation: "==");
+                                                        Input(byteEqual, actual);
+                                                        Input(byteEqual, expectedByte);
+                                                        IrNode combined = Add(yes, IrKind.If, part, boolean, IrResult.Value);
+                                                        Input(combined, allBytesEqual);
+                                                        IrNode matched = Region(combined, IrRole.Then, part);
+                                                        IrNode mismatched = Region(combined, IrRole.Else, part);
+                                                        End(matched, IrKind.Yield, part, byteEqual, boolean);
+                                                        IrNode unequal = Add(mismatched, IrKind.Constant, part, boolean,
+                                                            IrResult.Value, literal: new IrLiteral(false));
+                                                        End(mismatched, IrKind.Yield, part, unequal, boolean);
+                                                        allBytesEqual = combined;
+                                                    }
+                                                    End(yes, IrKind.Yield, part, allBytesEqual, boolean);
+                                                    tests.Add(choice);
+                                                    return;
+                                                }
+                                                IrNode expected;
+                                                if (Text(part) == "null")
+                                                {
+                                                    // Use the normal typed null handle so each C layout
+                                                    // supplies its own null representation.
+                                                    expected = Add(output, IrKind.NullHandle, part,
+                                                        literalType, IrResult.Value);
+                                                }
+                                                else
+                                                {
+                                                    IrLiteral literal = part.Fact!.IntegerConstant is { } integer
+                                                        ? new IrLiteral(integer)
+                                                        : new IrLiteral(Text(part) == "true");
+                                                    expected = Add(output, IrKind.Constant, part, literalType,
+                                                        IrResult.Value, literal: literal);
+                                                }
+                                                IrNode equal = Add(output, IrKind.Binary, part, boolean,
+                                                    IrResult.Value, operation: "==");
+                                                Input(equal, value);
+                                                Input(equal, expected);
+                                                tests.Add(equal);
+                                            }
+                                            else if (part.Kind == SyntaxKind.PatternTuple)
+                                            {
+                                                for (int index = 0; index < part.ChildCount(); index += 1)
+                                                {
+                                                    SyntaxNode child = part.ChildAt(index);
+                                                    if (child.Kind is not (SyntaxKind.PatternTuple or SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative or SyntaxKind.PatternTyped)
+                                                        && child.Fact?.Symbol?.Kind != SymbolKind.Variant)
+                                                    {
+                                                        continue;
+                                                    }
+                                                    IrNode address = TupleAddress(output, child, value, index);
+                                                    TestLeaves(child, address, output, tests);
+                                                }
+                                            }
+                                        }
+                                        void Payload(IrNode output, Action<IrNode> selected)
+                                        {
+                                            // Tuple selection can share an enclosing region. Only
+                                            // release owners introduced by this selection itself.
+                                            int firstTemporary = owners.TryGetValue(output, out List<IrNode>? priorOwners)
+                                                ? priorOwners.Count : 0;
+                                            List<IrNode> tests = new();
+                                            if (pattern.Kind is SyntaxKind.PatternTuple or SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative
+                                                || pattern.Kind == SyntaxKind.PatternTyped)
+                                            {
+                                                TestLeaves(pattern, scrutinee, output, tests);
+                                            }
+                                            else if (pattern.Kind != SyntaxKind.PatternTyped && pattern.ChildCount() == 2)
+                                            {
+                                                List<SemanticSymbol> fields = new(pattern.Fact!.Symbol!.MemberScope!.Fields());
+                                                SyntaxNode arguments = pattern.ChildAt(1);
+                                                for (int index = 0; index < arguments.ChildCount(); index += 1)
+                                                {
+                                                    SyntaxNode part = arguments.ChildAt(index);
+                                                    if (part.Kind is not (SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative or SyntaxKind.PatternTuple)
+                                                        && part.Kind != SyntaxKind.PatternTyped
+                                                        && part.Fact?.Symbol?.Kind != SymbolKind.Variant)
+                                                    {
+                                                        continue;
+                                                    }
+                                                    IrNode value = Add(output, IrKind.EnumPayload, part,
+                                                        fields[index].Type, IrResult.Value, symbol: fields[index]);
+                                                    Input(value, scrutinee);
+                                                    TestLeaves(part, value, output, tests);
+                                                }
+                                            }
+                                            void BindSelected(IrNode target)
+                                            {
+                                                CopyPatternBinding(pattern, scrutinee, target, existingStorage: true);
+                                            }
+                                            void Accept(IrNode target, Action<IrNode> finish)
+                                            {
+                                                int firstCopy = owners.TryGetValue(target, out List<IrNode>? priorCopies)
+                                                    ? priorCopies.Count : 0;
+                                                BindSelected(target);
+                                                Cleanup(target, target, pattern, firstCopy);
+                                                IrNode accepted = Add(target, IrKind.Constant, pattern, boolean,
+                                                    IrResult.Value, literal: new IrLiteral(true));
+                                                finish(accepted);
+                                            }
+                                            void Test(int index, IrNode target, Action<IrNode> finish)
+                                            {
+                                                if (index == tests.Count)
+                                                {
+                                                    Accept(target, finish);
+                                                    return;
+                                                }
+                                                IrNode choice = Add(target, IrKind.If, pattern, boolean, IrResult.Value);
+                                                Input(choice, tests[index]);
+                                                IrNode yes = Region(choice, IrRole.Then, pattern);
+                                                IrNode no = Region(choice, IrRole.Else, pattern);
+                                                IrNode rejected = Add(no, IrKind.Constant, pattern, boolean,
+                                                    IrResult.Value, literal: new IrLiteral(false));
+                                                End(no, IrKind.Yield, pattern, rejected, boolean);
+                                                work.Push(() => finish(choice));
+                                                Test(index + 1, yes,
+                                                    value => End(yes, IrKind.Yield, pattern, value, boolean));
+                                            }
+                                            Test(0, output, value =>
+                                            {
+                                                Cleanup(output, output, pattern, firstTemporary);
+                                                selected(value);
+                                            });
+                                        }
+                                        // Select one alternative structurally. Its guard is evaluated
+                                        // only after this chain succeeds, never once per alternative.
+                                        void Next(IrNode matched)
+                                        {
+                                            IrNode choice = Add(output, IrKind.If, pattern, boolean, IrResult.Value);
+                                            Input(choice, matched);
+                                            IrNode yes = Region(choice, IrRole.Then, pattern);
+                                            IrNode no = Region(choice, IrRole.Else, pattern);
+                                            IrNode accepted = Add(yes, IrKind.Constant, pattern, boolean,
+                                                IrResult.Value, literal: new IrLiteral(true));
+                                            End(yes, IrKind.Yield, pattern, accepted, boolean);
+                                            work.Push(() => selected(choice));
+                                            if (index + 1 < node.ChildAt(armIndex).ChildAt(0).ChildCount())
+                                            {
+                                                Select(index + 1, no,
+                                                    value => End(no, IrKind.Yield, pattern, value, boolean));
+                                            }
+                                            else
+                                            {
+                                                IrNode rejected = Add(no, IrKind.Constant, pattern, boolean,
+                                                    IrResult.Value, literal: new IrLiteral(false));
+                                                End(no, IrKind.Yield, pattern, rejected, boolean);
+                                            }
+                                        }
+                                        if (pattern.Kind is SyntaxKind.PatternTuple or SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative
+                                            || pattern.Kind == SyntaxKind.PatternName
+                                            && pattern.Fact?.Symbol?.Kind == SymbolKind.Local)
+                                        {
+                                            Payload(output, Next);
+                                            return;
+                                        }
+                                        IrNode tag;
+                                        if (pattern.Kind == SyntaxKind.PatternTyped)
+                                        {
+                                            int alternative = SemanticTypes.UnionAlternativeIndex(pattern.Fact!.Type, scrutinee.Type!);
+                                            tag = Add(output, IrKind.UnionIs, pattern, boolean,
+                                                IrResult.Value, literal: new IrLiteral(alternative));
+                                        }
+                                        else
+                                        {
+                                            tag = Add(output, IrKind.EnumIs, pattern, boolean,
+                                                IrResult.Value, symbol: pattern.Fact!.Symbol);
+                                        }
+                                        Input(tag, scrutinee);
+                                        IrNode tagChoice = Add(output, IrKind.If, pattern, boolean, IrResult.Value);
+                                        Input(tagChoice, tag);
+                                        IrNode matching = Region(tagChoice, IrRole.Then, pattern);
+                                        IrNode different = Region(tagChoice, IrRole.Else, pattern);
+                                        IrNode mismatch = Add(different, IrKind.Constant, pattern, boolean,
+                                            IrResult.Value, literal: new IrLiteral(false));
+                                        End(different, IrKind.Yield, pattern, mismatch, boolean);
+                                        work.Push(() => Next(tagChoice));
+                                        Payload(matching,
+                                            value => End(matching, IrKind.Yield, pattern, value, boolean));
+                                    }
+                                    void Choose(IrNode accepted)
+                                    {
+
+                                        if (armIndex == (node.ChildCount() - 1))
+                                        {
+                                            // Exhaustiveness proves this final arm is selected.
+                                            // Selection must still run to initialize its bindings.
+                                            SelectedBlock(node, destination, loop, finished,
+                                                selectedBlock: body, selectedHolders: bindings);
+                                            return;
+                                        }
+                                        IrNode choice = Add(destination, IrKind.If, node, fact.Type, IrResult.Value);
+                                        Input(choice, accepted);
+                                        IrNode yes = Region(choice, IrRole.Then, body);
+                                        IrNode no = Region(choice, IrRole.Else, node);
+                                        OwnBindings(yes);
+                                        OwnBindings(no);
+                                        Cleanup(no, no, arm);
+                                        work.Push(() =>
+                                        {
+                                            if (Owned(fact.Type))
+                                            {
+                                                Own(destination, choice);
+                                            }
+                                            finished(choice);
+                                        });
+                                        work.Push(() => Arm(armIndex + 1, no,
+                                            value => End(no, IrKind.Yield, node, value, fact.Type)));
+                                        Block(body, yes, loop, IrKind.Yield, fact.Type);
+                                    }
+                                    Select(0, destination, matched =>
+                                    {
+                                        if ((node.ChildAt(armIndex).ChildCount() == 3 ? node.ChildAt(armIndex).ChildAt(1).ChildAt(0) : null) is not SyntaxNode guard)
+                                        {
+                                            Choose(matched);
+                                            return;
+                                        }
+                                        IrNode decision = Add(destination, IrKind.If, guard, boolean, IrResult.Value);
+                                        Input(decision, matched);
+                                        IrNode yes = Region(decision, IrRole.Then, guard);
+                                        IrNode no = Region(decision, IrRole.Else, guard);
+                                        IrNode rejected = Add(no, IrKind.Constant, guard, boolean,
+                                            IrResult.Value, literal: new IrLiteral(false));
+                                        End(no, IrKind.Yield, guard, rejected, boolean);
+                                        work.Push(() => Choose(decision));
+                                        Expression(guard, yes, loop, value => End(yes, IrKind.Yield, guard, value, boolean));
+                                    });
+                                }
+                                Arm(1, region, done);
+                            });
                             return;
                         case SyntaxKind.If:
                             Expression(node.ChildAt(0), region, loop, condition =>
@@ -796,6 +1334,34 @@ internal sealed partial class Compilation
                             });
                             return;
                         case SyntaxKind.Call:
+                            if (fact.Symbol?.Kind == SymbolKind.Variant)
+                            {
+                                IrNode[] payload = new IrNode[node.ChildCount() - 1];
+                                List<SemanticSymbol> fields = new(fact.Symbol.MemberScope!.Fields());
+                                work.Push(() =>
+                                {
+                                    // Conversions are executable definitions. Finish them
+                                    // before publishing the instruction that consumes them.
+                                    for (int index = 0; index < payload.Length; index += 1)
+                                    {
+                                        IrNode converted = Widen(region, node, payload[index], fields[index].Type!);
+                                        payload[index] = Transfer(region, node, converted);
+                                    }
+                                    IrNode value = Add(region, IrKind.EnumValue, node, fact.Type,
+                                        IrResult.Value, symbol: fact.Symbol);
+                                    foreach (IrNode component in payload)
+                                    {
+                                        Input(value, component);
+                                    }
+                                    done(value);
+                                });
+                                for (int index = payload.Length - 1; index >= 0; index -= 1)
+                                {
+                                    int slot = index;
+                                    Expression(node.ChildAt(slot + 1), region, loop, value => payload[slot] = value);
+                                }
+                                return;
+                            }
                             if (fact.ClassOperation == ClassOperation.Destroy)
                             {
                                 Expression(node.ChildAt(0).ChildAt(0), region, loop, receiver =>
@@ -1088,22 +1654,147 @@ internal sealed partial class Compilation
                         receiver => arguments[0] = receiver);
                 }
             }
-            void SelectedBlock(SyntaxNode node, IrNode region, IrNode? loop, Action<IrNode> done)
+            IrNode TupleAddress(IrNode target, SyntaxNode origin, IrNode value, int slot)
             {
-                // Compile-time selection has no runtime branch or subject evaluation.
-                // Flatten only its selected block, retaining its lexical cleanup edge.
+                IrNode address = Add(target, IrKind.SelectTuple, origin,
+                    value.Type!.ComponentAt(slot), IrResult.Address,
+                    literal: new IrLiteral(new System.Numerics.BigInteger(slot)));
+                Input(address, value);
+                return address;
+            }
+            // All copied-pattern shapes compose through one walker. Tuple
+            // elements may be addresses; enum and union extraction yields values.
+            void CopyPatternBinding(SyntaxNode binding, IrNode value, IrNode target,
+                bool existingStorage)
+            {
+                if (binding.Kind == SyntaxKind.PatternTyped)
+                {
+                    SemanticSymbol local = binding.Fact!.Symbol!;
+                    IrNode subject = value;
+                    if (value.Result == IrResult.Address)
+                    {
+                        subject = Add(target, IrKind.Load, binding, value.Type, IrResult.Value);
+                        Input(subject, value);
+                    }
+                    int alternative = SemanticTypes.UnionAlternativeIndex(local.Type!, subject.Type!);
+                    IrNode payload = Add(target, IrKind.UnionPayload, binding,
+                        local.Type, IrResult.Value, literal: new IrLiteral(alternative));
+                    Input(payload, subject);
+                    if (!existingStorage)
+                    {
+                        IrNode holder = Add(target, IrKind.Local, binding, local.Type,
+                            IrResult.Address, symbol: local);
+                        storage.Add(local, holder);
+                    }
+                    Store(storage[local], payload, binding, target);
+                    return;
+                }
+                if (binding.Fact?.Symbol?.Kind == SymbolKind.Variant)
+                {
+                    IrNode subject = value;
+                    if (value.Result == IrResult.Address)
+                    {
+                        subject = Add(target, IrKind.Load, binding, value.Type, IrResult.Value);
+                        Input(subject, value);
+                    }
+                    BindEnumPattern(binding, subject, target, existingStorage);
+                    return;
+                }
+                if (binding.Kind is SyntaxKind.Wildcard or SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative)
+                {
+                    return;
+                }
+                if (binding.Kind == SyntaxKind.PatternTuple)
+                {
+                    for (int index = 0; index < binding.ChildCount(); index += 1)
+                    {
+                        SyntaxNode child = binding.ChildAt(index);
+                        if (child.Kind is SyntaxKind.Wildcard or SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative)
+                        {
+                            continue;
+                        }
+                        IrNode address = TupleAddress(target, child, value, index);
+                        CopyPatternBinding(child, address, target, existingStorage);
+                    }
+                    return;
+                }
+                SemanticSymbol symbol = binding.Fact!.Symbol!;
+                IrNode copy = value;
+                if (value.Result == IrResult.Address || Owned(symbol.Type!))
+                {
+                    // Owned copies retain their copy operation; a scalar root
+                    // is already a value, not an address to load.
+                    copy = Add(target, ReadKind(symbol.Type!), binding,
+                        symbol.Type, IrResult.Value);
+                    Input(copy, value);
+                }
+                if (!existingStorage)
+                {
+                    IrNode holder = Add(target, IrKind.Local, binding, symbol.Type,
+                        IrResult.Address, symbol: symbol);
+                    storage.Add(symbol, holder);
+                }
+                Store(storage[symbol], copy, binding, target);
+            }
+            // A pattern binding owns a value copy, not an implicit interior alias.
+            // The checked extraction runs only in the selected arm's region.
+            void BindEnumPattern(SyntaxNode pattern, IrNode scrutinee, IrNode region,
+                bool existingStorage = false)
+            {
+                if (pattern.Fact!.Symbol is not SemanticSymbol variant || pattern.ChildCount() != 2)
+                {
+                    return;
+                }
+                List<SemanticSymbol> fields = new(variant.MemberScope!.Fields());
+                SyntaxNode arguments = pattern.ChildAt(1);
+                for (int index = 0; index < arguments.ChildCount(); index += 1)
+                {
+                    SyntaxNode binding = arguments.ChildAt(index);
+                    if (binding.Kind is SyntaxKind.Wildcard or SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative)
+                    {
+                        continue;
+                    }
+                    IrNode value = Add(region, IrKind.EnumPayload, binding, fields[index].Type,
+                        IrResult.Value, symbol: fields[index]);
+                    Input(value, scrutinee);
+                    CopyPatternBinding(binding, value, region, existingStorage);
+                }
+            }
+            void SelectedBlock(SyntaxNode node, IrNode region, IrNode? loop, Action<IrNode> done,
+                SyntaxNode? selectedBlock = null, SyntaxNode? pattern = null, IrNode? scrutinee = null,
+                List<IrNode>? selectedHolders = null)
+            {
+                // Flatten an already-selected block while retaining lexical cleanup.
+                // matchtype has no runtime subject; a single exhaustive match arm
+                // reaches here only after its scrutinee has been evaluated.
                 SemanticFact fact = node.Fact!;
-                SyntaxNode block = node.ChildAt(fact.SelectedArmIndex).ChildAt(1);
+                SyntaxNode block = selectedBlock ?? node.ChildAt(fact.SelectedArmIndex).ChildAt(1);
                 if (!owners.TryGetValue(region, out List<IrNode>? holders))
                 {
                     holders = new();
                     owners.Add(region, holders);
                 }
                 int firstLocal = holders.Count;
+                if (selectedHolders is not null)
+                {
+                    foreach (IrNode holder in selectedHolders)
+                    {
+                        if (Owned(holder.Type!))
+                        {
+                            Own(region, holder);
+                        }
+                    }
+                }
+                if (pattern is not null)
+                {
+                    BindEnumPattern(pattern, scrutinee!, region);
+                }
                 IrNode? result = null;
+                // The selected arm can terminate even when another match arm continues.
+                // Only this block's continuation permits producing or widening a result.
                 work.Push(() =>
                 {
-                    if (fact.CanContinue)
+                    if (block.Fact!.CanContinue)
                     {
                         result ??= Unit(region, node);
                         result = Widen(region, node, result, fact.Type);
@@ -1120,7 +1811,7 @@ internal sealed partial class Compilation
                         }
                     }
                     holders.RemoveRange(firstLocal, holders.Count - firstLocal);
-                    if (fact.CanContinue)
+                    if (block.Fact!.CanContinue)
                     {
                         if (Owned(result!.Type))
                         {
@@ -1205,6 +1896,7 @@ internal sealed partial class Compilation
                     case SyntaxKind.DiscardResult:
                         return;
                     case SyntaxKind.Binding:
+
                         if (node.ChildAt(0).Kind is SyntaxKind.PatternTuple or SyntaxKind.Wildcard)
                         {
                             SyntaxNode initializer = node.ChildAt(node.ChildCount() - 1);

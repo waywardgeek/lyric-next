@@ -207,12 +207,22 @@ internal sealed partial class IrProgram
             {
                 IrNode node = function.NodeAt(i);
                 int count = node.OperandCount();
+                int payloadCount = 0;
+                if (node.Kind == IrKind.EnumValue && node.Symbol?.MemberScope is SemanticScope payloadScope)
+                {
+                    foreach (SemanticSymbol field in payloadScope.Fields())
+                    {
+                        payloadCount += 1;
+                    }
+                }
                 int required = node.Kind switch
                 {
                     IrKind.Region or IrKind.While or IrKind.Break or IrKind.Continue
                         or IrKind.Constant or IrKind.NullHandle or IrKind.Local or IrKind.NewObject
                         or IrKind.CallInitializer => 0,
-                    IrKind.If or IrKind.Return or IrKind.Yield or IrKind.SelectField
+                    IrKind.EnumValue => payloadCount,
+                    IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload
+                        or IrKind.If or IrKind.EnumIs or IrKind.EnumPayload or IrKind.Return or IrKind.Yield or IrKind.SelectField
                         or IrKind.AddressOf or IrKind.Load or IrKind.Unary or IrKind.Convert
                         or IrKind.WrapNullable or IrKind.UnwrapNullable
                         or IrKind.Copy or IrKind.Move or IrKind.Ref or IrKind.Unref
@@ -220,7 +230,7 @@ internal sealed partial class IrProgram
                         or IrKind.FreeArray or IrKind.DestroyObject or IrKind.ReclaimObject
                         or IrKind.ArrayLength or IrKind.ArrayCapacity
                         or IrKind.SelectTuple or IrKind.DropTuple
-                        or IrKind.SelectStruct or IrKind.DropStruct => 1,
+                        or IrKind.SelectStruct or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion => 1,
                     IrKind.SelectIndex or IrKind.Store or IrKind.Binary or IrKind.ArrayReserve
                         or IrKind.ArrayResize or IrKind.ArrayTruncate or IrKind.ArrayPush => 2,
                     // These have explicit variable-arity contracts below.
@@ -274,7 +284,7 @@ internal sealed partial class IrProgram
                     IrKind.Region or IrKind.While or IrKind.Break or IrKind.Continue
                         or IrKind.Return or IrKind.Yield or IrKind.Store or IrKind.Unref
                         or IrKind.MembershipRetain or IrKind.MembershipRelease
-                        or IrKind.FreeArray or IrKind.DropTuple or IrKind.DropStruct
+                        or IrKind.FreeArray or IrKind.DropTuple or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion
                         or IrKind.ReclaimObject => IrResult.None,
                     IrKind.Local or IrKind.Borrow or IrKind.AddressOf or IrKind.SelectIndex or IrKind.SelectTuple or IrKind.SelectStruct
                         => IrResult.Address,
@@ -328,6 +338,75 @@ internal sealed partial class IrProgram
                     }
                 }
 
+                if (node.Kind == IrKind.EnumPayload)
+                {
+                    SemanticSymbol? field = node.Symbol;
+                    SemanticSymbol? variant = field?.Scope?.MemberOwner;
+                    SemanticType? operandType = node.OperandAt(0).Definition!.Type;
+                    Require(field?.Kind == SymbolKind.Field && variant?.Kind == SymbolKind.Variant
+                        && operandType?.Kind == SemanticTypeKind.Nominal
+                        && operandType.Declaration == variant.Scope?.MemberOwner
+                        && node.Type == field.Type && node.Literal is null,
+                        "enum extraction requires its exact payload field and enum type");
+                }
+                if (node.Kind == IrKind.EnumIs)
+                {
+                    SemanticType? operandType = node.OperandAt(0).Definition!.Type;
+                    Require(node.Type == Analysis!.ScalarType(ScalarKind.Bool)
+                        && node.Symbol?.Kind == SymbolKind.Variant
+                        && operandType?.Kind == SemanticTypeKind.Nominal
+                        && operandType.Declaration == node.Symbol.Scope?.MemberOwner
+                        && node.Symbol.Type == operandType && node.Literal is null,
+                        "enum test requires a boolean result and its exact variant type");
+                    _ = node.Symbol!.VariantOrdinal();
+                }
+                if (node.Kind is IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload)
+                {
+                    // Validate the index before accessing a component. Anonymous
+                    // alternatives belong to a canonical type, never a Symbol.
+                    IrNode input = node.OperandAt(0).Definition!;
+                    SemanticType? union = node.Kind == IrKind.UnionValue
+                        ? node.Type
+                        : input.Type;
+                    Require(union?.Kind == SemanticTypeKind.Union
+                        && node.Literal?.Kind == IrLiteralKind.Integer
+                        && node.Literal.Integer >= 0
+                        && node.Literal.Integer < union.ComponentCount()
+                        && node.Symbol is null && node.Result == IrResult.Value,
+                        "union operation requires a valid canonical alternative index");
+                    SemanticType payload = union!.ComponentAt((int)node.Literal!.Integer);
+                    for (int alternative = 0; alternative < union.ComponentCount(); alternative += 1)
+                    {
+                        SemanticType component = union.ComponentAt(alternative);
+                        bool supported = SemanticTypes.SupportsUnionStorage(component, out _);
+                        Require(supported,
+                            "union operation requires scalar, enum, counted-handle, primitive-array, or supported tuple/struct alternatives");
+                    }
+                    bool validType = node.Kind switch
+                    {
+                        IrKind.UnionValue => input.Type == payload,
+                        IrKind.UnionIs => node.Type == Analysis!.ScalarType(ScalarKind.Bool),
+                        _ => node.Type == payload,
+                    };
+                    Require(validType && input.Result == IrResult.Value,
+                        "union operation requires exact alternative values");
+                }
+                if (node.Kind == IrKind.EnumValue)
+                {
+                    Require(node.Symbol?.Kind == SymbolKind.Variant
+                        && node.Type!.Declaration?.Kind == SymbolKind.Enum
+                        && node.Symbol.Scope?.MemberOwner == node.Type.Declaration
+                        && node.Symbol.Type == node.Type && node.Literal is null,
+                        "enum construction requires its exact variant and nominal type");
+                    int fieldIndex = 0;
+                    foreach (SemanticSymbol field in node.Symbol!.MemberScope!.Fields())
+                    {
+                        Require(node.OperandAt(fieldIndex).Definition!.Type == field.Type,
+                            "enum payload operand type differs from its field");
+                        fieldIndex += 1;
+                    }
+                    _ = node.Symbol!.VariantOrdinal();
+                }
                 if (node.Kind == IrKind.NullHandle)
                 {
                     Require(node.Type!.Kind == SemanticTypeKind.Nullable
@@ -476,7 +555,7 @@ internal sealed partial class IrProgram
                 // provenance. A reference may legitimately release the old value
                 // during replacement; lifetime/transfer validation is separate.
                 if (node.Kind is IrKind.Copy or IrKind.FreeArray or IrKind.Ref
-                    or IrKind.Unref or IrKind.Move or IrKind.DropTuple or IrKind.DropStruct)
+                    or IrKind.Unref or IrKind.Move or IrKind.DropTuple or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion)
                 {
                     SemanticType? held = node.OperandAt(0).Definition!.Type;
                     bool array = held?.ArrayDepth > 0;
@@ -484,9 +563,9 @@ internal sealed partial class IrProgram
                         && value.Class?.IsCountedClass() == true;
                     if (node.Kind == IrKind.Copy)
                     {
-                        Require(array || held?.Kind == SemanticTypeKind.Tuple
-                            || held?.Declaration?.Kind == SymbolKind.Struct,
-                            "copy requires array, tuple, or struct");
+                        Require(array || held?.Kind is SemanticTypeKind.Tuple or SemanticTypeKind.Union
+                            || held?.Declaration?.Kind is SymbolKind.Struct or SymbolKind.Enum,
+                            "copy requires array, tuple, struct, or enum");
                     }
                     else if (node.Kind == IrKind.FreeArray)
                     {
@@ -498,11 +577,19 @@ internal sealed partial class IrProgram
                             && SemanticTypes.HasOwnedContents(held),
                             "tuple cleanup requires ownership-bearing tuple");
                     }
-                    else if (node.Kind == IrKind.DropStruct)
+                    else if (node.Kind == IrKind.DropUnion)
                     {
-                        Require(held?.Declaration?.Kind == SymbolKind.Struct
+                        Require(held?.Kind == SemanticTypeKind.Union
                             && SemanticTypes.HasOwnedContents(held),
-                            "struct cleanup requires ownership-bearing struct");
+                            "union cleanup requires ownership-bearing union");
+                    }
+                    else if (node.Kind is IrKind.DropStruct or IrKind.DropEnum)
+                    {
+                        SymbolKind expectedAggregateKind = node.Kind == IrKind.DropEnum
+                            ? SymbolKind.Enum : SymbolKind.Struct;
+                        Require(held?.Declaration?.Kind == expectedAggregateKind
+                            && SemanticTypes.HasOwnedContents(held),
+                            "aggregate cleanup requires its matching ownership-bearing nominal type");
                     }
                     else if (node.Kind is IrKind.Ref or IrKind.Unref)
                     {
@@ -606,7 +693,7 @@ internal sealed partial class IrProgram
                     // must install ownership, not observe or release the transfer.
                     IrNode source = node.OperandAt(0).Definition!;
                     bool holder = source.Kind is IrKind.Local or IrKind.Copy or IrKind.Ref
-                        or IrKind.NewArray or IrKind.NewTuple or IrKind.NewStruct or IrKind.NewObject or IrKind.Call or IrKind.CallInitializer or IrKind.If
+                        or IrKind.NewArray or IrKind.NewTuple or IrKind.NewStruct or IrKind.EnumValue or IrKind.EnumPayload or IrKind.UnionValue or IrKind.UnionPayload or IrKind.NewObject or IrKind.Call or IrKind.CallInitializer or IrKind.If
                         or IrKind.NullHandle or IrKind.WrapNullable or IrKind.UnwrapNullable;
                     if (source.Kind == IrKind.Local)
                     {
@@ -624,7 +711,7 @@ internal sealed partial class IrProgram
                     Require(node.UseCount() == 1, "transfer must have exactly one consumer");
                     IrOperand use = node.UseAt(0);
                     IrNode consumer = use.Consumer!;
-                    bool consumes = consumer.Kind is IrKind.Return or IrKind.Yield or IrKind.NewArray or IrKind.NewTuple or IrKind.NewStruct
+                    bool consumes = consumer.Kind is IrKind.Return or IrKind.Yield or IrKind.NewArray or IrKind.NewTuple or IrKind.NewStruct or IrKind.EnumValue or IrKind.UnionValue
                         or IrKind.WrapNullable or IrKind.UnwrapNullable;
                     if (consumer.Kind is IrKind.Store or IrKind.ArrayPush)
                     {
@@ -668,7 +755,7 @@ internal sealed partial class IrProgram
                     {
                         continue;
                     }
-                    bool consumes = node.Kind is IrKind.Return or IrKind.Yield or IrKind.NewArray or IrKind.NewTuple or IrKind.NewStruct
+                    bool consumes = node.Kind is IrKind.Return or IrKind.Yield or IrKind.NewArray or IrKind.NewTuple or IrKind.NewStruct or IrKind.EnumValue or IrKind.UnionValue
                         or IrKind.WrapNullable or IrKind.UnwrapNullable;
                     if (node.Kind is IrKind.WrapNullable or IrKind.UnwrapNullable
                         && value.IsBorrowedHandleValue())

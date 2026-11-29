@@ -247,7 +247,7 @@ The concrete recommendations in D1–D5 below are adopted. Explicitly open detai
 - **D3 — generic priority and header/body braces.** Generic-first parsing is adopted. Direct record/dictionary literals are excluded from unparenthesized `if`, `while`, `for ... in`, `match`, and guard headers. Parentheses and call arguments restore ordinary expressions: `match (Point { x: 1, y: 2 }) { ... }`. A body brace cannot be consumed as a direct header literal.
 - **D4 — cast boundaries.** `x as u32 | y` means `(x as u32) | y`; a union target is grouped as `x as (A | B)`. `x as T?` names optional T, while `(x as T)?` applies propagation to a result-producing expression if its type permits it. A dotted target is a qualified type name; use `(x as T).member` for member access after conversion. These parse forms do not authorize arbitrary class/union casts.
 - **D5 — separators and block values.** the nearest unmatched delimiter controls newline handling, so a block within a call has statement newlines. A trailing newline preserves an if/match branch's final expression value; an explicit trailing semicolon discards it. Ordinary function bodies still require explicit non-unit returns. Opening function braces stay on the signature's logical line. `else` may follow newlines but not a separating semicolon. Where requirements use commas; trailing commas are admitted in ordinary lists but not angle lists. CRLF is one logical newline; lone CR is rejected.
-- **D6 — references and patterns.** Proposed: prefix `ref` has unary precedence, so `ref a[i]` references indexed storage and `ref a + b` parses as `(ref a) + b`, subject to checking. Bare pattern names must be resolved as binding, variant, or type without capitalization; collision precedence remains open. Explicit borrowed payload patterns are not yet specified.
+- **D6 — references and patterns.** Proposed: prefix `ref` has unary precedence, so `ref a[i]` references indexed storage and `ref a + b` parses as `(ref a) + b`, subject to checking. Bare enum-pattern names resolve by the matched type, with variant precedence over introducing a binding, without capitalization; see Patterns and optionals. They do not perform ordinary value-expression lookup. Explicit borrowed payload patterns are deferred beyond Chapter 15; that chapter implements immutable copied payload bindings. Their syntax remains unspecified; the payload-borrow safety requirements below remain the contract for future support.
 
 Generic-first priority selects a syntactically complete generic angle list followed by a call or member continuation before comparison parsing: `a<b>(c)` is generic syntax; `(a < b) > c` requests comparisons. Later type failure does not trigger reinterpretation. `>>` can supply two generic closing brackets; speculative parsing must restore split tokens and source offsets on failure. The review draft does not split `>=` into a generic close and assignment: use separation in that case. Longest applicable punctuation tokens distinguish wrapping assignment, wrapping negation/subtraction, and contiguous `!as` with a word boundary; `!assert` is not a wrapping cast.
 
@@ -534,11 +534,33 @@ enum Shape {
 }
 ```
 
-Pattern matching supports variants, tuples, literals, bindings, guards, and `_`. Expression branches must produce compatible result types. A match producing a value must be exhaustive. The compiler must not use the first branch's type without checking the others.
+Pattern matching supports variants, tuples, literals, bindings, guards, and `_`. Every match must be exhaustive, including a match used only as a statement. Use an explicit `_ => {}` arm when remaining alternatives intentionally do nothing. Expression branches must produce compatible result types. The compiler must not use the first branch's type without checking the others.
 
-### Expected-type enum constructor resolution
+### Variant values, construction, and name resolution
 
-An unqualified variant constructor name may be resolved using a known expected enum type from an annotated binding/assignment, a parameter, or the enclosing function's declared return type. If that enum declares the named variant, select it and check its payload arguments normally. A payload mismatch is an error; do not retry a variant from another enum. Without an expected enum type, ordinary lookup must identify one accessible variant or require qualification. An expected tagged union containing several enums does not select between their same-named variants.
+A variant with no payload fields is a value without requiring parentheses: `Inner.Empty` constructs that enum value. `Inner.Empty()` is an equivalent spelling. The same rule applies to an unqualified name: `Empty` and `Empty()` are equivalent when variant lookup selects the same payload-free variant. Each expression follows ordinary enum value and ownership rules; this syntax does not introduce a shared singleton object. A variant with payload fields requires a call supplying those fields, such as `Inner.Number(42)`. Bare `Inner.Number` is an error, not a constructor function value.
+
+An enum declaration introduces its type name into its enclosing scope; it does not inject its variants as ordinary lexical bindings. For an unqualified name in a value expression, with or without call parentheses, resolve in this order:
+
+1. Ordinary lexical lookup wins. If it finds a binding, use that binding and apply ordinary value or call checking. A type or call error does not trigger a retry as an enum variant.
+2. Otherwise, if there is one known expected enum type, select its named variant. A missing variant or invalid payload is an error; do not fall back to another enum.
+3. Otherwise, search the accessible enum declarations. Exactly one variant with that name must exist. Zero candidates is an unknown-name error; multiple candidates are ambiguous and require enum qualification. Do not select by payload arity, argument types, or whether the variant is payload-free.
+
+Generic enum templates participate in variant-name discovery even before any concrete instance has been used. Discovery counts declarations, not cached specializations, and occurs before payload checking. After selecting a generic variant, an expected concrete enum type supplies its type arguments, including for a template-qualified expression such as `Box.Item(42)` in a `Box<i64>` context. Otherwise, infer type parameters structurally from the selected variant's payload arguments using the generic inference rules: check arguments once, left to right; repeated occurrences of a parameter must bind the identical canonical type, with no widening, backtracking, or overload selection to reconcile them. Check concrete payload requirements against the completed specialization afterward. Written type arguments are authoritative: `Box<i32>.Item(42)`, `Box<i32>.Empty`, and `Box<i32>.Empty()` select that exact specialization without inference. An incompatible expected type is an error, not permission to replace written arguments. All type parameters must be determined; a payload-free generic variant cannot infer its missing arguments without a concrete type context. A missing inference is an error, not a default type or a search for another variant.
+
+Thus a function in the same file can write `let x = Empty` without an annotation when exactly one accessible enum declares `Empty`. An expected type can disambiguate, and qualification always identifies the enum explicitly:
+
+```lyric
+enum Inner { Empty; Number(value: i32) }
+enum Other { Empty }
+let first: Inner = Empty       // expected type selects Inner.Empty
+let second = Inner.Empty      // qualification selects Inner
+let third = Inner.Empty()     // equivalent payload-free construction
+// let ambiguous = Empty      // rejected: Inner and Other both declare Empty
+// let missing = Inner.Number // rejected: payload arguments are required
+```
+
+Expected enum types come from an annotated binding or assignment destination, a parameter, or the enclosing function's declared return type. These contexts apply equally to bare payload-free values and called constructors. An expected tagged union containing several enums does not select between their same-named variants.
 
 ```lyric
 enum Coordinates { Pair(x: i32, y: i32) }
@@ -645,11 +667,27 @@ A class with an explicit constructor uses `ClassName(arguments)`. Generic constr
 
 `T | U` is a tagged union. Each alternative injects into the union without reinterpretation. Extraction requires a type/variant match, not an unchecked cast. A union-to-union assignment requires every source alternative to be accepted by the target; it does not silently discard alternatives. Matching a union must respect its actual tag.
 
+Anonymous union identity is set-like over canonical alternative types. Alternative order does not matter: `i32 | bool` and `bool | i32` are the same type. Nested unions flatten, so `i32 | (bool | Box)` is the same type as `i32 | bool | Box`. Duplicate alternatives collapse: `i32 | bool | i32` is `i32 | bool`, and a union with just one distinct alternative reduces to that alternative (`i32 | i32` is `i32`). These rules do not merge distinct nominal types merely because their layouts are alike.
+
+Alternative order in source is not an observable tag identity. Use a named enum when alternatives with the same payload type need distinct meanings, such as `Width(i32)` and `Height(i32)`; anonymous unions do not preserve such duplicate alternatives.
+
+An anonymous-union payload pattern is `binding: Type`. It selects the alternative whose canonical type is exactly `Type`, checks the active tag, and introduces an immutable copied payload binding using the ordinary ownership and cleanup rules. It does not perform payload conversion while matching. For example:
+
+```lyric
+let item: i32 | bool = 42
+match item {
+    number: i32 => { /* number is an i32 copy */ }
+    flag: bool => { /* flag is a bool copy */ }
+}
+```
+
+Union matches follow the same exhaustiveness and guard rules as other matches: every alternative must be covered, guarded arms alone do not prove coverage, and `_` can explicitly cover the remainder. A typed payload pattern must name an actual alternative; an unrelated type is an error.
+
 ### Unambiguous tagged wrapping
 
 When an assignment, argument, or return supplies an expected enum or tagged-union type, an untagged value may be wrapped implicitly if exactly one alternative accepts its payload type. Enum inference applies to alternatives with one payload value; explicit variant construction remains available for every variant. A value already of the expected tagged type is passed normally, not wrapped again.
 
-Match resolved payload types using ordinary type compatibility, including checked interface satisfaction. Do not search arbitrary conversion chains or use speculative numeric widening to choose a variant. Multiple matching alternatives are an ambiguity error; no match is a type error. Without an expected tagged type, do not search for an enum to invent as the expression's type. This rule only wraps values; it never implicitly unwraps a tagged value.
+Match resolved payload types using ordinary type compatibility, including checked interface satisfaction. Do not search arbitrary conversion chains or use speculative numeric widening to choose a variant. Multiple matching alternatives are an ambiguity error; no match is a type error. Without an expected tagged type, do not search for an enum to invent as the expression's type. This rule only wraps values; it never implicitly unwraps a tagged value. A direct nullable conversion participates in this selection: a `Box` value can inject into `Box? | bool`, but injection into `Box | Box? | bool` is ambiguous. This differs from widening an existing union: `Box | bool` can widen to `Box | Box? | bool` by preserving each active alternative's exact type, without reselecting a compatible alternative.
 
 ```lyric
 enum Measurement {
@@ -692,10 +730,11 @@ if ready {
     let remaining_count = 20
 }
 
-if let live_node = maybe_node {
-    use(live_node)
+match maybe_node {
+    null => {}
+    live_node => { use(live_node!) }
 }
-// if let maybe_node = maybe_node { ... } // rejected shadowing
+// A match binding named maybe_node would shadow the subject and is rejected.
 ```
 
 A name stops being available for reuse only according to its lexical visibility, not its last value use: ending a borrow does not permit a later declaration in that scope to hide the old name. Assignment to an existing mutable binding is not a declaration. Pattern extraction and value transformations use distinct names instead of shadowing. Inherited generic parameters and a callable's matching declaration/definition identify the same declarations; they do not redeclare fresh shadowing parameters.
@@ -1018,7 +1057,7 @@ identity<i32>(42)
 identity(42)
 ```
 
-Inference matches parameter and argument type structure, including arrays, optionals, tuples, functions, and generic class arguments. Repeated occurrences of a variable must agree; the first match cannot silently override a conflicting later match. Ambiguity or an uninferred variable is a diagnostic. Implicit conversions must not be used as arbitrary guesses between implementations.
+Inference matches parameter and argument type structure, including arrays, optionals, tuples, functions, and generic class or enum arguments. A nominal application such as `Box<T>` matches only a specialization of that same declared template; match its ordered type arguments recursively. A different template with identical fields is not a match. Repeated occurrences of a variable must agree; the first match cannot silently override a conflicting later match. Ambiguity or an uninferred variable is a diagnostic. Implicit conversions must not be used as arbitrary guesses between implementations.
 
 Nested generic closing brackets must parse correctly, including `Outer<Inner<T>>`, without confusing them with a shift in expression context.
 
@@ -1181,7 +1220,7 @@ Separate generic external-method definitions need a precise scope rule when both
 
 Blocks introduce lexical scope. `if`, `while`, `for`, `match`, `break`, `continue`, and `return` have structured behavior.
 
-`if let` conditionally extracts an optional or pattern. `let Pattern = expression else { ... }` requires a diverging else branch. Pattern recognition must use resolved declarations, not capitalization.
+`match` provides conditional extraction through patterns. `if let` and `let-else` are deferred; pattern recognition uses resolved declarations, not capitalization.
 
 Optional access is explicit. `x!` unwraps explicitly and checks for null in normal safe mode; `--unsafe` omits that runtime check. Implicit nullable dereference is not a language feature.
 
@@ -1226,16 +1265,52 @@ match shape {
     Rect(width, height) => { use(width, height) }
 }
 
-if let Circle(radius) = shape {
-    use(radius)
+// Extract a value and continue without nesting the successful path.
+let radius = match shape {
+    Circle(selectedRadius) => { selectedRadius }
+    _ => { return }
 }
-
-let Circle(radius) = shape else { return }
 ```
 
-Qualified variant names disambiguate variants from different enums. Nested variant and tuple patterns recursively bind their payloads. Literal leaves match their values. `_` discards. Guards run only after the structural pattern matches. Pattern-bound variables exist only in the arm, except successful let-else bindings, which continue in the enclosing scope.
+`match` is the single conditional pattern-binding construct. Both statement and value matches are exhaustive; write `_ => {}` for intentional inaction. A value-producing match can initialize an ordinary local while a failure arm returns, breaks, or continues as permitted by its surrounding context. Only continuing arms contribute to the result type. Use distinct arm-local and enclosing-local names under the no-shadowing rule. Multiple extracted results can be returned as a tuple.
 
-Alternatives in one arm must bind compatible names and types. `is` tests a variant without binding. A let-else failure branch must diverge; this is checked, not merely a convention.
+`if let` and `let-else` are deferred and absent from both the PEG and recursive-descent grammar. The compiler rejects them during parsing with `LYC201`. Ordinary `if`, including an `if` expression used as a declaration initializer, and ordinary declarations are unchanged.
+
+Typed payload selection belongs inside a match, not in a declaration annotation:
+
+```lyric
+func show(value: i32 | bool) {
+    let number = match value {
+        selected: i32 => { selected }
+        _ => { return }
+    }
+    // number is an immutable copy of the selected i32 payload.
+}
+```
+
+The tag is tested before copying the payload. A nullable alternative matches by its tag even when its payload is null. `let number: i32 = value` always requires an initializer assignable to `i32`; it does not extract a payload or perform a checked cast.
+
+
+Pattern-name resolution uses the type at that position in the pattern, recursively. If a bare name names a variant of that enum type, it selects the variant; otherwise a bare name introduces a new immutable local binding of the entire value at that position. This rule does not depend on capitalization. Variant selection takes precedence over introducing a binding: to bind the entire value instead, choose a name that is not a variant of its matched enum. New bindings still obey the ordinary duplicate-name and no-shadowing rules. An existing lexical value is never implicitly a constant-comparison pattern; use a binding and an explicit guard for that comparison. Patterns do not search unrelated enums for a unique variant name. At the root of a boolean, integer, nullable, enum, tuple, or anonymous-union match, such a binding copies the whole subject rather than extracting a payload. The match remains nonconsuming; copied owned contents follow ordinary copy and arm-cleanup rules, and copied references do not extend their targets' lifetimes.
+
+Qualified variant names explicitly select a variant and must belong to the enum type being matched. For a matched `Box<i32>`, `Box.Item(value)` uses the subject's concrete type arguments, while `Box<i32>.Item(value)` names that exact specialization explicitly. `Box<bool>.Item(value)` is an error against `Box<i32>`, even if a particular variant has no payload. The same qualification rules apply inside nested patterns. A constructor-shaped pattern such as `Number(value)` must resolve to a variant, not a function call or a new binding. Payload-free variants accept `Empty` or `Empty()`; variants with payload fields require the matching payload pattern list, using `_` for unwanted fields. Missing payload patterns are errors, not a fallback to a binding. This resolution is identical at the outermost and every nested position:
+
+```lyric
+enum Inner { Empty; Number(value: i32) }
+enum Outer { Wrapped(value: Inner); Missing }
+// Wrapped(Empty) selects Outer.Wrapped containing Inner.Empty.
+// Wrapped(Inner.Empty) selects exactly the same values.
+// Wrapped(inner) copies the entire Inner payload into local inner.
+// Wrapped(Number(value)) selects Number and binds its i32 payload.
+```
+
+Nested variant and tuple patterns recursively bind their payloads. Literal leaves match their values. A string literal pattern requires a `[u8]` subject or component and compares its length and decoded byte contents, not array identity or zero-terminated text; embedded zero bytes are ordinary contents. A `null` literal pattern requires a nullable subject or component and matches absence only; non-null values still require coverage by another pattern, such as an unrestricted binding or `_`. `_` discards. Guards run only after the structural pattern matches. Pattern-bound variables exist only in the arm. A value yielded by an arm can initialize an ordinary enclosing local.
+
+Ordinary pattern bindings are value bindings, not implicit references or destructive moves from the scrutinee. Binding a payload follows ordinary value-copy rules: arrays have independent value storage and counted handles acquire ordinary ownership. Matching does not consume the original value. Borrowing requires explicit reference syntax and obeys the payload-storage lifetime rules in Section 5. Guards run with these bindings in scope; cleanup occurs when a guard fails as well as when an arm exits. A guarded arm alone does not establish coverage, because its guard may be false.
+
+Alternatives in one arm must bind exactly the same names, with exactly the same canonical type for each name. Binding positions may differ. There is no implicit widening or per-alternative specialization of the shared body. Any number of alternatives may share an arm; alternatives that bind no names satisfy this rule, including payload-free variants and discarded payloads. Alternatives are tested in source order. The first matching alternative establishes the arm's bindings, then its guard is evaluated once. A false guard cleans up those bindings and continues to the next arm, not another alternative of the same arm.
+
+`value is Variant` evaluates the enum value once and tests its tag, returning a boolean without extracting or binding a payload. The variant name is resolved within the subject's enum, not as an ordinary lexical value; a same-named local does not replace it. A qualified variant must belong to that enum (a generic template qualifier uses the subject's concrete arguments). Unknown variants and qualifiers naming a different enum are errors. The subject retains its ordinary ownership and cleanup behavior.
 
 `isnull(x)`, `x == null`, and `x != null` test optional absence. `x!` unwraps or produces a checked failure. The lvalue form `object.data!.field = value` writes through an optional struct rather than modifying a discarded copy. Its receiver path is evaluated once and lifetime-checked.
 
@@ -1613,8 +1688,9 @@ Evaluation order is defined left to right. In `f(node, destructive_call())`, the
 ```lyric
 prune(graph)
 let current = graph.nodes.first()
-if let node = current {
-    println(node.name)
+match current {
+    null => {}
+    node => { println(node!.name) }
 }
 ```
 
@@ -2682,7 +2758,7 @@ Open decisions are grouped here so a settled semantic rule is not reopened merel
 
 ### Decision register
 
-- **Syntax.** D1–D5 recommendations are adopted. The initial Unicode data version is 16.0.0; LF and CRLF are accepted and lone CR is rejected. Name shadowing is prohibited under Section 5. D6 general prefix-ref syntax and enum/variant pattern-name resolution remain proposed. Tuple binding patterns introduce new names under the ordinary no-shadowing rule; they do not resolve names as existing variables or constants. Generic-first PEG priority, header-brace boundaries, cast boundaries, separators and block-value rules are settled.
+- **Syntax.** D1–D5 recommendations are adopted. The initial Unicode data version is 16.0.0; LF and CRLF are accepted and lone CR is rejected. Name shadowing is prohibited under Section 5. Enum/variant pattern-name resolution is adopted as specified in Patterns and optionals; explicit payload-reference patterns are deferred beyond Chapter 15, with syntax still unsettled. Tuple binding patterns introduce new names under the ordinary no-shadowing rule; they do not resolve names as existing variables or constants. Generic-first PEG priority, header-brace boundaries, cast boundaries, separators and block-value rules are settled.
 - **Additional syntax coverage.** Explicit enum/union payload borrowing; generic external-method parameter scope; defaults/variadics; read-only-borrow type/argument/binding spelling. Dictionary literals and expected-type enum constructor resolution are retained; delimiter rules follow adopted D3/D5. Decide whether to retain pipe closures, optional lyric wrappers, bare import paths, `implements`, and bare destructor shorthand. Generic aliases, type-level null alternatives, multiple interface inheritance, and chained-comparison meaning must not be inferred from nearby features. The draft grammar folds ordinary comparisons left; Python-style chaining is not established. Struct methods and separately supplied bodies are adopted; the grammar must be brought into agreement with that contract. Struct instance receivers use `self` by value or `self: ref StructName`, with explicit `(ref value).method(...)` calls for writable reference receivers. Struct static methods are declared without `self` and called through the type name, without a `static` keyword. Primitive extension/static methods still need a deliberate decision.
 - **Package/toolchain contracts.** Manifest grammar, package membership/dependency configuration, mutable-global initialization order and visibility, additional entry signatures and runtime linking details, and any check of Common-versus-functional-unit dependency discipline. Package privacy and exact declaration/body matching are settled.
 - **Construction and relations.** Eligibility of field-literal class construction without bypassing required constructors; nondefaultable field initialization and explicit bulk array-initializer APIs (default growth, capacity, and supplied-value append are settled in Section 5); the exact custom-hint/key-stability checking contract and additional traversal mutations beyond current-child removal. Standard many-child insertion/removal, representation ordering, Single set/remove, and the visible Collection iter/count/parent contract are specified in Section 9.

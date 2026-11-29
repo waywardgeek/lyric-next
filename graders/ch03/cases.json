@@ -322,7 +322,7 @@
   },
   {
     "id": "locals-and-control",
-    "source": "func work() {\nlet x = 1\nvar y: i32\ny += x\nwhile ready { break }\nfor Some(item), index in items.iter() { continue }\nfor (a, b) in pairs { yield a }\nlet Ok(value) = load() else { return }\nreturn\n}",
+    "source": "func work() {\nlet x = 1\nvar y: i32\ny += x\nwhile ready { break }\nfor Some(item), index in items.iter() { continue }\nfor (a, b) in pairs { yield a }\nlet value = if ready { load() } else { return }\nreturn\n}",
     "accept": true,
     "expression": false
   },
@@ -347,7 +347,7 @@
   {
     "id": "if-let",
     "source": "let x = if let Some(y) = value { y } else if ready { 1 } else { 0 }",
-    "accept": true,
+    "accept": false,
     "expression": false
   },
   {
@@ -870,6 +870,16 @@
   {
     "id": "struct-method-missing-result-type",
     "source": "struct Point { func bad(self) -> }",
+    "accept": false
+  },
+  {
+    "id": "no-local-let-else",
+    "source": "func f() { let value = work() else { return } }",
+    "accept": false
+  },
+  {
+    "id": "no-local-typed-let-else",
+    "source": "func f() { let value: i32 = work() else { return } }",
     "accept": false
   }
 ]

@@ -133,8 +133,7 @@ Block <- "{" SepOpt (Statement (Sep Statement)* (Sep)?)? "}"
 PrepareStmt <- "prepare" Block
 Statement <- PrepareStmt / LocalBinding / ReturnStmt / YieldStmt / BreakStmt / ContinueStmt / WhileStmt / ForStmt / Block / ExpressionStmt
 LocalBinding <- ("let" / "var") Pattern BindingTail
-BindingTail <- ":" Type ("=" Expr)? (LetElse)? / "=" Expr (LetElse)?
-LetElse <- "else" Block
+BindingTail <- ":" Type ("=" Expr)? / "=" Expr
 ReturnStmt <- "return" (Expr)?
 YieldStmt <- "yield" Expr
 BreakStmt <- "break"
@@ -182,13 +181,13 @@ ClosureExpr <- "(" (ClosureParams)? ")" "->" Type Block
 ClosureParams <- ClosureParam ("," ClosureParam)* (",")?
 ClosureParam <- Ident ":" Type
 IfExpr <- "if" Condition Block (NLs "else" (IfExpr / Block))?
-Condition <- "let" Pattern "=" HeaderExpr / HeaderExpr
+Condition <- HeaderExpr
 MatchTypeExpr <- "matchtype" (MatchTypeParams)? HeaderExpr "{" SepOpt (MatchTypeArm (Sep MatchTypeArm)* (Sep)?)? "}"
 MatchTypeParams <- "<" Ident ("," Ident)* TypeClose
 MatchTypeArm <- ("_" / Type) "=>" Block
 MatchExpr <- "match" HeaderExpr "{" SepOpt (MatchArm (Sep MatchArm)* (Sep)?)? "}"
 MatchArm <- MatchPatterns ("if" HeaderExpr)? "=>" Block
-MatchPatterns <- Pattern ("|" Pattern)*
+MatchPatterns <- MatchPattern ("|" MatchPattern)*
 HeaderExpr <- HeaderLogicalOr
 HeaderLogicalOr <- HeaderLogicalAnd ("||" HeaderLogicalAnd)*
 HeaderLogicalAnd <- HeaderEquality ("&&" HeaderEquality)*
@@ -204,8 +203,14 @@ HeaderPrefixExpr <- ("-" / "!-" / "!" / "ref") HeaderPrefixExpr / HeaderPostfixE
 HeaderPostfixExpr <- HeaderPrimary (PostfixPart)*
 HeaderPrimary <- IfExpr / MatchTypeExpr / MatchExpr / ClosureExpr / UnitExpr / TupleExpr / ParenthesizedExpr / ArrayExpr / Literal / "self" / Ident
 Pattern <- "_" / PatternLiteral / NamePattern / TuplePattern
+MatchPattern <- "_" / PatternLiteral / TypedPattern / MatchNamePattern / MatchTuplePattern
+TypedPattern <- Ident ":" PrefixType
+MatchNamePattern <- PatternQualifiedName ("(" (MatchPatternList)? ")")?
+MatchPatternList <- MatchPattern ("," MatchPattern)* (",")?
+MatchTuplePattern <- "(" MatchPattern "," (MatchPattern ("," MatchPattern)* (",")?)? ")"
 PatternLiteral <- IntegerLiteral / "-" IntegerLiteral / ByteLiteral / StringLiteral / "true" / "false" / "null"
-NamePattern <- QualifiedName ("(" (PatternList)? ")")?
+NamePattern <- PatternQualifiedName ("(" (PatternList)? ")")?
+PatternQualifiedName <- Ident ((BindingArgs)? "." Ident)*
 PatternList <- Pattern ("," Pattern)* (",")?
 TuplePattern <- "(" Pattern "," (Pattern ("," Pattern)* (",")?)? ")"
 

@@ -541,7 +541,24 @@ internal sealed partial class SourceFile
             return record;
         }
 
-        SyntaxNode Pattern()
+        // Pattern qualification is syntactic: explicit arguments precede a dot,
+        // and semantic checking later verifies the exact matched enum instance.
+        SyntaxNode PatternQualifiedName()
+        {
+            SyntaxNode name = Node(SyntaxKind.Name, Name());
+            while (At("<") || At("."))
+            {
+                if (At("<"))
+                {
+                    name = Node(SyntaxKind.Generic, -1, name, TypeArguments(true));
+                }
+                Expect(".");
+                name = Node(SyntaxKind.Member, Name(), name);
+            }
+            return name;
+        }
+
+        SyntaxNode Pattern(bool allowTyped = false)
         {
             Enter();
             try
@@ -573,11 +590,11 @@ internal sealed partial class SourceFile
                 if (At("("))
                 {
                     Take();
-                    SyntaxNode tuple = Node(SyntaxKind.PatternTuple, -1, Pattern());
+                    SyntaxNode tuple = Node(SyntaxKind.PatternTuple, -1, Pattern(allowTyped));
                     Expect(",");
                     if (!At(")"))
                     {
-                        tuple.AddChild(Pattern());
+                        tuple.AddChild(Pattern(allowTyped));
                     }
                     while (At(","))
                     {
@@ -586,12 +603,24 @@ internal sealed partial class SourceFile
                         {
                             break;
                         }
-                        tuple.AddChild(Pattern());
+                        tuple.AddChild(Pattern(allowTyped));
                     }
                     Expect(")");
                     return tuple;
                 }
-                SyntaxNode name = Node(SyntaxKind.PatternName, -1, QualifiedName());
+                SyntaxNode qualified = PatternQualifiedName();
+                if (allowTyped && At(":"))
+                {
+                    if (qualified.Kind != SyntaxKind.Name)
+                    {
+                        throw Failure("A typed payload pattern requires a plain binding name.");
+                    }
+                    Take();
+                    // A top-level bar separates pattern alternatives. Nested type
+                    // syntax still parses normally, including generic arguments.
+                    return Node(SyntaxKind.PatternTyped, -1, qualified, Type(false));
+                }
+                SyntaxNode name = Node(SyntaxKind.PatternName, -1, qualified);
                 if (At("("))
                 {
                     Take();
@@ -601,7 +630,7 @@ internal sealed partial class SourceFile
                     {
                         do
                         {
-                            arguments.AddChild(Pattern());
+                            arguments.AddChild(Pattern(allowTyped));
                             if (!At(","))
                             {
                                 break;
@@ -625,18 +654,7 @@ internal sealed partial class SourceFile
             try
             {
                 Expect("if");
-                SyntaxNode condition;
-                if (At("let"))
-                {
-                    Take();
-                    SyntaxNode pattern = Pattern();
-                    Expect("=");
-                    condition = Node(SyntaxKind.ConditionBinding, -1, pattern, Expression(1, true));
-                }
-                else
-                {
-                    condition = Expression(1, true);
-                }
+                SyntaxNode condition = Expression(1, true);
                 SyntaxNode result = Node(SyntaxKind.If, -1, condition, Block());
                 // Only consume intervening newlines if else actually follows.
                 // Otherwise the enclosing statement list still needs its separator.
@@ -710,11 +728,11 @@ internal sealed partial class SourceFile
             SkipSeparators();
             while (!At("}"))
             {
-                SyntaxNode alternatives = Node(SyntaxKind.Patterns, -1, Pattern());
+                SyntaxNode alternatives = Node(SyntaxKind.Patterns, -1, Pattern(true));
                 while (At("|"))
                 {
                     Take();
-                    alternatives.AddChild(Pattern());
+                    alternatives.AddChild(Pattern(true));
                 }
                 SyntaxNode arm = Node(SyntaxKind.MatchArm, -1, alternatives);
                 if (At("if"))
@@ -885,11 +903,6 @@ internal sealed partial class SourceFile
             else if (global || !typed)
             {
                 throw Failure("Expected '='.");
-            }
-            if (!global && At("else"))
-            {
-                Take();
-                binding.AddChild(Node(SyntaxKind.Else, -1, Block()));
             }
             return binding;
         }

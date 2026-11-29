@@ -73,12 +73,14 @@ internal sealed partial class Compilation
         // or a persistent ownership relationship. Existing keys are reused first.
         const int maximumSpecializationDepth = 1024;
         Dictionary<GenericSpecialization, int> specializationDepths = new();
+        Stack<GenericSpecialization> resolvingEnums = new();
         // Signature dependencies can arise in typeof operands. These sets
         // distinguish a completed contract from an active dependency cycle.
         HashSet<SemanticSymbol> completedSignatures = new();
         HashSet<SemanticSymbol> activeSignatures = new();
         List<SemanticSymbol> classes = new();
         List<SemanticSymbol> structs = new();
+        List<SemanticSymbol> enumerations = new();
         List<SyntaxNode> implementations = new();
         List<SemanticSymbol> multiClassTemplates = new();
         List<SyntaxNode> multiClassImplementations = new();
@@ -369,6 +371,20 @@ internal sealed partial class Compilation
                         multiClassImplementations.Add(declaration);
                         continue;
                     }
+                    if (declaration.Kind == SyntaxKind.Enum)
+                    {
+                        string enumName = Text(declaration);
+                        RefuseDuplicate(global, declaration, enumName);
+                        SemanticSymbol enumeration = new(global, declaration, enumName,
+                            SymbolKind.Enum, null, false);
+                        SemanticScope members = new(enumeration);
+                        enumerations.Add(enumeration);
+                        if (enumeration.GenericParameters() is null)
+                        {
+                            DeclareEnumVariants(enumeration);
+                        }
+                        continue;
+                    }
                     if (declaration.Kind == SyntaxKind.Struct)
                     {
                         string structName = Text(declaration);
@@ -411,8 +427,25 @@ internal sealed partial class Compilation
             {
                 ValidateMultiClassTemplate(template);
             }
+            // Type-parameter names are declaration rules, not specialization
+            // side effects. Reject malformed unused enum templates as well.
+            foreach (SemanticSymbol enumeration in enumerations)
+            {
+                if (enumeration.GenericParameters() is not null)
+                {
+                    HashSet<string> names = ValidateGenericParameters(enumeration);
+                    ValidateEnumTemplateHeader(enumeration, names);
+                }
+            }
             // Resolve all struct fields before inspecting inline layout. A forward
             // nominal identity is complete as a key, but not yet as a layout.
+            foreach (SemanticSymbol enumeration in enumerations)
+            {
+                if (enumeration.GenericParameters() is null)
+                {
+                    ResolveEnumFields(enumeration);
+                }
+            }
             foreach (SemanticSymbol structure in structs)
             {
                 SyntaxNode declaration = structure.Declaration!;
@@ -456,6 +489,28 @@ internal sealed partial class Compilation
                         _ = new SemanticScope(symbol);
                     }
                 }
+            }
+            // Enum payloads are inline values too. Check only after every field
+            // is resolved, so forward declarations cannot conceal a layout cycle.
+            foreach (SemanticSymbol enumeration in enumerations)
+            {
+                if (enumeration.GenericParameters() is null
+                    && !SemanticTypes.HasFiniteLayout(analysis.EnumType(enumeration)))
+                {
+                    Fail(enumeration.Declaration!, "LYC341",
+                        $"Enum '{enumeration.Name}' has an infinite inline layout.");
+                }
+            }
+            foreach (SemanticSymbol enumeration in enumerations)
+            {
+                if (enumeration.GenericParameters() is null)
+                {
+                    ValidateEnumPayloads(enumeration);
+                }
+            }
+            foreach (GenericSpecialization instance in analysis.ConcreteEnums())
+            {
+                ValidateEnumPayloads(instance.Declaration!);
             }
             foreach (SemanticSymbol structure in structs)
             {
@@ -625,20 +680,7 @@ internal sealed partial class Compilation
                 {
                     Unsupported(template.Declaration!);
                 }
-                HashSet<string> names = new();
-                for (int index = 0; index < parameters.ChildCount(); index += 1)
-                {
-                    SyntaxNode parameter = parameters.ChildAt(index);
-                    if (parameter.ChildCount() != 0)
-                    {
-                        Unsupported(parameter);
-                    }
-                    string name = Text(parameter);
-                    if (!names.Add(name) || template.Scope.Lookup(name) is not null)
-                    {
-                        Fail(parameter, "LYC302", "Duplicate or shadowing generic parameter.");
-                    }
-                }
+                HashSet<string> names = ValidateGenericParameters(template);
                 for (int index = 0; index < ParametersOf(template.Declaration!).ChildCount(); index += 1)
                 {
                     SyntaxNode parameter = ParametersOf(template.Declaration!).ChildAt(index);
@@ -839,6 +881,30 @@ internal sealed partial class Compilation
                 if (continues && function.Type != analysis.ScalarType(ScalarKind.Unit))
                 {
                     Fail(declaration, "LYC309", $"Function '{function.Name}' may finish without returning {SemanticTypes.Name(function.Type!)}.");
+                }
+            }
+            // Body checking may discover enum instances not present in signatures.
+            // All recursive field resolution has completed before layout inspection.
+            foreach (GenericSpecialization instance in analysis.ConcreteEnums())
+            {
+                SemanticSymbol enumeration = instance.Declaration!;
+                ValidateEnumPayloads(enumeration);
+                if (!SemanticTypes.HasFiniteLayout(analysis.EnumType(enumeration)))
+                {
+                    Fail(enumeration.Declaration!, "LYC341",
+                        $"Enum '{enumeration.Name}' has an infinite inline layout.");
+                }
+            }
+            // Early union type reads can encounter incomplete forward structs.
+            // Recheck the authoritative canonical collection after every body and
+            // generic instance has resolved, before effects or lowering can use it.
+            foreach (SemanticType type in analysis.CanonicalTypes())
+            {
+                if (type.Kind == SemanticTypeKind.Union
+                    && !SemanticTypes.SupportsUnionStorage(type, out SemanticSymbol? field))
+                {
+                    Fail(field?.Declaration ?? first, "LYC306",
+                        "Union payload storage cannot contain references or unsupported value fields.");
                 }
             }
             // Effects and ordered overlap obligations are monotone, finite sets
@@ -2254,7 +2320,7 @@ internal sealed partial class Compilation
                     {
                         pendingTypes.Push(SemanticTypes.ElementOf(current));
                     }
-                    else if (current.Kind == SemanticTypeKind.Tuple)
+                    else if (current.Kind is SemanticTypeKind.Tuple or SemanticTypeKind.Union)
                     {
                         for (int i = current.ComponentCount() - 1; i >= 0; i -= 1)
                         {
@@ -2269,6 +2335,18 @@ internal sealed partial class Compilation
                         foreach (SemanticSymbol field in current.Declaration.MemberScope!.Fields())
                         {
                             if (!field.IsReference)
+                            {
+                                pendingTypes.Push(field.Type!);
+                            }
+                        }
+                    }
+                    else if (current.Declaration?.Kind == SymbolKind.Enum)
+                    {
+                        // Effects include every possible active payload, while
+                        // runtime cleanup visits only the actual selected tag.
+                        foreach (SemanticSymbol variant in current.Declaration.Variants())
+                        {
+                            foreach (SemanticSymbol field in variant.MemberScope!.Fields())
                             {
                                 pendingTypes.Push(field.Type!);
                             }
@@ -2780,6 +2858,13 @@ internal sealed partial class Compilation
                 }
                 void Visit(SyntaxNode node)
                 {
+                    // A bare enum variant has no evaluated receiver or arguments.
+                    // Its qualifier is a type name, not an object access.
+                    if (node.Kind is SyntaxKind.Name or SyntaxKind.Member
+                        && node.Fact?.Symbol?.Kind == SymbolKind.Variant)
+                    {
+                        return;
+                    }
                     // Type-query facts describe types, not runtime values or
                     // temporaries. Never import operand effects into this graph.
                     if (node.Kind == SyntaxKind.TypeOf)
@@ -2798,7 +2883,7 @@ internal sealed partial class Compilation
                             resultObjects, resultTargets);
                         if (HasCountedContents(selection.Type)
                             && (selection.Type.Kind is SemanticTypeKind.Array or SemanticTypeKind.Tuple
-                                || selection.Type.Declaration?.Kind == SymbolKind.Struct))
+                                || selection.Type.Declaration?.Kind is SymbolKind.Struct or SymbolKind.Enum))
                         {
                             aggregateTemporaries[node] = RegisterHolder(node, selection.Type, true);
                         }
@@ -2818,7 +2903,7 @@ internal sealed partial class Compilation
                     }
                     // Completion runs after children. Each saved class-valued
                     // expression has its own identity across later effects.
-                    if (node.Fact is SemanticFact fact && node.Kind != SyntaxKind.If)
+                    if (node.Fact is SemanticFact fact && node.Kind is not (SyntaxKind.If or SyntaxKind.Match))
                     {
                         work.Push(() =>
                         {
@@ -2827,7 +2912,7 @@ internal sealed partial class Compilation
                     }
                     if (node.Fact is SemanticFact aggregateFact
                         && (aggregateFact.Type.Kind is SemanticTypeKind.Array or SemanticTypeKind.Tuple
-                            || aggregateFact.Type.Declaration?.Kind == SymbolKind.Struct)
+                            || aggregateFact.Type.Declaration?.Kind is SymbolKind.Struct or SymbolKind.Enum)
                         && HasCountedContents(aggregateFact.Type) && node.Kind != SyntaxKind.Group)
                     {
                         work.Push(() =>
@@ -2863,6 +2948,11 @@ internal sealed partial class Compilation
                     if (node.Kind == SyntaxKind.If)
                     {
                         BuildIf(node);
+                        return;
+                    }
+                    if (node.Kind == SyntaxKind.Match)
+                    {
+                        BuildMatch(node);
                         return;
                     }
                     if (node.Kind == SyntaxKind.Call)
@@ -2940,8 +3030,18 @@ internal sealed partial class Compilation
                             DestroyClass(node, destroyedOwner);
                             return;
                         }
-                        List<(SyntaxNode Node, int Handle)> arguments = new();
                         SemanticSymbol target = node.Fact.Symbol!;
+                        if (target.Kind == SymbolKind.Variant)
+                        {
+                            // A constructor has ordered value operands, not a
+                            // runtime receiver or a callable body/effect summary.
+                            for (int argumentIndex = 1; argumentIndex < node.ChildCount(); argumentIndex += 1)
+                            {
+                                BuildExpression(node.ChildAt(argumentIndex));
+                            }
+                            return;
+                        }
+                        List<(SyntaxNode Node, int Handle)> arguments = new();
                         bool structReceiver = target.Scope?.MemberOwner?.Kind == SymbolKind.Struct
                             && target.FunctionScope!.ParameterCount() > 0
                             && target.FunctionScope.ParameterAt(0).Name == "self";
@@ -3425,8 +3525,43 @@ internal sealed partial class Compilation
                     }
                 }
             }
+            // Both syntax forms share the same branch/cleanup construction.
+            // The view borrows syntax; the graph remains the sole lifetime authority.
+            void BuildMatch(SyntaxNode node, List<int>? resultObjects = null, List<int>? resultTargets = null)
+            {
+                resultObjects ??= NewObjects(node, node.Fact!.Type);
+                objectValues[node] = resultObjects;
+                resultTargets ??= new();
+                containedValues[node] = resultTargets;
+                BuildExpression(node.ChildAt(0));
+
+                List<int> start = new(frontier);
+                List<int> exits = new();
+                for (int armIndex = 1; armIndex <= (node.ChildCount() - 1); armIndex += 1)
+                {
+                    frontier = new(start);
+                    List<int> rejected = new();
+                    SyntaxNode arm = node.ChildAt(armIndex);
+                    SyntaxNode body = arm.ChildAt(arm.ChildCount() - 1);
+                    SyntaxNode pattern = arm.ChildAt(0).ChildAt(0);
+                    SyntaxNode? guard = arm.ChildCount() == 3
+                        ? arm.ChildAt(1).ChildAt(0) : null;
+                    BuildBlock(body,
+                        node.Fact!.Type != analysis.ScalarType(ScalarKind.Unit),
+                        resultObjects, resultTargets,
+                        entryPattern: pattern, entryGuard: guard,
+                        guardFailures: rejected, entrySubject: node.ChildAt(0));
+                    exits.AddRange(frontier);
+                    // Structural mismatch has no binding effects; a false guard
+                    // additionally carries the cleanup of its copied bindings.
+                    start.AddRange(rejected);
+                }
+                frontier = exits;
+            }
+
             void BuildIf(SyntaxNode node, List<int>? resultObjects = null, List<int>? resultTargets = null)
             {
+
                 // Preserve every contained class identity across branch cleanup.
                 // Completion must not revive a result invalidated by finalization.
                 resultObjects ??= NewObjects(node, node.Fact!.Type);
@@ -3465,14 +3600,115 @@ internal sealed partial class Compilation
                 }
                 frontier.AddRange(thenExit);
             }
+            void RegisterPatternCopies(SyntaxNode? entryPattern, SyntaxNode? entrySubject)
+            {
+                List<int> patternTargets = new();
+                int patternTargetOffset = 0;
+                if (entryPattern?.Kind == SyntaxKind.PatternTuple
+                    || entryPattern?.Kind == SyntaxKind.PatternName
+                    && entryPattern.Fact?.Symbol?.Kind == SymbolKind.Local)
+                {
+                    containedValues.TryGetValue(entrySubject!, out List<int>? sourceTargets);
+                    patternTargets = sourceTargets ?? new();
+                    if (patternTargets.Count != ReferenceCount(entrySubject!.Fact!.Type))
+                    {
+                        throw new InvalidOperationException("Match subject is missing contained reference targets.");
+                    }
+                }
+                void RegisterPatternBinding(SyntaxNode binding, SemanticType type)
+                {
+                    if (binding.Fact?.Symbol?.Kind == SymbolKind.Variant)
+                    {
+                        List<SemanticSymbol> fields = new(binding.Fact.Symbol.MemberScope!.Fields());
+                        for (int index = 0; index < fields.Count; index += 1)
+                        {
+                            RegisterPatternBinding(binding.ChildAt(1).ChildAt(index), fields[index].Type!);
+                        }
+                        return;
+                    }
+                    if (binding.Kind is SyntaxKind.Wildcard or SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative)
+                    {
+                        patternTargetOffset += ReferenceCount(type);
+                        return;
+                    }
+                    if (binding.Kind == SyntaxKind.PatternTuple)
+                    {
+                        for (int index = 0; index < binding.ChildCount(); index += 1)
+                        {
+                            RegisterPatternBinding(binding.ChildAt(index), type.ComponentAt(index));
+                        }
+                        return;
+                    }
+                    SemanticSymbol local = binding.Fact!.Symbol!;
+                    SemanticType bindingType = local.Type!;
+                    cleanupFrames[^1].Storage.Add(local);
+                    int holder = RegisterHolder(binding, bindingType, true);
+                    if (holder >= 0)
+                    {
+                        localHolders.Add(local, holder);
+                    }
+                    objectBindings.Add(local, NewObjects(binding, bindingType));
+                    int targetCount = ReferenceCount(bindingType);
+                    if (targetCount != 0)
+                    {
+                        List<int> localTargets = new();
+                        for (int occurrence = 0; occurrence < targetCount; occurrence += 1)
+                        {
+                            localTargets.Add(FixedTarget((local, 0, occurrence)));
+                        }
+                        containedBindings.Add(local, localTargets);
+                        // A copied reference retains its target identity, not a new lifetime.
+                        StoreContained(binding, localTargets,
+                            patternTargets.GetRange(patternTargetOffset, targetCount));
+                    }
+                    patternTargetOffset += targetCount;
+                }
+                if (entryPattern?.Kind == SyntaxKind.PatternTuple
+                    || entryPattern?.Kind == SyntaxKind.PatternName
+                    && entryPattern.Fact?.Symbol?.Kind == SymbolKind.Local)
+                {
+                    RegisterPatternBinding(entryPattern, entrySubject!.Fact!.Type);
+                    if (patternTargetOffset != patternTargets.Count)
+                    {
+                        throw new InvalidOperationException("Match pattern did not consume every contained reference occurrence.");
+                    }
+                }
+                else if (entryPattern?.Fact?.Symbol?.Kind == SymbolKind.Variant
+                    && entryPattern.ChildCount() == 2)
+                {
+                    SyntaxNode arguments = entryPattern.ChildAt(1);
+                    List<SemanticSymbol> fields = new(entryPattern.Fact!.Symbol!.MemberScope!.Fields());
+                    for (int index = 0; index < arguments.ChildCount(); index += 1)
+                    {
+                        RegisterPatternBinding(arguments.ChildAt(index), fields[index].Type!);
+                    }
+                }
+            }
+
             void BuildBlock(SyntaxNode block, bool transfersTail = false, List<int>? resultObjects = null,
-                List<int>? resultTargets = null, bool sharesCleanup = false)
+                List<int>? resultTargets = null, bool sharesCleanup = false,
+                SyntaxNode? entryPattern = null, SyntaxNode? entryGuard = null,
+                List<int>? guardFailures = null, SyntaxNode? entrySubject = null)
             {
                 // Preparation is a phase of the surrounding body, not a local
                 // lifetime boundary. Its holders join that body's cleanup frame.
                 if (!sharesCleanup)
                 {
                     cleanupFrames.Add((new(), new()));
+                }
+                // Pattern copies are ordinary locals owned by this arm's frame.
+                // Register them before the body so every exit releases holders
+                // before ending their storage, just as for local declarations.
+                RegisterPatternCopies(entryPattern, entrySubject);
+                if (entryGuard is not null)
+                {
+                    BuildExpression(entryGuard);
+                    List<int> accepted = new(frontier);
+                    // Cleanup is an event on the rejected path, not a removal
+                    // from the static frame: the accepted body still owns it.
+                    Cleanup(entryGuard, cleanupFrames.Count - 1);
+                    guardFailures!.AddRange(frontier);
+                    frontier = accepted;
                 }
                 for (int i = 0; i < block.ChildCount(); i += 1)
                 {
@@ -3483,6 +3719,7 @@ internal sealed partial class Compilation
                             BuildBlock(statement.ChildAt(0), sharesCleanup: true);
                             break;
                         case SyntaxKind.Binding:
+
                             if (statement.ChildAt(0).Kind is SyntaxKind.PatternTuple or SyntaxKind.Wildcard)
                             {
                                 SyntaxNode aggregate = statement.ChildAt(statement.ChildCount() - 1);
@@ -3844,6 +4081,10 @@ internal sealed partial class Compilation
                         {
                             continues = CheckIf(expression, scope, function);
                         }
+                        else if (expression.Kind == SyntaxKind.Match)
+                        {
+                            continues = CheckMatch(expression, scope, function);
+                        }
                         else
                         {
                             CheckExpression(expression, scope);
@@ -4104,6 +4345,627 @@ internal sealed partial class Compilation
             Fail(node, "LYC346", "No matchtype arm matches the subject type.");
             return false;
         }
+        // Check each arm from the same incoming state. Only continuing arms
+        // contribute assignment facts; coverage uses actual variant identities.
+        bool CheckMatch(SyntaxNode node, SemanticScope scope, SemanticSymbol function,
+            bool valueRequired = false, SemanticType? expectedType = null)
+        {
+
+            SemanticType scrutinee = CheckExpression(node.ChildAt(0), scope);
+            SemanticSymbol? enumeration = scrutinee.Declaration;
+            bool tupleSubject = scrutinee.Kind == SemanticTypeKind.Tuple;
+            bool unionSubject = scrutinee.Kind == SemanticTypeKind.Union;
+            bool leafSubject = SemanticTypes.IsInteger(scrutinee)
+                || scrutinee == analysis.ScalarType(ScalarKind.Bool)
+                || scrutinee.Kind == SemanticTypeKind.Nullable
+                || scrutinee == SemanticTypes.ArrayOf(analysis.ScalarType(ScalarKind.U8));
+            if (!tupleSubject && !unionSubject && !leafSubject
+                && (scrutinee.Kind != SemanticTypeKind.Nominal || enumeration?.Kind != SymbolKind.Enum))
+            {
+                Unsupported(node);
+            }
+            // Patterns share expression literal range rules, but never widen the
+            // subject: an explicitly suffixed pattern must have its exact type.
+            void CheckPatternLiteral(SyntaxNode pattern, SemanticType type)
+            {
+                if (pattern.Kind == SyntaxKind.PatternLiteral && Text(pattern) is "true" or "false")
+                {
+                    RequireType(pattern, type, analysis.ScalarType(ScalarKind.Bool));
+                    return;
+                }
+                if (pattern.Kind == SyntaxKind.PatternLiteral && Text(pattern) == "null")
+                {
+                    // Null tests absence in an already-nullable component. It does
+                    // not wrap a nonnullable value or select a union alternative.
+                    if (type.Kind != SemanticTypeKind.Nullable)
+                    {
+                        Fail(pattern, "LYC304", "Null pattern requires a nullable subject component.");
+                    }
+                    return;
+                }
+                if (pattern.Kind == SyntaxKind.PatternLiteral && Text(pattern).StartsWith("\"", StringComparison.Ordinal))
+                {
+                    SemanticType bytes = SemanticTypes.ArrayOf(analysis.ScalarType(ScalarKind.U8));
+                    if (type != bytes)
+                    {
+                        Fail(pattern, "LYC304", "String pattern requires a byte-array subject component.");
+                    }
+                    return;
+                }
+                bool negative = pattern.Kind == SyntaxKind.PatternNegative;
+                SyntaxNode literal = negative ? pattern.ChildAt(0) : pattern;
+                string spelling = Text(literal);
+                if (spelling.Length == 0 || spelling[0] < '0' || spelling[0] > '9')
+                {
+                    Unsupported(pattern);
+                }
+                if (!SemanticTypes.IsInteger(type))
+                {
+                    Fail(pattern, "LYC304", "Integer pattern requires an integer subject component.");
+                }
+                SemanticType literalType = CheckInteger(pattern, literal, negative, type, out BigInteger value);
+                if (type != literalType)
+                {
+                    Fail(pattern, "LYC304", "Integer pattern type must exactly match its subject component.");
+                }
+                if (pattern.Fact is null)
+                {
+                    _ = new SemanticFact(analysis, pattern, type, null, value);
+                }
+            }
+            // A template qualifier borrows the subject's concrete arguments;
+            // written arguments instead identify one exact canonical instance.
+            void CheckPatternQualifier(SyntaxNode name, SemanticSymbol owner)
+            {
+                SyntaxNode qualifier = name.ChildAt(0);
+                SemanticSymbol? selected = null;
+                if (qualifier.Kind == SyntaxKind.Name)
+                {
+                    selected = scope.Lookup(Text(qualifier));
+                    if (selected is not null
+                        && (selected == owner || selected == owner.Specialization?.Template))
+                    {
+                        return;
+                    }
+                }
+                else if (qualifier.Kind == SyntaxKind.Generic
+                    && qualifier.ChildCount() == 2 && qualifier.ChildAt(0).Kind == SyntaxKind.Name)
+                {
+                    SemanticSymbol? template = scope.Lookup(Text(qualifier.ChildAt(0)));
+                    if (template?.Kind == SymbolKind.Enum && template.GenericParameters() is not null)
+                    {
+                        selected = SpecializeEnum(template, qualifier, scope).Declaration;
+                        if (selected == owner)
+                        {
+                            return;
+                        }
+                    }
+                }
+                Fail(name, "LYC304", "Pattern names a different enum type.");
+            }
+            void CheckTupleShape(SyntaxNode pattern, SemanticType type)
+            {
+                if (pattern.Kind == SyntaxKind.PatternTyped)
+                {
+                    SemanticType selected = ReadType(pattern.ChildAt(1), scope, true);
+                    if (SemanticTypes.UnionAlternativeIndex(selected, type) < 0)
+                    {
+                        Fail(pattern, "LYC304", "Typed pattern must name an exact alternative of its union subject.");
+                    }
+                    _ = new SemanticFact(analysis, pattern, selected, null);
+                    return;
+                }
+                // Resolve against this component's type, never unrelated enums.
+                // A bare nonvariant name remains a binding; explicit constructor
+                // shapes and qualified names must identify an actual variant.
+                if (pattern.Kind == SyntaxKind.PatternName
+                    && type.Kind == SemanticTypeKind.Nominal
+                    && type.Declaration?.Kind == SymbolKind.Enum)
+                {
+                    SyntaxNode name = pattern.ChildAt(0);
+                    SemanticSymbol owner = type.Declaration;
+                    bool explicitVariant = pattern.ChildCount() == 2 || name.Kind == SyntaxKind.Member;
+                    if (name.Kind == SyntaxKind.Member)
+                    {
+                        CheckPatternQualifier(name, owner);
+                    }
+                    SemanticSymbol? variant = owner.MemberScope!.LookupMember(Text(name));
+                    if (variant?.Kind == SymbolKind.Variant)
+                    {
+                        List<SemanticSymbol> fields = new(variant.MemberScope!.Fields());
+                        int count = pattern.ChildCount() == 2 ? pattern.ChildAt(1).ChildCount() : 0;
+                        if (count != fields.Count)
+                        {
+                            Fail(pattern, "LYC304", "Variant pattern payload count does not match its declaration.");
+                        }
+                        _ = new SemanticFact(analysis, pattern, type, variant);
+                        for (int index = 0; index < count; index += 1)
+                        {
+                            CheckTupleShape(pattern.ChildAt(1).ChildAt(index), fields[index].Type!);
+                        }
+                        return;
+                    }
+                    if (explicitVariant)
+                    {
+                        Fail(name, "LYC301", "Unknown enum variant in pattern.");
+                    }
+                }
+                if (pattern.Kind == SyntaxKind.PatternTuple)
+                {
+                    if (type.Kind != SemanticTypeKind.Tuple || pattern.ChildCount() != type.ComponentCount())
+                    {
+                        Fail(pattern, "LYC304", "Tuple pattern shape does not match its subject.");
+                    }
+                    for (int index = 0; index < pattern.ChildCount(); index += 1)
+                    {
+                        CheckTupleShape(pattern.ChildAt(index), type.ComponentAt(index));
+                    }
+                }
+                else if (pattern.Kind is SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative)
+                {
+                    CheckPatternLiteral(pattern, type);
+                }
+                else if (pattern.Kind != SyntaxKind.Wildcard
+                    && (pattern.Kind != SyntaxKind.PatternName || pattern.ChildCount() != 1
+                        || pattern.ChildAt(0).Kind != SyntaxKind.Name))
+                {
+                    Unsupported(pattern);
+                }
+            }
+            // Coverage rows retain correlations between components. Checking each
+            // tuple position independently would incorrectly accept only its diagonal.
+            List<List<SyntaxNode?>> coverageRows = new();
+            for (int armIndex = 1; armIndex <= (node.ChildCount() - 1); armIndex += 1)
+            {
+                bool guarded = (node.ChildAt(armIndex).ChildCount() == 3 ? node.ChildAt(armIndex).ChildAt(1).ChildAt(0) : null) is not null;
+                if (node.ChildAt(armIndex).ChildAt(0).ChildCount() == 0)
+                {
+                    coverageRows.Add(new List<SyntaxNode?> { null });
+                }
+                for (int patternIndex = 0; patternIndex < node.ChildAt(armIndex).ChildAt(0).ChildCount(); patternIndex += 1)
+                {
+                    SyntaxNode pattern = node.ChildAt(armIndex).ChildAt(0).ChildAt(patternIndex);
+                    SemanticSymbol? variant = null;
+                    SemanticType patternType = scrutinee;
+                    if (pattern.Kind == SyntaxKind.Wildcard)
+                    {
+                    }
+                    else if (pattern.Kind == SyntaxKind.PatternTyped)
+                    {
+                        CheckTupleShape(pattern, scrutinee);
+                    }
+                    else if (leafSubject)
+                    {
+                        // Root scalar and nullable subjects share checks with nested leaves.
+                        CheckTupleShape(pattern, scrutinee);
+                    }
+                    else if ((unionSubject || tupleSubject)
+                        && pattern.Kind == SyntaxKind.PatternName
+                        && pattern.ChildCount() == 1
+                        && pattern.ChildAt(0).Kind == SyntaxKind.Name)
+                    {
+                        // A plain name copies the whole subject; it selects no payload.
+                    }
+                    else if (unionSubject)
+                    {
+                        if (pattern.Kind != SyntaxKind.PatternTyped)
+                        {
+                            Fail(pattern, "LYC304", "A union arm requires a typed payload binding or wildcard.");
+                        }
+                        patternType = ReadType(pattern.ChildAt(1), scope, true);
+                        if (SemanticTypes.UnionAlternativeIndex(patternType, scrutinee) < 0)
+                        {
+                            Fail(pattern, "LYC304", "The pattern type is not an alternative of this union.");
+                        }
+                    }
+                    else if (tupleSubject)
+                    {
+                        if (pattern.Kind != SyntaxKind.PatternTuple)
+                        {
+                            Unsupported(pattern);
+                        }
+                        CheckTupleShape(pattern, scrutinee);
+                    }
+                    else
+                    {
+                        if (pattern.Kind != SyntaxKind.PatternName || pattern.ChildCount() is < 1 or > 2)
+                        {
+                            Unsupported(pattern);
+                        }
+                        SyntaxNode name = pattern.ChildAt(0);
+                        if (name.Kind == SyntaxKind.Member)
+                        {
+                            CheckPatternQualifier(name, enumeration!);
+                        }
+                        else if (name.Kind != SyntaxKind.Name)
+                        {
+                            Unsupported(name);
+                        }
+                        variant = enumeration!.MemberScope!.LookupMember(Text(name));
+                        if (variant?.Kind != SymbolKind.Variant)
+                        {
+                            if (name.Kind != SyntaxKind.Name || pattern.ChildCount() != 1)
+                            {
+                                Fail(name, "LYC301", "Unknown enum variant in pattern.");
+                            }
+                            variant = null;
+                        }
+                        else
+                        {
+                            List<SemanticSymbol> fields = new(variant.MemberScope!.Fields());
+                            int arguments = pattern.ChildCount() == 2 ? pattern.ChildAt(1).ChildCount() : 0;
+                            if (arguments != fields.Count)
+                            {
+                                Fail(pattern, "LYC304", "Variant pattern payload count does not match its declaration.");
+                            }
+                        }
+                    }
+                    if (variant is not null && pattern.ChildCount() == 2)
+                    {
+                        List<SemanticSymbol> fields = new(variant.MemberScope!.Fields());
+                        for (int index = 0; index < fields.Count; index += 1)
+                        {
+                            CheckTupleShape(pattern.ChildAt(1).ChildAt(index), fields[index].Type!);
+                        }
+                    }
+                    if (pattern.Fact is null)
+                    {
+                        // Integer checking already records the exact literal constant.
+                        _ = new SemanticFact(analysis, pattern, patternType, variant);
+                    }
+                    if (!guarded)
+                    {
+                        coverageRows.Add(new List<SyntaxNode?> { pattern });
+                    }
+                }
+            }
+            // Null denotes an unrestricted component introduced by specializing a
+            // wildcard. This is transient checking data, not a second semantic model.
+            bool Unrestricted(SyntaxNode? pattern)
+            {
+                return pattern is null || pattern.Kind == SyntaxKind.Wildcard
+                    || (pattern.Kind == SyntaxKind.PatternName
+                        && pattern.Kind != SyntaxKind.PatternTyped
+                        && pattern.Fact?.Symbol?.Kind == SymbolKind.Local);
+            }
+            bool Covers(List<SemanticType> types, List<List<SyntaxNode?>> rows)
+            {
+                if (rows.Count == 0)
+                {
+                    return false;
+                }
+                if (types.Count == 0)
+                {
+                    return true;
+                }
+                // An unrestricted row covers this entire remaining product. Stop
+                // before splitting it into redundant boolean/variant branches.
+                foreach (List<SyntaxNode?> row in rows)
+                {
+                    bool allUnrestricted = true;
+                    foreach (SyntaxNode? pattern in row)
+                    {
+                        if (!Unrestricted(pattern))
+                        {
+                            allUnrestricted = false;
+                            break;
+                        }
+                    }
+                    if (allUnrestricted)
+                    {
+                        return true;
+                    }
+                }
+                SemanticType head = types[0];
+                List<SemanticType> tail = types.GetRange(1, types.Count - 1);
+                bool Specialize(List<SemanticType> components, SemanticSymbol? variant, string? literal)
+                {
+                    List<List<SyntaxNode?>> selected = new();
+                    foreach (List<SyntaxNode?> row in rows)
+                    {
+                        SyntaxNode? pattern = row[0];
+                        bool unrestricted = Unrestricted(pattern);
+                        if (!unrestricted && literal is not null && Text(pattern!) != literal)
+                        {
+                            continue;
+                        }
+                        if (!unrestricted && variant is not null && pattern!.Fact!.Symbol != variant)
+                        {
+                            continue;
+                        }
+                        List<SyntaxNode?> expanded = new();
+                        for (int index = 0; index < components.Count; index += 1)
+                        {
+                            SyntaxNode? component = null;
+                            if (!unrestricted)
+                            {
+                                component = variant is null
+                                    ? pattern!.ChildAt(index) : pattern!.ChildAt(1).ChildAt(index);
+                            }
+                            expanded.Add(component);
+                        }
+                        expanded.AddRange(row.GetRange(1, row.Count - 1));
+                        selected.Add(expanded);
+                    }
+                    List<SemanticType> next = new(components);
+                    next.AddRange(tail);
+                    return Covers(next, selected);
+                }
+                if (head.Kind == SemanticTypeKind.Tuple)
+                {
+                    List<SemanticType> components = new();
+                    for (int index = 0; index < head.ComponentCount(); index += 1)
+                    {
+                        components.Add(head.ComponentAt(index));
+                    }
+                    return Specialize(components, null, null);
+                }
+                if (head == analysis.ScalarType(ScalarKind.Bool))
+                {
+                    return Specialize(new(), null, "true") && Specialize(new(), null, "false");
+                }
+                if (head.Declaration?.Kind == SymbolKind.Enum)
+                {
+                    foreach (SemanticSymbol variant in head.Declaration.Variants())
+                    {
+                        List<SemanticType> components = new();
+                        foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                        {
+                            components.Add(field.Type!);
+                        }
+                        if (!Specialize(components, variant, null))
+                        {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+                // Other domains are not enumerated. A binding or wildcard must
+                // cover them; a finite sample of literals cannot prove coverage.
+                if (head.Kind == SemanticTypeKind.Union)
+                {
+                    for (int index = 0; index < head.ComponentCount(); index += 1)
+                    {
+                        SemanticType alternative = head.ComponentAt(index);
+                        List<List<SyntaxNode?>> specialized = new();
+                        foreach (List<SyntaxNode?> row in rows)
+                        {
+                            if (Unrestricted(row[0])
+                                || row[0]!.Kind == SyntaxKind.PatternTyped && row[0]!.Fact!.Type == alternative)
+                            {
+                                specialized.Add(row.GetRange(1, row.Count - 1));
+                            }
+                        }
+                        if (!Covers(tail, specialized))
+                        {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+                if (SemanticTypes.IsInteger(head))
+                {
+                    // Split only on constants that actually occur. Every other
+                    // value follows the default rows, with correlations retained.
+                    HashSet<BigInteger> values = new();
+                    foreach (List<SyntaxNode?> row in rows)
+                    {
+                        if (!Unrestricted(row[0]))
+                        {
+                            values.Add(row[0]!.Fact!.IntegerConstant!.Value);
+                        }
+                    }
+                    foreach (BigInteger value in values)
+                    {
+                        List<List<SyntaxNode?>> selected = new();
+                        foreach (List<SyntaxNode?> row in rows)
+                        {
+                            if (Unrestricted(row[0]) || row[0]!.Fact!.IntegerConstant == value)
+                            {
+                                selected.Add(row.GetRange(1, row.Count - 1));
+                            }
+                        }
+                        if (!Covers(tail, selected))
+                        {
+                            return false;
+                        }
+                    }
+                    BigInteger domainSize = BigInteger.One << SemanticTypes.IntegerWidth(head);
+                    if (values.Count == domainSize)
+                    {
+                        return true;
+                    }
+                }
+                List<List<SyntaxNode?>> defaults = new();
+                foreach (List<SyntaxNode?> row in rows)
+                {
+                    if (Unrestricted(row[0]))
+                    {
+                        defaults.Add(row.GetRange(1, row.Count - 1));
+                    }
+                }
+                return Covers(tail, defaults);
+            }
+            HashSet<SemanticSymbol> incomingDefinite = new(definitelyAssigned);
+            HashSet<SemanticSymbol> incomingPossible = new(possiblyAssigned);
+            HashSet<SemanticSymbol>? outgoingDefinite = null;
+            HashSet<SemanticSymbol> outgoingPossible = new();
+            SemanticType? resultType = expectedType;
+            for (int position = 1; position <= (node.ChildCount() - 1); position += 1)
+            {
+                int armIndex = position;
+                SyntaxNode arm = node.ChildAt(armIndex);
+                if (node.Kind == SyntaxKind.Match && arm.ChildCount() is not (2 or 3))
+                {
+                    Unsupported(arm);
+                }
+                definitelyAssigned = new(incomingDefinite);
+                possiblyAssigned = new(incomingPossible);
+                SemanticScope armScope = new(analysis, scope);
+                // Each match arm owns its binding scope.
+                // Alternative occurrences share the first pattern's declarations.
+                Dictionary<string, SemanticSymbol> bindings = new();
+                for (int alternativeIndex = 0; alternativeIndex < node.ChildAt(armIndex).ChildAt(0).ChildCount(); alternativeIndex += 1)
+                {
+                    SyntaxNode pattern = node.ChildAt(armIndex).ChildAt(0).ChildAt(alternativeIndex);
+                    HashSet<string> seen = new();
+                    void Bind(SyntaxNode binding, SemanticType type)
+                    {
+                        if (binding.Fact?.Symbol?.Kind == SymbolKind.Variant)
+                        {
+                            List<SemanticSymbol> fields = new(binding.Fact.Symbol.MemberScope!.Fields());
+                            for (int index = 0; index < fields.Count; index += 1)
+                            {
+                                Bind(binding.ChildAt(1).ChildAt(index), fields[index].Type!);
+                            }
+                            return;
+                        }
+                        if (binding.Kind == SyntaxKind.Wildcard)
+                        {
+                            return;
+                        }
+                        if (binding.Kind is SyntaxKind.PatternLiteral or SyntaxKind.PatternNegative)
+                        {
+                            CheckPatternLiteral(binding, type);
+                            if (binding.Fact is null)
+                            {
+                                _ = new SemanticFact(analysis, binding, type, null);
+                            }
+                            return;
+                        }
+                        if (binding.Kind == SyntaxKind.PatternTuple)
+                        {
+                            if (type.Kind != SemanticTypeKind.Tuple || binding.ChildCount() != type.ComponentCount())
+                            {
+                                Fail(binding, "LYC304", "Tuple pattern shape does not match its subject.");
+                            }
+                            for (int index = 0; index < binding.ChildCount(); index += 1)
+                            {
+                                Bind(binding.ChildAt(index), type.ComponentAt(index));
+                            }
+                            return;
+                        }
+                        if ((binding.Kind != SyntaxKind.PatternName || binding.ChildCount() != 1)
+                            && binding.Kind != SyntaxKind.PatternTyped
+                            || binding.ChildAt(0).Kind != SyntaxKind.Name)
+                        {
+                            Unsupported(binding);
+                        }
+                        if (binding.Kind == SyntaxKind.PatternTyped)
+                        {
+                            // Shape checking records the payload type, not the enclosing union.
+                            type = binding.Fact!.Type;
+                        }
+                        string name = Text(binding.ChildAt(0));
+                        if (!seen.Add(name))
+                        {
+                            Fail(binding, "LYC304", "A pattern cannot bind the same name twice.");
+                        }
+                        SemanticSymbol local;
+                        if (alternativeIndex == 0)
+                        {
+                            RefuseDuplicate(armScope, binding, name);
+                            local = new(armScope, binding, name, SymbolKind.Local, type, false);
+                            bindings.Add(name, local);
+                            definitelyAssigned.Add(local);
+                            possiblyAssigned.Add(local);
+                        }
+                        else
+                        {
+                            if (!bindings.TryGetValue(name, out SemanticSymbol? existing) || existing.Type != type)
+                            {
+                                Fail(binding, "LYC304", "Pattern alternatives must bind the same names with exactly the same types.");
+                            }
+                            local = bindings[name];
+                        }
+                        // Root names and typed patterns already have shape facts.
+                        binding.Fact?.Destroy();
+                        _ = new SemanticFact(analysis, binding, local.Type!, local);
+                    }
+                    if (leafSubject || unionSubject || pattern.Kind == SyntaxKind.PatternName
+                        && pattern.Fact!.Symbol is null)
+                    {
+                        Bind(pattern, pattern.Fact!.Type);
+                    }
+                    else if (tupleSubject)
+                    {
+                        Bind(pattern, scrutinee);
+                    }
+                    else if (pattern.Fact!.Symbol is SemanticSymbol variant && pattern.ChildCount() == 2)
+                    {
+                        List<SemanticSymbol> fields = new(variant.MemberScope!.Fields());
+                        SyntaxNode arguments = pattern.ChildAt(1);
+                        for (int index = 0; index < arguments.ChildCount(); index += 1)
+                        {
+                            Bind(arguments.ChildAt(index), fields[index].Type!);
+                        }
+                    }
+                    if (seen.Count != bindings.Count)
+                    {
+                        Fail(pattern, "LYC304", "Pattern alternatives must bind the same names with exactly the same types.");
+                    }
+                }
+                if ((node.ChildAt(armIndex).ChildCount() == 3 ? node.ChildAt(armIndex).ChildAt(1).ChildAt(0) : null) is SyntaxNode guard)
+                {
+                    SemanticType boolean = analysis.ScalarType(ScalarKind.Bool);
+                    RequireType(guard, CheckExpression(guard, armScope, boolean), boolean);
+                }
+                SyntaxNode body = node.ChildAt(armIndex).ChildAt(node.ChildAt(armIndex).ChildCount() - 1);
+                bool continues = CheckBlock(body, armScope, function,
+                    valueRequired, expectedType, sharesScope: true);
+
+                if (continues)
+                {
+                    if (valueRequired)
+                    {
+                        SemanticType armType = body!.Fact!.Type;
+                        if (expectedType is not null)
+                        {
+                            RequireType(body!, armType, expectedType);
+                        }
+                        else if (resultType is null)
+                        {
+                            resultType = armType;
+                        }
+                        else if (resultType != armType)
+                        {
+                            SemanticType? common = SemanticTypes.IsInteger(resultType)
+                                && SemanticTypes.IsInteger(armType)
+                                ? SemanticTypes.ArithmeticType(resultType, armType) : null;
+                            if (common is null)
+                            {
+                                Fail(body!, "LYC304", "Match arms require compatible result types.");
+                            }
+                            resultType = common;
+                        }
+                    }
+                    if (outgoingDefinite is null)
+                    {
+                        outgoingDefinite = new(definitelyAssigned);
+                    }
+                    else
+                    {
+                        outgoingDefinite.IntersectWith(definitelyAssigned);
+                    }
+                    outgoingPossible.UnionWith(possiblyAssigned);
+                }
+            }
+            if (!Covers(new List<SemanticType> { scrutinee }, coverageRows))
+            {
+                Fail(node, "LYC304", "Match must cover every possible value; guarded arms do not establish coverage.");
+            }
+            definitelyAssigned = outgoingDefinite ?? new();
+            possiblyAssigned = outgoingPossible;
+            bool canContinue = outgoingDefinite is not null;
+            if (valueRequired && !canContinue)
+            {
+                Unsupported(node);
+            }
+            SemanticType finalType = valueRequired ? resultType! : analysis.ScalarType(ScalarKind.Unit);
+            _ = new SemanticFact(analysis, node, finalType, null, canContinue: canContinue);
+            return canContinue;
+        }
+
         bool CheckIf(SyntaxNode node, SemanticScope scope, SemanticSymbol function,
             bool valueRequired = false, SemanticType? expectedType = null)
         {
@@ -4613,7 +5475,10 @@ internal sealed partial class Compilation
         }
         void RequireType(SyntaxNode node, SemanticType actual, SemanticType expected)
         {
-            if (!SemanticTypes.CanWiden(actual, expected))
+            if (!SemanticTypes.CanWiden(actual, expected)
+                && SemanticTypes.WrappingVariant(actual, expected) is null
+                && SemanticTypes.UnionInjectionIndex(actual, expected) < 0
+                && !SemanticTypes.CanWidenUnion(actual, expected))
             {
                 Fail(node, "LYC304", $"Expected {SemanticTypes.Name(expected)}, got {SemanticTypes.Name(actual)}.");
             }
@@ -5178,6 +6043,32 @@ internal sealed partial class Compilation
         // caller's admission; this does not grant an array-growth default.
         SemanticType ReadType(SyntaxNode node, SemanticScope scope, bool allowStructs = false)
         {
+            if (node.Kind == SyntaxKind.UnionType)
+            {
+                List<SemanticType> alternatives = new();
+                for (int index = 0; index < node.ChildCount(); index += 1)
+                {
+                    alternatives.Add(ReadType(node.ChildAt(index), scope, allowStructs));
+                }
+                if (alternatives.Count == 0)
+                {
+                    Fail(node, "LYC304", "A union requires an alternative.");
+                }
+                SemanticType union = analysis.UnionType(alternatives);
+                if (union.Kind == SemanticTypeKind.Union)
+                {
+                    for (int index = 0; index < union.ComponentCount(); index += 1)
+                    {
+                        SemanticType alternative = union.ComponentAt(index);
+                        bool supported = SemanticTypes.SupportsUnionStorage(alternative, out _);
+                        if (!supported)
+                        {
+                            Fail(node, "LYC306", "Multi-alternative unions currently require scalar, enum, counted-handle, primitive-array, or supported tuple/struct alternatives.");
+                        }
+                    }
+                }
+                return union;
+            }
             if (node.Kind == SyntaxKind.OptionalType)
             {
                 SemanticType payload = ReadType(node.ChildAt(0), scope, allowStructs);
@@ -5227,6 +6118,21 @@ internal sealed partial class Compilation
                 RequireValidArrayStorage(node, array);
                 return array;
             }
+            if (node.Kind == SyntaxKind.TypeApplication)
+            {
+                SyntaxNode name = node.ChildAt(0);
+                SemanticSymbol? template = name.Kind == SyntaxKind.TypeName
+                    ? scope.Lookup(Text(name)) : null;
+                if (template?.Kind != SymbolKind.Enum)
+                {
+                    Unsupported(node);
+                }
+                if (template!.GenericParameters() is null)
+                {
+                    Fail(node, "LYC303", "A nongeneric enum takes no type arguments.");
+                }
+                return SpecializeEnum(template, node, scope);
+            }
             if (node.Kind == SyntaxKind.TypeName)
             {
                 SemanticSymbol? symbol = scope.Lookup(Text(node));
@@ -5237,6 +6143,18 @@ internal sealed partial class Compilation
                 if (symbol?.Kind == SymbolKind.Type)
                 {
                     return symbol.Type!;
+                }
+                if (symbol?.Kind == SymbolKind.Enum)
+                {
+                    if (symbol.GenericParameters() is not null)
+                    {
+                        return SpecializeEnum(symbol, node, scope);
+                    }
+                    if (node.ChildCount() != 0)
+                    {
+                        Fail(node, "LYC303", "A nongeneric enum takes no type arguments.");
+                    }
+                    return analysis.EnumType(symbol);
                 }
                 if (allowStructs && symbol?.Kind == SymbolKind.Struct)
                 {
@@ -5250,6 +6168,274 @@ internal sealed partial class Compilation
             Unsupported(node);
             return analysis.ScalarType(ScalarKind.Unit);
         }
+        HashSet<string> ValidateGenericParameters(SemanticSymbol template)
+        {
+            SyntaxNode parameters = template.GenericParameters()!;
+            HashSet<string> names = new();
+            for (int index = 0; index < parameters.ChildCount(); index += 1)
+            {
+                SyntaxNode parameter = parameters.ChildAt(index);
+                if (parameter.ChildCount() != 0)
+                {
+                    Unsupported(parameter);
+                }
+                string name = Text(parameter);
+                if (!names.Add(name) || template.Scope!.Lookup(name) is not null)
+                {
+                    Fail(parameter, "LYC302", "Duplicate or shadowing generic parameter.");
+                }
+            }
+            return names;
+        }
+
+        SemanticType SpecializeEnum(SemanticSymbol template, SyntaxNode use, SemanticScope caller)
+        {
+            SyntaxNode parameters = template.GenericParameters()!;
+            if (use.Kind is not (SyntaxKind.TypeApplication or SyntaxKind.Generic) || use.ChildCount() != 2
+                || use.ChildAt(1).Kind != SyntaxKind.TypeArguments
+                || use.ChildAt(1).ChildCount() != parameters.ChildCount())
+            {
+                Fail(use, "LYC303", "Generic enum requires its declared type arguments.");
+            }
+            SyntaxNode arguments = use.ChildAt(1);
+            List<SemanticType> types = new();
+            for (int index = 0; index < arguments.ChildCount(); index += 1)
+            {
+                types.Add(ReadType(arguments.ChildAt(index), caller, true));
+            }
+            return InstantiateEnum(template, use, types);
+        }
+
+        // Explicit and inferred arguments share canonical identity and lifetime.
+        SemanticType InstantiateEnum(SemanticSymbol template, SyntaxNode use,
+            List<SemanticType> types)
+        {
+            SyntaxNode parameters = template.GenericParameters()!;
+            GenericSpecialization? existing = analysis.FindSpecialization(template, types);
+            if (existing is not null)
+            {
+                return analysis.EnumType(existing.Declaration!);
+            }
+            int depth = 0;
+            GenericSpecialization? requester = resolvingEnums.Count != 0
+                ? resolvingEnums.Peek() : checkingFunction?.Specialization;
+            if (requester is not null)
+            {
+                depth = specializationDepths[requester] + 1;
+            }
+            if (depth > maximumSpecializationDepth)
+            {
+                Fail(use, "LYC344",
+                    $"Generic specialization discovery depth exceeds {maximumSpecializationDepth}.");
+            }
+            GenericSpecialization instance = new(template, types);
+            specializationDepths.Add(instance, depth);
+            SemanticSymbol enumeration = new(template.Scope!, instance.Root(), template.Name,
+                SymbolKind.Enum, null, false, specialization: instance);
+            SemanticScope members = new(enumeration);
+            // Publish identity before fields: recursion reuses this instance.
+            SemanticType result = analysis.EnumType(enumeration);
+            for (int index = 0; index < parameters.ChildCount(); index += 1)
+            {
+                SyntaxNode parameter = parameters.ChildAt(index);
+                if (parameter.ChildCount() != 0)
+                {
+                    Unsupported(parameter);
+                }
+                string name = Text(parameter);
+                RefuseDuplicate(members, parameter, name);
+                _ = new SemanticSymbol(members, null, name, SymbolKind.Type,
+                    instance.BindingAt(index), false);
+            }
+            resolvingEnums.Push(instance);
+            try
+            {
+                DeclareEnumVariants(enumeration);
+                ResolveEnumFields(enumeration);
+            }
+            finally
+            {
+                resolvingEnums.Pop();
+            }
+            return result;
+        }
+
+        // Ordinary and specialized enums share declaration and storage validation.
+        // Header validity does not depend on substitution. Check unused templates
+        // without publishing concrete variants or resolving their payload types.
+        void ValidateEnumTemplateHeader(SemanticSymbol template, HashSet<string> names)
+        {
+            SyntaxNode declaration = template.Declaration!;
+            int variantCount = 0;
+            for (int index = 0; index < declaration.ChildCount(); index += 1)
+            {
+                SyntaxNode variant = declaration.ChildAt(index);
+                if (variant.Kind == SyntaxKind.TypeParameters)
+                {
+                    continue;
+                }
+                if (variant.Kind != SyntaxKind.Variant
+                    || variant.ChildCount() > 1
+                    || variant.ChildCount() == 1 && variant.ChildAt(0).Kind != SyntaxKind.VariantFields)
+                {
+                    Unsupported(variant);
+                }
+                variantCount += 1;
+                if (!names.Add(Text(variant)))
+                {
+                    Fail(variant, "LYC302", "Name is already visible in this scope.");
+                }
+                if (variant.ChildCount() == 0)
+                {
+                    continue;
+                }
+                SyntaxNode fields = variant.ChildAt(0);
+                HashSet<string> fieldNames = new();
+                for (int fieldIndex = 0; fieldIndex < fields.ChildCount(); fieldIndex += 1)
+                {
+                    SyntaxNode field = fields.ChildAt(fieldIndex);
+                    if (!fieldNames.Add(Text(field)))
+                    {
+                        Fail(field, "LYC302", "Name is already visible in this scope.");
+                    }
+                }
+            }
+            if (variantCount == 0)
+            {
+                Fail(declaration, "LYC304", "An enum must declare at least one variant.");
+            }
+        }
+
+        void DeclareEnumVariants(SemanticSymbol enumeration)
+        {
+            SyntaxNode declaration = enumeration.Declaration!;
+            SemanticScope members = enumeration.MemberScope!;
+            SemanticType enumType = analysis.EnumType(enumeration);
+            for (int variantIndex = 0; variantIndex < declaration.ChildCount(); variantIndex += 1)
+            {
+                SyntaxNode variant = declaration.ChildAt(variantIndex);
+                // Concrete clones omit the template type-parameter header.
+                if (variant.Kind != SyntaxKind.Variant
+                    || variant.ChildCount() > 1
+                    || variant.ChildCount() == 1 && variant.ChildAt(0).Kind != SyntaxKind.VariantFields)
+                {
+                    Unsupported(variant);
+                }
+                RefuseDuplicate(members, variant, Text(variant));
+                SemanticSymbol variantSymbol = new(members, variant, Text(variant),
+                    SymbolKind.Variant, enumType, false);
+                _ = new SemanticScope(variantSymbol);
+            }
+            if (declaration.ChildCount() == 0)
+            {
+                Fail(declaration, "LYC304", "An enum must declare at least one variant.");
+            }
+        }
+
+        // Forward structs have no complete field inventory during enum resolution.
+        // Recheck their real fields after resolution; never cache provisional approval.
+        void ValidateEnumPayloads(SemanticSymbol enumeration)
+        {
+            foreach (SemanticSymbol variant in enumeration.Variants())
+            {
+                foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                {
+                    ValidatePayload(field.Declaration!, field.Type!, true);
+                }
+            }
+        }
+
+        void ValidatePayload(SyntaxNode location, SemanticType type, bool complete)
+        {
+            Stack<SemanticType> pending = new();
+            HashSet<SemanticType> visited = new();
+            pending.Push(type);
+            while (pending.Count != 0)
+            {
+                SemanticType payload = pending.Pop();
+                if (!visited.Add(payload))
+                {
+                    continue;
+                }
+                // Unions retain their independently checked alternative policy.
+                // Applying enum leaf restrictions inside them would reject valid
+                // union scalars such as unit. Borrow classification still traverses
+                // unions; that is a separate question from payload admission.
+                if (payload.Kind == SemanticTypeKind.Tuple)
+                {
+                    for (int index = 0; index < payload.ComponentCount(); index += 1)
+                    {
+                        pending.Push(payload.ComponentAt(index));
+                    }
+                    continue;
+                }
+                if (payload.Kind == SemanticTypeKind.Nominal
+                    && payload.Declaration?.Kind == SymbolKind.Struct)
+                {
+                    if (complete)
+                    {
+                        foreach (SemanticSymbol field in payload.Declaration.MemberScope!.Fields())
+                        {
+                            if (field.IsReference)
+                            {
+                                Unsupported(location);
+                            }
+                            pending.Push(field.Type!);
+                        }
+                    }
+                    continue;
+                }
+                if (payload.Kind == SemanticTypeKind.Nominal
+                    && payload.Declaration?.Kind == SymbolKind.Enum)
+                {
+                    if (complete)
+                    {
+                        foreach (SemanticSymbol variant in payload.Declaration.Variants())
+                        {
+                            foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                            {
+                                pending.Push(field.Type!);
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (!SemanticTypes.IsInteger(payload)
+                    && payload != analysis.ScalarType(ScalarKind.Bool)
+                    && payload.Kind != SemanticTypeKind.Union
+                    && !((payload.Kind == SemanticTypeKind.Nominal
+                            || payload.Kind == SemanticTypeKind.Nullable)
+                        && payload.Class?.IsCountedClass() == true)
+                    && !(payload.Kind == SemanticTypeKind.Array
+                        && (SemanticTypes.IsInteger(payload.Element!)
+                            || payload.Element == analysis.ScalarType(ScalarKind.Bool))))
+                {
+                    Unsupported(location);
+                }
+            }
+        }
+
+        void ResolveEnumFields(SemanticSymbol enumeration)
+        {
+            foreach (SemanticSymbol variant in enumeration.Variants())
+            {
+                if (variant.Declaration!.ChildCount() == 0)
+                {
+                    continue;
+                }
+                SyntaxNode fields = variant.Declaration.ChildAt(0);
+                for (int fieldIndex = 0; fieldIndex < fields.ChildCount(); fieldIndex += 1)
+                {
+                    SyntaxNode field = fields.ChildAt(fieldIndex);
+                    SemanticType fieldType = ReadType(field.ChildAt(0), variant.MemberScope!, true);
+                    ValidatePayload(field, fieldType, false);
+                    RefuseDuplicate(variant.MemberScope!, field, Text(field));
+                    _ = new SemanticSymbol(variant.MemberScope!, field, Text(field),
+                        SymbolKind.Field, fieldType, false);
+                }
+            }
+        }
+
         SemanticType CheckInteger(SyntaxNode location, SyntaxNode literal,
             bool negative, SemanticType? expectedType, out BigInteger value)
         {
@@ -5688,7 +6874,8 @@ internal sealed partial class Compilation
                                 pendingHints.Push((part.ChildAt(j), matching ? partType!.ComponentAt(j) : null));
                             }
                         }
-                        else if (part.Kind == SyntaxKind.PatternName && part.ChildCount() == 1)
+                        else if (part.Kind == SyntaxKind.PatternName && part.ChildCount() == 1
+                            || part.Kind == SyntaxKind.PatternTyped)
                         {
                             locals[Text(part.ChildAt(0))] = partType;
                         }
@@ -5935,6 +7122,12 @@ internal sealed partial class Compilation
                     work.Push((node, item.Expected, 2));
                     work.Push((node.ChildAt(0), null, 0));
                 }
+                else if (item.Stage == 0 && node.Kind == SyntaxKind.VariantTest)
+                {
+                    // The right child is a static variant name, not a value.
+                    work.Push((node, item.Expected, 2));
+                    work.Push((node.ChildAt(0), null, 0));
+                }
                 else if (item.Stage == 0 && node.Kind == SyntaxKind.Cast)
                 {
                     work.Push((node, item.Expected, 2));
@@ -5962,7 +7155,7 @@ internal sealed partial class Compilation
         // Match syntax structure against an already checked argument type. This
         // binds variables; it does not solve conversions or infer from a result.
         void MatchTypePattern(SyntaxNode pattern, SemanticType actual,
-            Dictionary<string, SemanticType?> bindings, SyntaxNode argument)
+            Dictionary<string, SemanticType?> bindings, SyntaxNode argument, SemanticScope declarationScope)
         {
             Stack<(SyntaxNode Pattern, SemanticType Actual)> pending = new();
             pending.Push((pattern, actual));
@@ -5979,6 +7172,25 @@ internal sealed partial class Compilation
                         Fail(argument, "LYC304", $"Conflicting inferred types for '{Text(syntax)}'.");
                     }
                     bindings[Text(syntax)] = type;
+                }
+                else if (syntax.Kind == SyntaxKind.TypeApplication && syntax.ChildCount() == 2)
+                {
+                    // Nominal application inference follows the actual template
+                    // relationship, never a coincidentally equal name or layout.
+                    SemanticSymbol? expectedTemplate = declarationScope.Lookup(Text(syntax.ChildAt(0)));
+                    GenericSpecialization? instance = type.Kind == SemanticTypeKind.Nominal
+                        ? type.Declaration?.Specialization : null;
+                    SyntaxNode arguments = syntax.ChildAt(1);
+                    if (expectedTemplate is null || instance is null
+                        || instance.Template != expectedTemplate
+                        || instance.BindingCount() != arguments.ChildCount())
+                    {
+                        Fail(argument, "LYC304", "Nominal template does not match generic parameter.");
+                    }
+                    for (int index = arguments.ChildCount() - 1; index >= 0; index -= 1)
+                    {
+                        pending.Push((arguments.ChildAt(index), instance!.BindingAt(index)));
+                    }
                 }
                 else if (syntax.Kind == SyntaxKind.ArrayType && syntax.ChildCount() == 1)
                 {
@@ -6066,7 +7278,7 @@ internal sealed partial class Compilation
                         ? CheckReference(argument, callerScope)
                         : CheckExpression(argument, callerScope);
                     checkedArguments.Add(actual);
-                    MatchTypePattern(pattern, actual, bindings, argument);
+                    MatchTypePattern(pattern, actual, bindings, argument, template.Scope!);
                 }
                 for (int index = 0; index < parameters.ChildCount(); index += 1)
                 {
@@ -6081,7 +7293,7 @@ internal sealed partial class Compilation
             GenericSpecialization? existing = analysis.FindSpecialization(template, types);
             if (existing is not null)
             {
-                return existing.Function!;
+                return existing.Declaration!;
             }
             int depth = 0;
             if (checkingFunction?.Specialization is GenericSpecialization requester)
@@ -6157,19 +7369,208 @@ internal sealed partial class Compilation
                 }
                 SemanticType actual = checkedArguments is null
                     ? CheckExpression(argument, scope, expected) : checkedArguments[i];
-                if (!SemanticTypes.CanWiden(actual, expected))
-                {
-                    Fail(argument, "LYC304", $"Expected {SemanticTypes.Name(expected)}, got {SemanticTypes.Name(actual)}.");
-                }
+                RequireType(argument, actual, expected);
             }
         }
+        // Expressions share one lookup policy regardless of whether the source
+        // writes a payload-free variant as Empty or Empty(). Lexical values win;
+        // an expected enum is authoritative, not a hint for overload searching.
+        SemanticSymbol? ResolveVariant(SyntaxNode name, SemanticScope scope,
+            SemanticType? expectedType, out List<SemanticType>? checkedArguments,
+            SyntaxNode? call = null)
+        {
+            checkedArguments = null;
+            // Generic function wrappers and computed callees are not variant
+            // names; reject this lookup path before accessing a name token.
+            if (name.Kind is not (SyntaxKind.Name or SyntaxKind.Member))
+            {
+                return null;
+            }
+            SemanticSymbol? selectedOwner = null;
+            string variantName = Text(name);
+            if (name.Kind == SyntaxKind.Member && name.ChildAt(0).Kind == SyntaxKind.Generic)
+            {
+                SyntaxNode qualifier = name.ChildAt(0);
+                if (qualifier.ChildCount() != 2 || qualifier.ChildAt(0).Kind != SyntaxKind.Name)
+                {
+                    return null;
+                }
+                SemanticSymbol? template = scope.Lookup(Text(qualifier.ChildAt(0)));
+                if (template?.Kind != SymbolKind.Enum)
+                {
+                    return null;
+                }
+                if (template.GenericParameters() is null)
+                {
+                    Fail(qualifier, "LYC303", "Nongeneric enum does not accept type arguments.");
+                }
+                // Written arguments select the canonical instance. Expected type
+                // context must not silently replace an explicit specialization.
+                selectedOwner = SpecializeEnum(template, qualifier, scope).Declaration!;
+            }
+            else if (name.Kind == SyntaxKind.Member && name.ChildAt(0).Kind == SyntaxKind.Name)
+            {
+                selectedOwner = scope.Lookup(Text(name.ChildAt(0)));
+                if (selectedOwner?.Kind != SymbolKind.Enum)
+                {
+                    return null;
+                }
+                // Qualification selects the template; context can select its
+                // concrete instance without inferring again from the payload.
+                if (expectedType?.Declaration?.Specialization?.Template == selectedOwner)
+                {
+                    selectedOwner = expectedType.Declaration;
+                }
+            }
+            else
+            {
+                if (name.Kind != SyntaxKind.Name || scope.Lookup(variantName) is not null)
+                {
+                    return null;
+                }
+                if (expectedType?.Kind == SemanticTypeKind.Nominal
+                    && expectedType.Declaration?.Kind == SymbolKind.Enum)
+                {
+                    SemanticSymbol? member = expectedType.Declaration.MemberScope!.LookupMember(variantName);
+                    if (member?.Kind != SymbolKind.Variant)
+                    {
+                        Fail(name, "LYC304", "The expected enum has no variant with this name.");
+                    }
+                    return member;
+                }
+                // Count source declarations, not previously discovered instances.
+                // Arity and payload types must never break a name ambiguity.
+                foreach (SemanticSymbol enumeration in enumerations)
+                {
+                    if (FindEnumVariantSyntax(enumeration, variantName) is null)
+                    {
+                        continue;
+                    }
+                    if (selectedOwner is not null)
+                    {
+                        Fail(name, "LYC304", "Ambiguous enum variant; qualify its enum.");
+                    }
+                    selectedOwner = enumeration;
+                }
+                if (selectedOwner is null)
+                {
+                    return null;
+                }
+            }
+            SyntaxNode? variantSyntax = FindEnumVariantSyntax(selectedOwner, variantName);
+            if (variantSyntax is null)
+            {
+                Fail(name, "LYC301", "Unknown enum variant.");
+            }
+            if (selectedOwner.Specialization is null && selectedOwner.GenericParameters() is not null)
+            {
+                SyntaxNode parameters = selectedOwner.GenericParameters()!;
+                Dictionary<string, SemanticType?> bindings = new(StringComparer.Ordinal);
+                for (int index = 0; index < parameters.ChildCount(); index += 1)
+                {
+                    bindings.Add(Text(parameters.ChildAt(index)), null);
+                }
+                SyntaxNode? fields = variantSyntax!.ChildCount() == 0
+                    ? null : variantSyntax.ChildAt(0);
+                int fieldCount = fields?.ChildCount() ?? 0;
+                int argumentCount = call is null ? 0 : call.ChildCount() - 1;
+                if (argumentCount != fieldCount)
+                {
+                    Fail(name, "LYC304", "Variant payload argument count does not match its declaration.");
+                }
+                checkedArguments = new();
+                for (int index = 0; index < argumentCount; index += 1)
+                {
+                    SyntaxNode argument = call!.ChildAt(index + 1);
+                    SemanticType actual = CheckExpression(argument, scope);
+                    checkedArguments.Add(actual);
+                    MatchTypePattern(fields!.ChildAt(index).ChildAt(0), actual, bindings, argument, selectedOwner.Scope!);
+                }
+                List<SemanticType> types = new();
+                for (int index = 0; index < parameters.ChildCount(); index += 1)
+                {
+                    string parameterName = Text(parameters.ChildAt(index));
+                    SemanticType? inferred = bindings[parameterName];
+                    if (inferred is null)
+                    {
+                        Fail(name, "LYC304", $"Cannot infer enum type parameter '{parameterName}'; provide an expected enum type.");
+                    }
+                    types.Add(inferred!);
+                }
+                selectedOwner = InstantiateEnum(selectedOwner, name, types).Declaration!;
+            }
+            return selectedOwner.MemberScope!.LookupMember(variantName);
+        }
+
+        // Generic templates have syntax but no concrete fields. Discovery reads
+        // that authoritative declaration, never a parallel variant registry.
+        SyntaxNode? FindEnumVariantSyntax(SemanticSymbol enumeration, string name)
+        {
+            SyntaxNode declaration = enumeration.Declaration!;
+            for (int index = 0; index < declaration.ChildCount(); index += 1)
+            {
+                SyntaxNode child = declaration.ChildAt(index);
+                if (child.Kind == SyntaxKind.Variant && Text(child) == name)
+                {
+                    return child;
+                }
+            }
+            return null;
+        }
+
         SemanticType CheckExpressionNode(SyntaxNode node, SemanticScope scope, SemanticType? expectedType)
         {
+            if (node.Kind is SyntaxKind.Name or SyntaxKind.Member)
+            {
+                SemanticSymbol? variant = ResolveVariant(node, scope, expectedType, out _);
+                if (variant is not null)
+                {
+                    foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                    {
+                        Fail(node, "LYC304", "Variant payload arguments are required.");
+                    }
+                    _ = new SemanticFact(analysis, node, variant.Type!, variant);
+                    return variant.Type!;
+                }
+            }
             SemanticType type;
             SemanticSymbol? resolved = null;
             BigInteger? constant = null;
             switch (node.Kind)
             {
+                case SyntaxKind.VariantTest:
+                {
+                    SemanticType subject = node.ChildAt(0).Fact!.Type;
+                    SemanticSymbol? owner = subject.Kind == SemanticTypeKind.Nominal
+                        ? subject.Declaration : null;
+                    if (owner?.Kind != SymbolKind.Enum)
+                    {
+                        Fail(node, "LYC304", "Variant test requires an enum value.");
+                    }
+                    SyntaxNode name = node.ChildAt(1);
+                    if (name.Kind == SyntaxKind.Member)
+                    {
+                        SyntaxNode qualifier = name.ChildAt(0);
+                        SemanticSymbol? selectedEnum = qualifier.Kind == SyntaxKind.Name
+                            ? scope.Lookup(Text(qualifier)) : null;
+                        if (selectedEnum is null
+                            || (selectedEnum != owner && selectedEnum != owner!.Specialization?.Template))
+                        {
+                            Fail(name, "LYC304", "Variant test names a different enum type.");
+                        }
+                    }
+                    else if (name.Kind != SyntaxKind.Name)
+                    {
+                        Unsupported(name);
+                    }
+                    resolved = owner!.MemberScope!.LookupMember(Text(name));
+                    if (resolved?.Kind != SymbolKind.Variant)
+                    {
+                        Fail(name, "LYC304", "Unknown enum variant in test.");
+                    }
+                    type = analysis.ScalarType(ScalarKind.Bool);
+                    break;
+                }
                 case SyntaxKind.Record:
                     type = node.ChildAt(0).Fact!.Type;
                     for (int i = 1; i < node.ChildCount(); i += 1)
@@ -6244,6 +7645,7 @@ internal sealed partial class Compilation
                     type = SemanticTypes.ElementOf(containerType);
                     break;
                 case SyntaxKind.MatchType:
+                case SyntaxKind.Match:
                 case SyntaxKind.If:
                     SemanticScope functionScope = scope;
                     while (functionScope.Function is null && functionScope.InitializerField is null
@@ -6259,6 +7661,10 @@ internal sealed partial class Compilation
                     if (node.Kind == SyntaxKind.MatchType)
                     {
                         CheckMatchType(node, scope, executionOwner!, true, expectedType);
+                    }
+                    else if (node.Kind == SyntaxKind.Match)
+                    {
+                        CheckMatch(node, scope, executionOwner!, true, expectedType);
                     }
                     else
                     {
@@ -6496,6 +7902,28 @@ internal sealed partial class Compilation
                     break;
                 case SyntaxKind.Call:
                     SyntaxNode callee = node.ChildAt(0);
+                    SemanticSymbol? variantConstructor = ResolveVariant(callee, scope, expectedType,
+                        out List<SemanticType>? inferredPayloadArguments, node);
+                    if (variantConstructor is not null)
+                    {
+                        List<SemanticSymbol> payload = new(variantConstructor.MemberScope!.Fields());
+                        if (node.ChildCount() != payload.Count + 1)
+                        {
+                            Fail(node, "LYC304", "Variant payload argument count does not match its declaration.");
+                        }
+                        for (int argumentIndex = 0; argumentIndex < payload.Count; argumentIndex += 1)
+                        {
+                            SyntaxNode argument = node.ChildAt(argumentIndex + 1);
+                            SemanticType expected = payload[argumentIndex].Type!;
+                            SemanticType actual = inferredPayloadArguments is null
+                                ? CheckExpression(argument, scope, expected)
+                                : inferredPayloadArguments[argumentIndex];
+                            RequireType(argument, actual, expected);
+                        }
+                        resolved = variantConstructor;
+                        type = variantConstructor.Type!;
+                        break;
+                    }
                     if (callee.Kind == SyntaxKind.Member)
                     {
                         SyntaxNode receiverNode = callee.ChildAt(0);

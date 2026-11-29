@@ -51,7 +51,7 @@ not additional grammar syntax. Optional wrappers are omitted, not null children.
   name and has one value expression.
 - `closure`: `parameters`, `result-type`, `block`.
 - `if`: condition, then block, optional else block or nested `if`.
-  An `if let` condition is `condition-binding` with pattern and value expression.
+  The condition is an ordinary expression. Conditional binding (`if let`) is not syntax.
 - `match`: subject expression, `match-arm` children*. Each arm contains `patterns`,
   optional `guard`, and block. `patterns` holds one or more pattern alternatives;
   `guard` holds one expression.
@@ -90,8 +90,8 @@ not additional grammar syntax. Optional wrappers are omitted, not null children.
   It remains present even when a newline precedes that semicolon. Newlines alone
   do not create a marker. Leading separators do not invent a statement.
 - `binding`: `let`/`var` anchor, pattern, optional annotation, optional initializer,
-  optional `else` wrapper. The grammar determines which may be omitted.
-- `else`: one cleanup block, used by local binding else syntax.
+  with required initialization determined by the grammar. A declaration-level
+  `else` is not syntax.
 - `expression-statement`: one expression.
 - `assignment`: assignment-operator anchor, target expression, value expression.
 - `return`: zero or one expression; `yield`: one expression.

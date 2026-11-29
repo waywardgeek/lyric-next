@@ -67,6 +67,17 @@ The [accepted Chapter 14](chapter-14.md) has passed the author audit, post-migra
 cumulative Debug/Release checks, and scripted walkthrough. Both independent reviews
 and fresh isolated reconstruction are complete. Bill has approved the prose and `spin14`; commit permission remains separate. See the [reconstruction receipt](notes/ch14-student-acceptance.md).
 
+[Chapter 15 — Tagged values and patterns](chapter-15.md) is implemented and
+accepted by Bill, including `make spin15`. The match-only reference passed
+cumulative Debug/Release checks and focused cross-mode checks. The subsequent
+removal of deferred syntax from both parsers passed parser regressions, PEG
+comparison, and the full default Chapter 15 suite in Debug and Release; it did
+not repeat the whole-book cumulative campaign. The code review preceded the
+match-only reduction, and the text review preceded parser removal. Fresh student
+reconstruction and rendered-page inspection remain unperformed. Borrowed-payload
+patterns, `if let`, and `let-else` are deferred. See the
+[acceptance record](notes/ch15-acceptance.md).
+
 ## Agreed next increments
 
 See [the next-increment roadmap](roadmap.md) for the approved Chapter 8 scope and the interfaces → multi-class interfaces → relationships dependency spine. It supersedes the broad sketch below where more specific.

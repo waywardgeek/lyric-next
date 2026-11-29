@@ -25,11 +25,9 @@ internal enum SyntaxKind
     // Policy-selected relationship teardown; never an ordinary callable method.
     DestructorFragment,
     Closure,
-    ConditionBinding,
     Continue,
     Dictionary,
     DiscardResult,
-    Else,
     Endpoint,
     Entry,
     Enum,
@@ -78,6 +76,7 @@ internal enum SyntaxKind
     PatternName,
     PatternNegative,
     PatternTuple,
+    PatternTyped,
     Patterns,
     Postfix,
     // Validation/preparation boundary before relationship structural publication.

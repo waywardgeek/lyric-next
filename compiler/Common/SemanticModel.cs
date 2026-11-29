@@ -91,6 +91,9 @@ internal enum SymbolKind
     Type,
     Class,
     Struct,
+    // A nominal tagged value and its qualified alternatives. Neither is a class handle.
+    Enum,
+    Variant,
     // Compile-time member placement only: no runtime value or wrapper object.
     MemberNamespace,
     Interface,
@@ -131,6 +134,11 @@ internal sealed partial class SemanticSymbol
     internal partial SyntaxNode? BodySyntax();
     internal readonly string Name;
     internal readonly SymbolKind Kind;
+    // Declaration-order tag of a live variant, derived from its actual enum owner.
+    // Refuses nonvariants or a broken ownership relationship; stores no duplicate ID.
+    internal partial int VariantOrdinal();
+    // Enumerates actual variant declarations in source order; no copied registry.
+    internal partial System.Collections.Generic.IEnumerable<SemanticSymbol> Variants();
     internal readonly BuiltinKind Builtin;
     // For functions this is the result type; for bindings it is the value type.
     // Null means inference is incomplete, or an explicitly array-shaped parameter.

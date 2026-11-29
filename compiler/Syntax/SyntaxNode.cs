@@ -43,7 +43,7 @@ internal sealed partial class SyntaxNode
             || child.Source != Source || child.Parent is not null
             || child.Specialization != Specialization
             || child.MultiClass != MultiClass || MultiClass?.SyntaxSealed == true
-            || Specialization?.Function is not null)
+            || Specialization?.Declaration is not null)
         {
             throw new InvalidOperationException("Cannot attach syntax child.");
         }
@@ -77,7 +77,7 @@ internal sealed partial class SyntaxNode
         {
             Source?.Parent?.ClearAnalysis();
         }
-        else if ((Specialization is { Destroyed: false, Function: not null })
+        else if ((Specialization is { Destroyed: false, Declaration: not null })
             || (MultiClass is { Destroyed: false, SyntaxSealed: true }))
         {
             throw new InvalidOperationException("Published derived syntax is structurally fixed.");

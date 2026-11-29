@@ -2,13 +2,13 @@ using System;
 
 namespace Lyric;
 
-// Class and struct declarations own member scopes. Canonical types now hold persistent type
+// Class, struct, and enum declarations own member scopes. Canonical types now hold persistent type
 // users; no name lookup reconstructs their nominal dependencies.
 internal sealed partial class SemanticSymbol
 {
     internal partial void AddMemberScope(SemanticScope scope)
     {
-        if (Destroyed || Kind is not (SymbolKind.Class or SymbolKind.Struct or SymbolKind.MemberNamespace) || Scope is null
+        if (Destroyed || Kind is not (SymbolKind.Class or SymbolKind.Struct or SymbolKind.Enum or SymbolKind.Variant or SymbolKind.MemberNamespace) || Scope is null
             || MemberScope is not null || scope.Destroyed || scope.MemberOwner is not null
             || scope.Function is not null || scope.Analysis != Scope.Analysis
             || scope.Parent != Scope)

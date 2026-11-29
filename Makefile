@@ -55,12 +55,18 @@ spin13: release
 spin14: release
 	"$(PYTHON)" tools/spin14.py "$(DOTNET)"
 
+# Build offline before the walkthrough so it never uses a stale assembly.
+.PHONY: spin15
+spin15:
+	"$(DOTNET)" build compiler/Lyric.csproj -c Release --no-restore --nologo --tl:off
+	"$(PYTHON)" tools/spin15.py "$(DOTNET)"
+
 # These are the public retained graders, not a second test implementation.
 # Stop immediately if a build or any grader fails.
 test:
 	"$(PYTHON)" "$(GRADERS)/ch01/check_comparisons.py"
 	@set -eu; for configuration in Debug Release; do \
-		"$(DOTNET)" build compiler/Lyric.csproj -c "$$configuration" --nologo --tl:off; \
+		"$(DOTNET)" build compiler/Lyric.csproj -c "$$configuration" --no-restore --nologo --tl:off; \
 		assembly="compiler/bin/$$configuration/net10.0/Lyric.dll"; \
 		"$(PYTHON)" "$(GRADERS)/ch01/grade.py" -- "$(DOTNET)" "$$assembly"; \
 		"$(PYTHON)" "$(GRADERS)/ch02/unicode.py" -- "$(DOTNET)" "$$assembly"; \
@@ -110,6 +116,19 @@ test:
 		"$(PYTHON)" "$(GRADERS)/ch14/safety_boundaries.py" "$(DOTNET)" "$$assembly"; \
 		"$(PYTHON)" "$(GRADERS)/ch14/handles.py" "$(DOTNET)" "$$assembly"; \
 		"$(PYTHON)" "$(GRADERS)/ch03/recognition.py" --fixtures "$(GRADERS)/ch13/relationship-syntax.json" -- "$(DOTNET)" "$$assembly"; \
+	done
+	$(MAKE) test-ch15
+
+# Chapter 15 public behavioral and externally judged model/IR graders.
+.PHONY: test-ch15
+test-ch15:
+	@set -eu; for configuration in Debug Release; do \
+		"$(DOTNET)" build compiler/Lyric.csproj -c "$$configuration" --no-restore --nologo --tl:off; \
+		assembly="compiler/bin/$$configuration/net10.0/Lyric.dll"; \
+		"$(PYTHON)" "$(GRADERS)/ch15/enums.py" "$(DOTNET)" "$$assembly"; \
+		"$(PYTHON)" "$(GRADERS)/ch15/union_defaults.py" "$(DOTNET)" "$$assembly"; \
+		"$(PYTHON)" "$(GRADERS)/ch15/union_model.py" "$(DOTNET)" "$(CURDIR)" "$$configuration"; \
+		"$(PYTHON)" "$(GRADERS)/ch03/recognition.py" --fixtures "$(GRADERS)/ch15/enum-pattern-syntax.json" -- "$(DOTNET)" "$$assembly"; \
 	done
 
 # Explicit one-time setup; ordinary grammar checks do not install dependencies.

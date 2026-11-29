@@ -26,6 +26,7 @@ internal enum SemanticTypeKind
     Array,
     Nominal,
     Tuple,
+    Union,
     Nullable,
 }
 
@@ -47,13 +48,16 @@ internal sealed partial class SemanticType
     private readonly System.Collections.Generic.List<SemanticType> NullableUses = new();
     internal partial void AddNullable(SemanticType nullable);
     internal partial void RemoveNullable(SemanticType nullable);
-    // Ordered occurrences are strongly owned; repeated component types use
-    // distinct links. Reverse uses invalidate tuples, not their shared elements.
+    // Component links are strongly owned. Tuples retain ordered occurrences;
+    // unions retain unique alternatives in internal tag order. Reverse uses
+    // invalidate the container, not its shared component types.
     private readonly System.Collections.Generic.List<SemanticTypeComponent> Components = new();
     private readonly System.Collections.Generic.List<SemanticTypeComponent> ComponentUses = new();
     internal partial SemanticType(SemanticAnalysis analysis,
-        System.Collections.Generic.IReadOnlyList<SemanticType> components);
+        System.Collections.Generic.IReadOnlyList<SemanticType> components,
+        SemanticTypeKind kind = SemanticTypeKind.Tuple);
     internal static partial int TupleHash(System.Collections.Generic.IReadOnlyList<SemanticType> components);
+    internal static partial int UnionHash(System.Collections.Generic.IReadOnlyList<SemanticType> components);
     internal partial bool MatchesComponents(System.Collections.Generic.IReadOnlyList<SemanticType> components);
     internal partial bool SameKey(SemanticType other);
     internal partial int ComponentCount();
@@ -132,6 +136,25 @@ internal static partial class SemanticTypes
     // Identity, whole-range integer inclusion, and f32->f64 only. Literal
     // contextual typing is a separate operation, not an extra narrowing rule.
     internal static partial bool CanWiden(SemanticType from, SemanticType to);
+    // Bounded implicit injection: select one exact or directly nullable-compatible
+    // payload, without numeric widening or chains. Null means absent or ambiguous.
+    // The returned variant remains owned by its existing enum member scope.
+    internal static partial SemanticSymbol? WrappingVariant(SemanticType from, SemanticType to);
+    // Exact canonical alternative lookup. Returns -1 for a non-union or absent
+    // alternative; the index is internal layout identity, never source ordering.
+    internal static partial int UnionAlternativeIndex(SemanticType alternative, SemanticType union);
+    // Checks the current union storage subset through tuple/union components and
+    // struct fields. Reports an offending field when available; forward fields
+    // require the completed-type audit after resolution and specialization.
+    // Does not replace finite-layout validation or contained-borrow classification.
+    internal static partial bool SupportsUnionStorage(SemanticType alternative,
+        out SemanticSymbol? unsupportedField);
+    /// <summary>Selects the unique identity or direct-nullable injection target;
+    /// returns -1 for absence or ambiguity. Does not select numeric conversions.</summary>
+    internal static partial int UnionInjectionIndex(SemanticType source, SemanticType union);
+    // True only for unions whose source alternatives all occur exactly in the
+    // destination. This is expected-type conversion, not arithmetic widening.
+    internal static partial bool CanWidenUnion(SemanticType from, SemanticType to);
     // Select one existing operand type. Never invent a wider third type or let
     // an assignment destination change the width of an already-typed operation.
     internal static partial SemanticType? ArithmeticType(SemanticType left, SemanticType right);
@@ -148,11 +171,19 @@ internal sealed partial class SemanticAnalysis
     internal partial SemanticType ClassType(SemanticSymbol declaration);
     // Nominal value identity; does not confer object-handle lifetime semantics.
     internal partial SemanticType StructType(SemanticSymbol declaration);
+    // Nominal tagged value identity; variants belong to the declaration’s member scope.
+    internal partial SemanticType EnumType(SemanticSymbol declaration);
     internal partial SemanticType ArrayType(SemanticType element);
     // Class handles only in this increment. Repeated lookup preserves identity;
     // foreign, retired, already-nullable and non-class elements are refused.
     internal partial SemanticType NullableType(SemanticType element);
     internal partial SemanticType TupleType(System.Collections.Generic.IReadOnlyList<SemanticType> components);
+    // Flatten and deduplicate canonical alternatives; singleton requests return
+    // the existing alternative. Order does not affect identity.
+    internal partial SemanticType UnionType(System.Collections.Generic.IReadOnlyList<SemanticType> alternatives);
+    // Enumerates the authoritative canonical collection without copying it.
+    // Callers must not create or retire types while enumerating.
+    internal partial System.Collections.Generic.IEnumerable<SemanticType> CanonicalTypes();
     internal partial SemanticType[] PredefinedTypes();
     private partial SemanticType InternType(SemanticTypeKind kind, ScalarKind scalar,
         SemanticType? element, SemanticSymbol? declaration);
@@ -170,13 +201,13 @@ internal sealed partial class SemanticSymbol
     internal partial void RemoveNominalType(SemanticType type);
 }
 
-// One ordered occurrence in a tuple key, not a separate type identity. The tuple
+// One component link in a structural key, not a separate type identity. The container
 // strongly owns this link; the component is a non-owning dependency. Construction
 // and removal update both memberships together before returning.
 internal sealed partial class SemanticTypeComponent
 {
-    internal SemanticType? Tuple;
+    internal SemanticType? Container;
     internal SemanticType? Component;
-    internal partial SemanticTypeComponent(SemanticType tuple, SemanticType component);
+    internal partial SemanticTypeComponent(SemanticType container, SemanticType component);
     internal partial void Destroy();
 }

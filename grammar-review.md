@@ -106,9 +106,9 @@ This draft uses commas between where requirements, and permits trailing commas i
 
 Place `ref` at unary precedence. Thus `ref a[i]` takes the reference to the indexed storage, and `ref a + b` parses as `(ref a) + b`; checking rejects any unsupported use. This is consistent with the examples, but its table entry was previously missing.
 
-Patterns include literals, tuples, nested variants, names, and `_`; arm alternatives use `|`. Resolving a bare name distinguishes a variable binding, nullary variant, or named union alternative, without capitalization. Exact precedence when a binding name collides with a variant/type remains a name-resolution decision. Only simple bindings may omit initialization; let-else needs an initializer and a diverging else. The broad grammar permits some forms that semantic validation rejects.
+Patterns include literals, tuples, nested variants, names, and `_`; arm alternatives use `|`. For an enum subject, a bare name selects that enum's matching variant before introducing a binding, without capitalization. Otherwise a plain name introduces an immutable copied binding under the no-shadowing rule; existing locals are not implicit comparison patterns. Anonymous union alternatives use the explicit `binding: Type` pattern. Only simple bindings may omit initialization. Conditional binding and let-else are deferred and rejected by both the PEG and recursive-descent parsers. The broad grammar permits some forms that semantic validation rejects.
 
-Explicit borrowed enum/union payload patterns remain unrepresented until their syntax is chosen. Ordinary patterns do not silently borrow mutable storage. This is a documented gap, not an invented `ref` pattern extension.
+Explicit borrowed enum/union payload patterns are deferred beyond Chapter 15 and remain unrepresented until their syntax is chosen. Chapter 15 implements immutable copied payload bindings; ordinary patterns do not silently borrow mutable storage. This is an explicit scope boundary, not an invented `ref` pattern extension.
 
 ## Coverage against the source documents
 

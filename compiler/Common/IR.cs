@@ -8,6 +8,15 @@ namespace Lyric;
 internal enum IrKind
 {
     Region, If, While, For, Break, Continue, Return, Yield,
+    // EnumValue carries the actual variant symbol, not a reconstructed name.
+    EnumValue,
+    // Test a tagged value against Symbol, preserving its nominal identity.
+    EnumIs,
+    // Checked value extraction; Symbol is the actual variant payload field.
+    EnumPayload,
+    // Anonymous unions use the canonical type's component index, not a nominal
+    // variant symbol. Construction and extraction have one exact payload.
+    UnionValue, UnionIs, UnionPayload,
     Constant, Local, Borrow, SelectField, AddressOf, SelectIndex, Load, Store, Call, CallInitializer,
     Unary, Binary, Convert, Copy, Move, Clear,
     NullHandle, WrapNullable, UnwrapNullable,
@@ -15,7 +24,7 @@ internal enum IrKind
     Ref, Unref, NewArray, FreeArray, NewObject, DestroyObject, ReclaimObject,
     ArrayLength, ArrayCapacity, ArrayReserve, ArrayResize, ArrayTruncate, ArrayPush,
     NewTuple, SelectTuple, DropTuple,
-    NewStruct, SelectStruct, DropStruct,
+    NewStruct, SelectStruct, DropStruct, DropEnum, DropUnion,
 }
 
 // Value-like tags. A condition region executes on EVERY test; a for-step region
@@ -179,6 +188,12 @@ internal sealed partial class IrFunction
 // destruction invocation. The generated body calls the hook, releases owned
 // array fields in declaration order, then reclaims. Last counted release uses
 // the same generated body.
+// UnionValue consumes one value of the alternative selected by its integer
+// Literal. UnionIs tests that same index and returns bool; UnionPayload checks the
+// active tag before returning an independent payload copy. Owned inputs transfer
+// into UnionValue; DropUnion clears a holder and drops only its active payload.
+// The source/result canonical union
+// owns the alternative identities. These operations never carry synthetic symbols.
 // NewTuple consumes one value per ordered component; owned components arrive as
 // Move transfers. SelectTuple uses its integer Literal as a compile-time component
 // index and returns a fixed address into a tuple value holder or selected Address.

@@ -2,14 +2,14 @@ using System.Collections.Generic;
 
 namespace Lyric;
 
-// A concrete generic call target. Analysis and template strongly own it; it
-// strongly owns ordered binding occurrences, derived syntax, and its callable.
+// A concrete generic declaration. Analysis and template strongly own it; it
+// strongly owns ordered binding occurrences, derived syntax, and the declaration.
 // Names remain diagnostic text: identity is Template plus the ordered Types.
 internal sealed partial class GenericSpecialization
 {
     internal SemanticAnalysis? Analysis;
     internal SemanticSymbol? Template;
-    internal SemanticSymbol? Function;
+    internal SemanticSymbol? Declaration;
     internal bool Destroyed;
     private readonly List<GenericBinding> Bindings = new();
     private readonly List<SyntaxNode> Nodes = new();
@@ -32,8 +32,9 @@ internal sealed partial class GenericSpecialization
     // Admits only a fresh derived node for this compilation, never parsed syntax.
     internal partial void AddSyntaxNode(SyntaxNode node, SourceFile source);
     internal partial void RemoveSyntaxNode(SyntaxNode node);
-    internal partial void AddFunction(SemanticSymbol function);
-    internal partial void RemoveFunction(SemanticSymbol function);
+    // Attaches a same-kind concrete declaration and establishes its back-reference.
+    internal partial void AddDeclaration(SemanticSymbol declaration);
+    internal partial void RemoveDeclaration(SemanticSymbol declaration);
     internal partial void Destroy();
 }
 
@@ -56,11 +57,13 @@ internal sealed partial class SemanticAnalysis
     internal partial void AddSpecialization(GenericSpecialization specialization);
     internal partial void RemoveSpecialization(GenericSpecialization specialization);
     internal partial IEnumerable<GenericSpecialization> ConcreteFunctions();
+    // Concrete enum declarations, excluding templates and callable instances.
+    internal partial IEnumerable<GenericSpecialization> ConcreteEnums();
 }
 
 internal sealed partial class SemanticSymbol
 {
-    // Null on user-visible templates and ordinary functions. Concrete functions
+    // Null on user-visible templates and ordinary declarations. Concrete declarations
     // remain scope-owned but are excluded from lexical name lookup.
     internal GenericSpecialization? Specialization;
     // Parsed type parameters identify templates; concrete copies omit this node.

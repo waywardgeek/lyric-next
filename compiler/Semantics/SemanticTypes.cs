@@ -60,6 +60,20 @@ internal static partial class SemanticTypes
                 pending.Push((current.Element!, null));
                 continue;
             }
+            if (current.Kind == SemanticTypeKind.Union)
+            {
+                name.Append('(');
+                pending.Push((null, ")"));
+                for (int index = current.ComponentCount() - 1; index >= 0; index -= 1)
+                {
+                    pending.Push((current.ComponentAt(index), null));
+                    if (index != 0)
+                    {
+                        pending.Push((null, " | "));
+                    }
+                }
+                continue;
+            }
             if (current.Kind == SemanticTypeKind.Tuple)
             {
                 name.Append('(');
@@ -112,10 +126,11 @@ internal static partial class SemanticTypes
             {
                 continue;
             }
-            if (current.Kind == SemanticTypeKind.Nominal)
+            if (current.Kind is SemanticTypeKind.Nominal or SemanticTypeKind.Union)
             {
-                // Neither a handle nor a struct gains a language default from
-                // its cleanup representation or declared field initializers.
+                // Neither a handle, struct, nor tagged union gains a language
+                // default from cleanup bits or declared field initializers.
+                // A union's internal empty tag is never a source alternative.
                 return false;
             }
             if (current.Kind == SemanticTypeKind.Tuple)
@@ -159,6 +174,18 @@ internal static partial class SemanticTypes
             {
                 return true;
             }
+            if (current.Declaration?.Kind == SymbolKind.Enum)
+            {
+                // Classification visits every possible payload; runtime cleanup
+                // visits only the active variant. No second field inventory.
+                foreach (SemanticSymbol variant in current.Declaration.Variants())
+                {
+                    foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                    {
+                        pending.Push(field.Type!);
+                    }
+                }
+            }
             if (current.Kind == SemanticTypeKind.Nominal
                 && current.Declaration!.Kind == SymbolKind.Struct)
             {
@@ -174,7 +201,7 @@ internal static partial class SemanticTypes
                     }
                 }
             }
-            if (current.Kind == SemanticTypeKind.Tuple)
+            if (current.Kind is SemanticTypeKind.Tuple or SemanticTypeKind.Union)
             {
                 for (int index = 0; index < current.ComponentCount(); index += 1)
                 {
@@ -207,11 +234,22 @@ internal static partial class SemanticTypes
                 // elements. The visited set terminates recursive struct arrays.
                 pending.Push(current.Element!);
             }
-            else if (current.Kind == SemanticTypeKind.Tuple)
+            else if (current.Kind == SemanticTypeKind.Tuple
+                || current.Kind == SemanticTypeKind.Union)
             {
                 for (int index = 0; index < current.ComponentCount(); index += 1)
                 {
                     pending.Push(current.ComponentAt(index));
+                }
+            }
+            else if (current.Declaration?.Kind == SymbolKind.Enum)
+            {
+                foreach (SemanticSymbol variant in current.Declaration.Variants())
+                {
+                    foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                    {
+                        pending.Push(field.Type!);
+                    }
                 }
             }
             else if (current.Declaration?.Kind == SymbolKind.Struct)
@@ -260,7 +298,7 @@ internal static partial class SemanticTypes
                 return false;
             }
             pending.Push((current, true));
-            if (current.Kind == SemanticTypeKind.Tuple)
+            if (current.Kind is SemanticTypeKind.Tuple or SemanticTypeKind.Union)
             {
                 for (int index = current.ComponentCount() - 1; index >= 0; index -= 1)
                 {
@@ -278,6 +316,21 @@ internal static partial class SemanticTypes
                     {
                         SemanticType fieldType = field.Type
                             ?? throw new InvalidOperationException("Struct field type is incomplete.");
+                        pending.Push((fieldType, false));
+                    }
+                }
+            }
+            else if (current.Kind == SemanticTypeKind.Nominal
+                && current.Declaration!.Kind == SymbolKind.Enum)
+            {
+                // Every possible payload occupies inline union storage. A cycle
+                // through even an inactive alternative makes the type infinite.
+                foreach (SemanticSymbol variant in current.Declaration.Variants())
+                {
+                    foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                    {
+                        SemanticType fieldType = field.Type
+                            ?? throw new InvalidOperationException("Enum field type is incomplete.");
                         pending.Push((fieldType, false));
                     }
                 }
@@ -415,6 +468,16 @@ internal sealed partial class SemanticAnalysis
             || declaration.Kind != SymbolKind.Struct || declaration.Scope?.Analysis != this)
         {
             throw new InvalidOperationException("Struct type belongs to an invalid or different analysis.");
+        }
+        return InternType(SemanticTypeKind.Nominal, ScalarKind.Unit, null, declaration);
+    }
+
+    internal partial SemanticType EnumType(SemanticSymbol declaration)
+    {
+        if (Destroyed || Compilation is null || declaration.Destroyed
+            || declaration.Kind != SymbolKind.Enum || declaration.Scope?.Analysis != this)
+        {
+            throw new InvalidOperationException("Enum type belongs to an invalid or different analysis.");
         }
         return InternType(SemanticTypeKind.Nominal, ScalarKind.Unit, null, declaration);
     }

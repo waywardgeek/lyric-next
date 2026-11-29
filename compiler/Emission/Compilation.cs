@@ -426,14 +426,15 @@ internal sealed partial class Compilation
             for (int i = 0; i < function.NodeCount(); i += 1)
             {
                 IrNode node = function.NodeAt(i);
-                if (node.Kind is not (IrKind.Region or IrKind.Constant or IrKind.Local
+                if (node.Kind is not (IrKind.Region or IrKind.Constant or IrKind.EnumValue or IrKind.EnumIs or IrKind.EnumPayload
+                    or IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload or IrKind.Local
                     or IrKind.Load or IrKind.Store or IrKind.Call or IrKind.CallInitializer or IrKind.Return
                     or IrKind.NullHandle or IrKind.WrapNullable or IrKind.UnwrapNullable
                     or IrKind.Unary or IrKind.Binary or IrKind.Convert
                     or IrKind.If or IrKind.While or IrKind.Yield or IrKind.Break or IrKind.Continue
                     or IrKind.NewArray or IrKind.Copy or IrKind.Move or IrKind.FreeArray
                     or IrKind.NewTuple or IrKind.SelectTuple or IrKind.DropTuple
-                    or IrKind.NewStruct or IrKind.SelectStruct or IrKind.DropStruct
+                    or IrKind.NewStruct or IrKind.SelectStruct or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion
                     or IrKind.ArrayLength or IrKind.ArrayCapacity
                     or IrKind.Borrow or IrKind.SelectIndex
                     or IrKind.ArrayReserve or IrKind.ArrayResize or IrKind.ArrayTruncate or IrKind.ArrayPush
@@ -737,7 +738,7 @@ internal sealed partial class Compilation
                     Moved(Operand(0), node.Type!);
                     return;
                 }
-                if (node.Kind is IrKind.FreeArray or IrKind.Unref or IrKind.DropTuple or IrKind.DropStruct)
+                if (node.Kind is IrKind.FreeArray or IrKind.Unref or IrKind.DropTuple or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion)
                 {
                     IrNode holder = node.OperandAt(0).Definition!;
                     Drop(Operand(0), holder.Type!, Location(node.Origin!));
@@ -752,6 +753,59 @@ internal sealed partial class Compilation
                         IrLiteralKind.Boolean => node.Literal.Boolean ? "true" : "false",
                         _ => "(ly_unit){0}",
                     };
+                }
+                else if (node.Kind == IrKind.UnionValue)
+                {
+                    int tag = (int)node.Literal!.Integer;
+                    Line($"{values[node]} = {aggregateNames[node.Type!]}_empty();");
+                    Line($"{values[node]}.payload.item{tag} = {Operand(0)};");
+                    // Publish only after the selected payload is initialized.
+                    Line($"{values[node]}.tag = UINT32_C({tag});");
+                    return;
+                }
+                else if (node.Kind == IrKind.UnionIs)
+                {
+                    expression = $"({Operand(0)}.tag == UINT32_C({node.Literal!.Integer}))";
+                }
+                else if (node.Kind == IrKind.UnionPayload)
+                {
+                    int tag = (int)node.Literal!.Integer;
+                    string value = Operand(0);
+                    if (!unsafeMode)
+                    {
+                        Line($"if ({value}.tag != UINT32_C({tag})) {{ ly_array_failure({Location(node.Origin!)}, \"LYR014: wrong union alternative\"); }}");
+                    }
+                    expression = CopyAt($"{value}.payload.item{tag}", node.Type!, Location(node.Origin!));
+                }
+                else if (node.Kind == IrKind.EnumPayload)
+                {
+                    SemanticSymbol field = node.Symbol!;
+                    SemanticSymbol variant = field.Scope!.MemberOwner!;
+                    int tag = variant.VariantOrdinal();
+                    int fieldIndex = Fields(variant).IndexOf(field);
+                    string value = Operand(0);
+                    if (!unsafeMode)
+                    {
+                        Line($"if ({value}.tag != UINT32_C({tag})) {{ ly_array_failure({Location(node.Origin!)}, \"LYR014: wrong enum variant\"); }}");
+                    }
+                    expression = CopyAt($"{value}.payload.variant{tag}.item{fieldIndex}",
+                        field.Type!, Location(node.Origin!));
+                }
+                else if (node.Kind == IrKind.EnumIs)
+                {
+                    expression = $"({Operand(0)}.tag == UINT32_C({node.Symbol!.VariantOrdinal()}))";
+                }
+                else if (node.Kind == IrKind.EnumValue)
+                {
+                    int tag = node.Symbol!.VariantOrdinal();
+                    Line($"{values[node]} = {aggregateNames[node.Type!]}_empty();");
+                    for (int fieldIndex = 0; fieldIndex < node.OperandCount(); fieldIndex += 1)
+                    {
+                        Line($"{values[node]}.payload.variant{tag}.item{fieldIndex} = {Operand(fieldIndex)};");
+                    }
+                    // Publish the tag only after its complete payload is initialized.
+                    Line($"{values[node]}.tag = UINT32_C({tag});");
+                    return;
                 }
                 else if (node.Kind == IrKind.NullHandle)
                 {
@@ -964,17 +1018,29 @@ internal sealed partial class Compilation
         // They are emission-local traversal data, not a second type registry.
         bool Aggregate(SemanticType type)
         {
-            return type.Kind == SemanticTypeKind.Tuple
-                || type.Declaration?.Kind == SymbolKind.Struct;
+            return type.Kind is SemanticTypeKind.Tuple or SemanticTypeKind.Union
+                || type.Declaration?.Kind is SymbolKind.Struct or SymbolKind.Enum;
         }
         List<SemanticType> Components(SemanticType type)
         {
             List<SemanticType> components = new();
-            if (type.Kind == SemanticTypeKind.Tuple)
+            if (type.Kind is SemanticTypeKind.Tuple or SemanticTypeKind.Union)
             {
                 for (int i = 0; i < type.ComponentCount(); i += 1)
                 {
                     components.Add(type.ComponentAt(i));
+                }
+            }
+            else if (type.Declaration?.Kind == SymbolKind.Enum)
+            {
+                // Layout discovery includes every possible payload. Runtime
+                // copy/drop separately select only the active variant.
+                foreach (SemanticSymbol variant in type.Declaration.Variants())
+                {
+                    foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                    {
+                        components.Add(field.Type!);
+                    }
                 }
             }
             else
@@ -988,7 +1054,7 @@ internal sealed partial class Compilation
         }
         bool ReferenceComponent(SemanticType type, int index)
         {
-            if (type.Kind == SemanticTypeKind.Tuple)
+            if (type.Kind is SemanticTypeKind.Tuple or SemanticTypeKind.Union || type.Declaration?.Kind == SymbolKind.Enum)
             {
                 return false;
             }
@@ -1060,7 +1126,12 @@ internal sealed partial class Compilation
                         }
                         continue;
                     }
-                    string prefix = type.Kind == SemanticTypeKind.Tuple ? "ly_tuple" : "ly_struct";
+                    string prefix = type.Kind switch
+                    {
+                        SemanticTypeKind.Tuple => "ly_tuple",
+                        SemanticTypeKind.Union => "ly_union",
+                        _ => "ly_struct",
+                    };
                     string name = prefix + aggregateTypes.Count.ToString(CultureInfo.InvariantCulture);
                     aggregateNames.Add(type, name);
                     aggregateTypes.Add(type);
@@ -1078,6 +1149,43 @@ internal sealed partial class Compilation
             {
                 string name = aggregateNames[type];
                 List<SemanticType> components = Components(type);
+                if (type.Kind == SemanticTypeKind.Union)
+                {
+                    Line($"struct {name} {{");
+                    Line("    uint32_t tag;");
+                    Line("    union {");
+                    for (int i = 0; i < components.Count; i += 1)
+                    {
+                        Line($"        {CType(components[i])} item{i};");
+                    }
+                    Line("    } payload;");
+                    Line("};");
+                    continue;
+                }
+                if (type.Declaration?.Kind == SymbolKind.Enum)
+                {
+                    Line($"struct {name} {{");
+                    Line("    uint32_t tag;");
+                    Line("    union {");
+                    foreach (SemanticSymbol variant in type.Declaration.Variants())
+                    {
+                        Line("        struct {");
+                        int fieldIndex = 0;
+                        foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                        {
+                            Line($"            {CType(field.Type!)} item{fieldIndex};");
+                            fieldIndex += 1;
+                        }
+                        if (fieldIndex == 0)
+                        {
+                            Line("            unsigned char unused;");
+                        }
+                        Line($"        }} variant{variant.VariantOrdinal()};");
+                    }
+                    Line("    } payload;");
+                    Line("};");
+                    continue;
+                }
                 Line($"struct {name} {{");
                 if (components.Count == 0)
                 {
@@ -1545,53 +1653,151 @@ internal sealed partial class Compilation
                 Line($"static void {name}_array_drop(ly_array *array, unsigned depth, const char *file, int line, int column);");
             }
         }
+        void EnumHelpers(SemanticType type, string name)
+        {
+            Line($"static {name} {name}_empty(void)");
+            Line("{");
+            Line($"    {name} result = {{0}};");
+            Line("    result.tag = UINT32_MAX;");
+            Line("    return result;");
+            Line("}");
+            Line($"static {name} {name}_copy({name} source, const char *file, int line, int column)");
+            Line("{");
+            Line($"    {name} result = {name}_empty();");
+            Line("    switch (source.tag) {");
+            foreach (SemanticSymbol variant in type.Declaration!.Variants())
+            {
+                int tag = variant.VariantOrdinal();
+                Line($"    case {tag}:");
+                int fieldIndex = 0;
+                foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                {
+                    string path = $"payload.variant{tag}.item{fieldIndex}";
+                    Line($"        result.{path} = {CopyAt("source." + path, field.Type!, "file, line, column")};");
+                    fieldIndex += 1;
+                }
+                Line("        result.tag = source.tag;");
+                Line("        break;");
+            }
+            Line("    default: break;");
+            Line("    }");
+            Line("    return result;");
+            Line("}");
+            Line($"static void {name}_drop({name} *value, const char *file, int line, int column)");
+            Line("{");
+            Line("    switch (value->tag) {");
+            foreach (SemanticSymbol variant in type.Declaration.Variants())
+            {
+                int tag = variant.VariantOrdinal();
+                Line($"    case {tag}:");
+                int fieldIndex = 0;
+                foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                {
+                    Drop($"value->payload.variant{tag}.item{fieldIndex}", field.Type!, "file, line, column");
+                    fieldIndex += 1;
+                }
+                Line("        break;");
+            }
+            Line("    default: break;");
+            Line("    }");
+            Line($"    *value = {name}_empty();");
+            Line("}");
+        }
+
         void AggregateHelpers()
         {
             foreach (SemanticType type in aggregateTypes)
             {
                 string name = aggregateNames[type];
                 List<SemanticType> components = Components(type);
-                Line($"static {name} {name}_empty(void)");
-                Line("{");
-                Line($"    {name} result = {{0}};");
-                // Zero initializes scalars and array descriptors, but counted
-                // handles need their sentinel, including inside nested tuples.
-                for (int i = 0; i < components.Count; i += 1)
+                if (type.Kind == SemanticTypeKind.Union)
                 {
-                    SemanticType component = components[i];
-                    if (!ReferenceComponent(type, i) && (Counted(component) || component.Kind == SemanticTypeKind.Nullable || Aggregate(component)))
+                    // Only the active alternative owns initialized storage.
+                    // The empty tag is internal holder state, not a source value.
+                    Line($"static {name} {name}_empty(void)");
+                    Line("{");
+                    Line($"    {name} result = {{0}};");
+                    Line("    result.tag = UINT32_MAX;");
+                    Line("    return result;");
+                    Line("}");
+                    Line($"static {name} {name}_copy({name} value, const char *file, int line, int column)");
+                    Line("{");
+                    Line($"    {name} result = {name}_empty();");
+                    Line("    result.tag = value.tag;");
+                    Line("    switch (value.tag) {");
+                    for (int index = 0; index < type.ComponentCount(); index += 1)
                     {
-                        Moved($"result.item{i}", component);
+                        string payload = CopyAt($"value.payload.item{index}",
+                            type.ComponentAt(index), "file, line, column");
+                        Line($"    case {index}: result.payload.item{index} = {payload}; break;");
                     }
-                }
-                Line("    return result;");
-                Line("}");
-                Line($"static {name} {name}_copy({name} source, const char *file, int line, int column)");
-                Line("{");
-                Line($"    {name} result = {{0}};");
-                for (int i = 0; i < components.Count; i += 1)
-                {
-                    string source = $"source.item{i}";
-                    string copied = ReferenceComponent(type, i)
-                        ? source
-                        : CopyAt(source, components[i], "file, line, column");
-                    Line($"    result.item{i} = {copied};");
-                }
-                Line("    return result;");
-                Line("}");
-                Line($"static void {name}_drop({name} *value, const char *file, int line, int column)");
-                Line("{");
-                for (int i = 0; i < components.Count; i += 1)
-                {
-                    if (!ReferenceComponent(type, i))
+                    Line("    default: break;");
+                    Line("    }");
+                    Line("    return result;");
+                    Line("}");
+                    Line($"static void {name}_drop({name} *value, const char *file, int line, int column)");
+                    Line("{");
+                    Line($"    {name} old = *value;");
+                    Line($"    *value = {name}_empty();");
+                    Line("    switch (old.tag) {");
+                    for (int index = 0; index < type.ComponentCount(); index += 1)
                     {
-                        Drop($"value->item{i}", components[i], "file, line, column");
+                        Line($"    case {index}:");
+                        Drop($"old.payload.item{index}", type.ComponentAt(index), "file, line, column");
+                        Line("        break;");
                     }
+                    Line("    default: break;");
+                    Line("    }");
+                    Line("}");
                 }
-                Line($"    *value = {name}_empty();");
-                Line("}");
+                else if (type.Declaration?.Kind == SymbolKind.Enum)
+                {
+                    EnumHelpers(type, name);
+                }
+                else
+                {
+                    Line($"static {name} {name}_empty(void)");
+                    Line("{");
+                    Line($"    {name} result = {{0}};");
+                    // Zero initializes scalars and array descriptors, but counted
+                    // handles need their sentinel, including inside nested tuples.
+                    for (int i = 0; i < components.Count; i += 1)
+                    {
+                        SemanticType component = components[i];
+                        if (!ReferenceComponent(type, i) && (Counted(component) || component.Kind == SemanticTypeKind.Nullable || Aggregate(component)))
+                        {
+                            Moved($"result.item{i}", component);
+                        }
+                    }
+                    Line("    return result;");
+                    Line("}");
+                    Line($"static {name} {name}_copy({name} source, const char *file, int line, int column)");
+                    Line("{");
+                    Line($"    {name} result = {{0}};");
+                    for (int i = 0; i < components.Count; i += 1)
+                    {
+                        string source = $"source.item{i}";
+                        string copied = ReferenceComponent(type, i)
+                            ? source
+                            : CopyAt(source, components[i], "file, line, column");
+                        Line($"    result.item{i} = {copied};");
+                    }
+                    Line("    return result;");
+                    Line("}");
+                    Line($"static void {name}_drop({name} *value, const char *file, int line, int column)");
+                    Line("{");
+                    for (int i = 0; i < components.Count; i += 1)
+                    {
+                        if (!ReferenceComponent(type, i))
+                        {
+                            Drop($"value->item{i}", components[i], "file, line, column");
+                        }
+                    }
+                    Line($"    *value = {name}_empty();");
+                    Line("}");
+                }
                 // Array nesting retains the existing descriptor recursion. Only
-                // the leaf operation differs: each tuple copies/drops its fields.
+                // the leaf operation differs: each aggregate copies/drops its active contents.
                 code.WriteLine($$"""
                     static ly_array {{name}}_array_copy(ly_array source, unsigned depth,
                         const char *file, int line, int column)
