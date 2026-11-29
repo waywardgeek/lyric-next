@@ -137,3 +137,8 @@ The repository stays `lyric2` until self-hosting. Bill's intended transition the
 ## License
 
 [Apache License, Version 2.0](LICENSE). Preserved background documents retain their original attribution; the current specification and reviews identify subsequent changes.
+
+## Vim integration
+
+See [Vim support](editors/vim/README.md) for Lyric syntax highlighting and
+`:make`/quickfix navigation, installation, and headless verification.
