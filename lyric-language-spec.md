@@ -1716,6 +1716,12 @@ The scalar type `ref i32` does not erase its Node owner. The checker must preser
 
 ## 13. Interfaces, capabilities, and implementation bindings
 
+Current contribution bindings are bodyless: `impl I<A:role, B:role> owns`
+(or `refs`, or no policy where permitted). End the declaration with the ordinary
+declaration separator. Neither an empty body nor an adapter body is accepted.
+The selected interface supplies the implementation. Mapping syntax discussed below
+is future design, not permission to attach a body to an executable `impl` binding.
+
 A multi-class interface describes a contract among several participants. It is not an inheritance hierarchy.
 
 A minimal method-based example is:

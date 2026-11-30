@@ -101,17 +101,7 @@ Endpoint <- NamedType (":" Ident)?
 ChildEndpoint <- Endpoint / "[" Endpoint "]"
 BindingArgs <- "<" BindingArg ("," BindingArg)* TypeClose
 BindingArg <- Type (":" Ident)?
-ImplDecl <- "impl" (TypeParams)? QualifiedName BindingArgs (RelationKind)? ImplBody
-ImplBody <- "{" SepOpt (ImplMember (Sep ImplMember)* (Sep)?)? "}"
-ImplMember <- RelationBinding / FieldBinding / MethodBinding
-RelationBinding <- RelationRoles "=" RelationRoles
-RelationRoles <- Endpoint "/" Endpoint
-FieldBinding <- MemberPath "<->" MemberPath
-MethodBinding <- MemberPath "=" (MemberPath / Adapter)
-MemberPath <- Ident "." Ident ("." Ident)*
-Adapter <- "(" (AdapterParams)? ")" "->" Type Block
-AdapterParams <- AdapterParam ("," AdapterParam)* (",")?
-AdapterParam <- "self" / Ident (":" Type)?
+ImplDecl <- "impl" (TypeParams)? QualifiedName BindingArgs (RelationKind)?
 Type <- UnionType
 UnionType <- PrefixType ("|" PrefixType)*
 PrefixType <- ("ref" / "gen") PrefixType / OptionalType

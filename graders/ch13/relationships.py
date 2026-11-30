@@ -99,7 +99,7 @@ class Node {
         print("N")
     }
 }
-impl DoublyLinkedList<Graph:nodes, Node:graph> owns {}
+impl DoublyLinkedList<Graph:nodes, Node:graph> owns
 """
 
 CASES = [
@@ -116,7 +116,7 @@ CASES = [
             print("N")
         }
     }
-    impl DoublyLinkedList<Graph:nodes, Node:graph> refs {}
+    impl DoublyLinkedList<Graph:nodes, Node:graph> refs
     func main() {
         let graph=Graph()
         if true {
@@ -150,7 +150,7 @@ CASES = [
             print("N")
         }
     }
-    impl DoublyLinkedList<Graph:nodes, Node:graph> refs {}
+    impl DoublyLinkedList<Graph:nodes, Node:graph> refs
     func main() {
         let graph=Graph()
         if true {
@@ -174,7 +174,7 @@ CASES = [
             print("N")
         }
     }
-    impl DoublyLinkedList<Graph:nodes, Node:graph> refs {}
+    impl DoublyLinkedList<Graph:nodes, Node:graph> refs
     func main() {
         let graph=Graph()
         if true {
@@ -204,7 +204,7 @@ CASES = [
             print("N")
         }
     }
-    impl DoublyLinkedList<Graph:nodes, Node:graph> refs {}
+    impl DoublyLinkedList<Graph:nodes, Node:graph> refs
     func main() {
         if true {
             let graph=Graph()
@@ -231,8 +231,8 @@ CASES = [
             print("N")
         }
     }
-    impl DoublyLinkedList<Graph:nodes, Node:graph> refs {}
-    impl DoublyLinkedList<Graph:selected, Node:selection> refs {}
+    impl DoublyLinkedList<Graph:nodes, Node:graph> refs
+    impl DoublyLinkedList<Graph:selected, Node:selection> refs
     func main() {
         let graph=Graph()
         if true {
@@ -271,7 +271,7 @@ CASES = [
             print("N")
         }
     }
-    impl DoublyLinkedList<Graph:nodes, Node:graph> refs {}
+    impl DoublyLinkedList<Graph:nodes, Node:graph> refs
     func main() {
         if true {
             let child=Node()
@@ -312,8 +312,8 @@ CASES = [
         func Held(self) {}
         pub func show(self) { print("body") }
     }
-    impl Link<Graph:nodes, Node:graph> owns {}
-    impl Cleanup<Held:links, Node:held> refs {}
+    impl Link<Graph:nodes, Node:graph> owns
+    impl Cleanup<Held:links, Node:held> refs
     func main() {
         let graph=Graph()
         let node=Node()
@@ -341,7 +341,7 @@ CASES = [
     }
     class Graph { func Graph(self) {} }
     class Node { func Node(self) {} }
-    impl Link<Graph:nodes, Node:graph> owns {}
+    impl Link<Graph:nodes, Node:graph> owns
     func main() {
         let graph=Graph()
         let node=Node()
@@ -357,7 +357,7 @@ CASES = [
     }
     class Graph { func Graph(self) {} }
     class Node { func Node(self) {} }
-    impl Link<Graph:nodes, Node:graph> owns {}
+    impl Link<Graph:nodes, Node:graph> owns
     func main() {
         let graph=Graph()
         let node=Node()
@@ -386,8 +386,8 @@ CASES = [
         final func finish(self) { print("F") }
     }
     class Other { func Other(self) {} }
-    impl Link<Hub, Other> owns {}
-    impl Link<Other:up, Hub:down> owns {}
+    impl Link<Hub, Other> owns
+    impl Link<Other:up, Hub:down> owns
     func main() {
         let hub=Hub()
         hub.destroy()
@@ -417,8 +417,8 @@ CASES = [
             }
         }
     }
-    impl DoublyLinkedList<Graph:nodes, Node:graph> owns {}
-    impl DoublyLinkedList<Node:children, Node:owner> owns {}
+    impl DoublyLinkedList<Graph:nodes, Node:graph> owns
+    impl DoublyLinkedList<Node:children, Node:owner> owns
     func main() {
         let graph=Graph()
         let first=Node(1u32)
@@ -527,7 +527,7 @@ value class Held {
 }
 class Graph { func Graph(self) {} }
 class Node { func Node(self) {} }
-impl Link<Graph:nodes, Node:graph> refs {}
+impl Link<Graph:nodes, Node:graph> refs
 func main() {
     let graph = Graph()
     graph.nodes.exercise()
@@ -564,7 +564,7 @@ interface Link<parent P, child C> {
     }
     class C { partial refs destroy(self) {} }
 }
-impl Link<Graph:links, Node:link> refs {}
+impl Link<Graph:links, Node:link> refs
 func main() {
     let graph = Graph()
     if true { let value = Payload(); graph.links.save(value) }
@@ -595,7 +595,7 @@ interface Link<parent P,child C> {
 }
 class Holder {}
 class Node {}
-impl Link<Holder:links,Node:owner> refs {}
+impl Link<Holder:links,Node:owner> refs
 func main() {}
 """, "LYC304"),
     # Persistent ordinary handles need maintained links even when no function
@@ -614,7 +614,7 @@ func main() {}
 }
 class Holder {}
 class Node { func Node(self) {} }
-impl Link<Holder:links,Node:owner> {}
+impl Link<Holder:links,Node:owner>
 func main() {}
 """, "LYC304"),
     ("relationship-fragment-stale-child-storage", """interface Link<parent P, child C> {
@@ -634,7 +634,7 @@ func main() {}
         id:u32
         func Node(self) { self.id=7u32 }
     }
-    impl Link<Node:children, Node:owner> owns {}
+    impl Link<Node:children, Node:owner> owns
     func main() {}
     """, "LYC326"),
     ("relationship-fragment-destroys-self", """interface Link<parent P, child C> {
@@ -643,7 +643,7 @@ func main() {}
     }
     class Graph { func Graph(self) {} }
     class Node { func Node(self) {} }
-    impl Link<Graph:children, Node:owner> owns {}
+    impl Link<Graph:children, Node:owner> owns
     func main() {}
     """, "LYC334"),
     ("relationship-fragment-stale-child", """interface Link<parent P, child C> {
@@ -663,7 +663,7 @@ func main() {}
         func Node(self) {}
         pub func touch(self) {}
     }
-    impl Link<Node:children, Node:owner> owns {}
+    impl Link<Node:children, Node:owner> owns
     func main() {}
     """, "LYC330"),
     ("relationship-signature-missing-child", """interface Link<parent P, child C> {
@@ -671,7 +671,7 @@ func main() {}
     class C {}
 }
 class Node { func Node(self) {} }
-impl Link<Node:parentRole, Node:childRole> owns {}
+impl Link<Node:parentRole, Node:childRole> owns
 func main() {}
 """, "LYC304"),
     ("relationship-signature-extra-argument", """interface Link<parent P, child C> {
@@ -679,7 +679,7 @@ func main() {}
     class C {}
 }
 class Node { func Node(self) {} }
-impl Link<Node:parentRole, Node:childRole> owns {}
+impl Link<Node:parentRole, Node:childRole> owns
 func main() {}
 """, "LYC304"),
     ("relationship-signature-nullable-child", """interface Link<parent P, child C> {
@@ -687,7 +687,7 @@ func main() {}
     class C {}
 }
 class Node { func Node(self) {} }
-impl Link<Node:parentRole, Node:childRole> owns {}
+impl Link<Node:parentRole, Node:childRole> owns
 func main() {}
 """, "LYC304"),
     ("relationship-signature-parent-view", """interface Link<parent P, child C> {
@@ -695,7 +695,7 @@ func main() {}
     class C {}
 }
 class Node { func Node(self) {} }
-impl Link<Node:parentRole, Node:childRole> owns {}
+impl Link<Node:parentRole, Node:childRole> owns
 func main() {}
 """, "LYC304"),
     ("relationship-signature-nonunit-result", """interface Link<parent P, child C> {
@@ -703,7 +703,7 @@ func main() {}
     class C {}
 }
 class Node { func Node(self) {} }
-impl Link<Node:parentRole, Node:childRole> owns {}
+impl Link<Node:parentRole, Node:childRole> owns
 func main() {}
 """, "LYC304"),
     ("relationship-prepare-nested-cleanup", """interface Link<parent P, child C> {
@@ -724,8 +724,8 @@ func main() {}
     class Graph { func Graph(self) {} }
     class Node { func Node(self) {} }
     value class Held { func Held(self) {} }
-    impl Link<Graph:nodes, Node:graph> owns {}
-    impl Cleanup<Held:links, Node:held> refs {}
+    impl Link<Graph:nodes, Node:graph> owns
+    impl Cleanup<Held:links, Node:held> refs
     func main() {}
     """, "LYC308"),
     ("relationship-prepare-direct-write", """interface Link<parent P, child C> {
@@ -740,7 +740,7 @@ func main() {}
     }
     class Graph { func Graph(self) {} }
     class Node { func Node(self) {} }
-    impl Link<Graph:nodes, Node:graph> owns {}
+    impl Link<Graph:nodes, Node:graph> owns
     func main() {}
     """, "LYC308"),
     ("relationship-prepare-helper-write", """interface Link<parent P, child C> {
@@ -757,7 +757,7 @@ func main() {}
     }
     class Graph { func Graph(self) {} }
     class Node { func Node(self) {} }
-    impl Link<Graph:nodes, Node:graph> owns {}
+    impl Link<Graph:nodes, Node:graph> owns
     func main() {}
     """, "LYC308"),
     ("relationship-nonnullable-not-initialized", """interface Link<parent P, child C> {
@@ -766,7 +766,7 @@ func main() {}
     }
     class Graph { func Graph(self) {} }
     class Node { func Node(self) {} }
-    impl Link<Graph:nodes, Node:graph> owns {}
+    impl Link<Graph:nodes, Node:graph> owns
     func main() {}
     """, "LYC328"),
     ("relationship-managed-external-write", """interface Link<parent P, child C> {
@@ -775,7 +775,7 @@ func main() {}
     }
     class Graph { func Graph(self) {} }
     class Node { func Node(self) {} }
-    impl Link<Graph:nodes, Node:graph> owns {}
+    impl Link<Graph:nodes, Node:graph> owns
     func main() {
         let graph=Graph()
         graph.nodes.first=null
@@ -787,7 +787,7 @@ func main() {}
     }
     class Graph { func Graph(self) {} }
     class Node { func Node(self) {} }
-    impl Link<Graph:nodes, Node:graph> owns {}
+    impl Link<Graph:nodes, Node:graph> owns
     func main() {
         let graph=Graph()
         let alias=ref graph.nodes.first
@@ -834,7 +834,7 @@ func main() {}
     }
     class Hub { func Hub(self) {} }
     class Other { func Other(self) {} }
-    impl Link<Other:up, Hub:down> owns {}
+    impl Link<Other:up, Hub:down> owns
     func main() {
         let hub=Hub()
         hub.down.destroy()
@@ -851,7 +851,7 @@ func main() {}
     }
     class Hub { func Hub(self) {} }
     class Other { func Other(self) {} }
-    impl Link<Hub, Other> owns {}
+    impl Link<Hub, Other> owns
     func main() {
         let saved=Other()
         let hub=Hub()
@@ -892,7 +892,7 @@ func main() {}
     }
     class Graph { func Graph(self) {} }
     value class Node { func Node(self) {} }
-    impl Link<Graph:nodes, Node:graph> owns {}
+    impl Link<Graph:nodes, Node:graph> owns
     func main() {}
     """, "LYC304"),
 ]

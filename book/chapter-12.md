@@ -72,7 +72,7 @@ That’s one reusable idea, but its implementation spans two classes.
 In Lyric, I can write that collaboration once, then apply it directly to my domain classes:
 
 ```lyric
-impl DoublyLinkedList<Graph:nodes, Node:graph> {}
+impl DoublyLinkedList<Graph:nodes, Node:graph>
 ```
 
 That contributes the fields and methods to `Graph` and `Node`. Now I can write:
@@ -87,7 +87,7 @@ No separate list-node wrapper. The links belong to my actual domain objects.
 Want the same node to participate independently in another list?
 
 ```lyric
-impl DoublyLinkedList<Graph:selected, Node:selection> {}
+impl DoublyLinkedList<Graph:selected, Node:selection>
 ```
 
 Same classes. Different membership. Separate links.
@@ -145,10 +145,10 @@ interface DoublyLinkedList<P, C> {
 
 The participant blocks contribute members to `P` and `C`; they do not declare nested nominal classes. Each participant name must belong to the interface's parameter list. The methods inside a block have ordinary unqualified names. Parse these blocks using the existing aggregate syntax vocabulary rather than creating a second field/method grammar.
 
-An empty implementation requests these contributions:
+A bodyless `impl` declaration requests these contributions:
 
 ```lyric
-impl DoublyLinkedList<Graph:nodes, Node:graph> {}
+impl DoublyLinkedList<Graph:nodes, Node:graph>
 ```
 
 The parent fields and methods enter `Graph.nodes`, and the child fields enter `Node.graph`. `graph.nodes.append(node)` passes the original `Graph` as receiver. There is no allocated `nodes` object and no additional receiver evaluation. The namespace is semantic placement only; its fields are physical fields of the enclosing class.
@@ -157,7 +157,7 @@ Resolve each participant argument to its canonical type and require a nominal cl
 
 Labels are optional independently. `Graph:nodes, Node` places the parent contribution under `nodes` and the child contribution directly in `Node`. Omission means flat placement, not a search across every role. Labels must not collide with ordinary members or another instance's label on the same class. Even disjoint sets of inner member names do not permit two instances to share a class-and-label pair. Flat contributions must have disjoint member names.
 
-This increment accepts field declarations and supplied method bodies through empty implementations. It does not add overrides, mappings onto existing fields, implicit conformance, generic classes, erased dispatch, or a capability-constraint subsystem. Checking a body may discover that a concrete class lacks an operation it needs; that is ordinary specialization checking, not permission to inject unrequested storage.
+This increment accepts field declarations and supplied method bodies through bodyless bindings. The binding ends at the declaration separator; an empty or nonempty `{ ... }` body is rejected. Implementation bodies belong in the selected interface, not in the binding. It does not add overrides, mappings onto existing fields, implicit conformance, generic classes, erased dispatch, or a capability-constraint subsystem. Checking a body may discover that a concrete class lacks an operation it needs; that is ordinary specialization checking, not permission to inject unrequested storage.
 
 ## 2. Make endpoint occurrences authoritative
 

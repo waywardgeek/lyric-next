@@ -68,7 +68,8 @@ Demonstrated lists cover owning and reference memberships, independent bindings,
 
 ## Future chapter sequence — current planning order
 
-Chapters 13 through 15 are implemented and accepted;
+Chapters 13 through 16 are implemented and accepted; Chapter 16 is committed.
+Chapter 17 is the next agreed increment;
 later topics may split into chapters when development earns that boundary. This
 supersedes the older broad sketch in the book index.
 
@@ -84,31 +85,43 @@ supersedes the older broad sketch in the book index.
    work; enum parsing is not semantic or runtime implementation. Ordinary payload
    bindings are immutable copies. Explicit borrowed-payload patterns are deferred
    beyond this chapter; their future lifetime guarantees remain in the spec.
-3. **Generators and iteration.** Ordinary reusable traversal with defined suspension and
-   cleanup on early exit. The safe-generator modifier is removed; deletion-tolerant
-   traversal is deferred. Read-only graph algorithms need not wait for it.
-4. **Composing multi-class libraries: a reusable graph.** Compose the existing
-   doubly linked list into graph/node/edge roles, preserving endpoint and binding
-   identity under application-chosen class names and labels. Demonstrate one cycle
-   algorithm on two user-defined models, including a social network, with explicit
-   directed/undirected semantics, self-loops, parallel edges, disconnected parts,
-   and teardown. Keep arbitrary existing-representation adapters out unless a real
-   example requires them. Current compile-only probes show nested impl is rejected
-   by parsing and generic top-level impl is unsupported. The preliminary concrete
-   graph only emitted C; it is not the requested generic graph demonstration.
-5. **Modules and standard-library foundations.** Multi-file compilation, public and
-   private names, imports, standard-library visibility and initialization/shutdown;
-   preserve Common/spoke architecture in Lyric. Establish Result<T>, Status and
-   checked error propagation before fallible library APIs. Generic tagged types
-   reuse the specialization foundation without requiring generic classes first.
-6. **Standard-library relationships and Sym.** Rune-like reusable relationships,
+3. **Chapter 16: generators and iteration — complete.** Direct caller expansion of
+   loop-only single-yield generators, plus fixed-range copied/reference array
+   iteration. Reviews, clarification-assisted reconstruction, the verified reference
+   follow-up, and human prose/walkthrough acceptance are complete. Deletion-tolerant
+   traversal remains deferred.
+4. **Chapter 17: Modules and Packages: One Vocabulary, Separate Implementations.**
+   Directory-based module imports, file-wide packages, package-private access through
+   explicit imports, class contributions without a partial keyword, and separate
+   function/method declarations and bodies with exact parameter-name matching.
+   Demonstrate Common, two functional modules and a driver, including private
+   contributions and rejected cross-package access. This organization is an explicit
+   prerequisite for the self-hosted compiler. See the [Chapter 17 development
+   decisions](notes/ch17-development.md). No implementation is claimed yet.
+5. **Relation declarations, then reusable graph-library mapping.** First expose the
+   relationship machinery already earned through multi-class generics via relation
+   statements. Then demonstrate mapping an algorithm library's Graph/Vertex/Edge
+   vocabulary and required operations onto application-chosen classes, relationships,
+   methods and functions. Do not assume this mapping must use the existing
+   storage-contributing multi-class mechanism: it may share machinery or be distinct.
+   Per-operation mapping is fundamental; whole-relationship mapping may be convenient
+   shorthand. Start with a read-only directed cycle detector and explicit working
+   storage; earn broader graph contracts through concrete examples. The earlier
+   concrete graph emitted C only, and nested/generic impl probes demonstrated limits,
+   not a completed reusable graph library. Boundaries after Chapter 17 remain provisional.
+6. **Standard-library foundations and errors.** Establish Result<T>, Status and
+   checked error propagation before fallible library APIs; settle library
+   initialization/shutdown when required. Dynamic interfaces for runtime callbacks
+   are distinct from direct calls through shared declarations and compile-time
+   graph mappings; introduce them through a demonstrated requirement.
+7. **Standard-library relationships and Sym.** Rune-like reusable relationships,
    hashing/equality contracts, symbol interning, and compiler-oriented byte/string
    utilities. The detailed inventory below is a requirement guide, not a promise
    that all of it fits in one chapter.
-7. **Generic classes, demonstrated by Dict<K,V>.** Build on the library relationships;
+8. **Generic classes, demonstrated by Dict<K,V>.** Build on the library relationships;
    verify concrete type identity, entry lifetimes, collision handling, replacement,
    rehash and cleanup. HashedList<Table,Entry> is optional, not mandated.
-8. **Floating-point values and operations.** Dedicated implementation chapter for
+9. **Floating-point values and operations.** Dedicated implementation chapter for
    f32/f64 literals, arithmetic, comparisons, conversions, function boundaries and
    aggregate storage/cleanup. Follow existing IEEE contracts, including NaN,
    infinities, signed zero and rounding/conversion boundaries; preserve valid
@@ -116,15 +129,23 @@ supersedes the older broad sketch in the book index.
    not merely parsing or C type mappings. This is confirmed missing: the current
    Release compiler rejects `let x:f64 = 1.5f64` with LYC306 (Float). Complete it
    before numeric formatting/I/O and bootstrap readiness.
-9. **Practical I/O and typed formatting.** Standard streams, files, binary bytes,
+10. **Practical I/O and typed formatting.** Standard streams, files, binary bytes,
    buffering, explicit errors, command-line arguments and the process operations
    needed to invoke the C toolchain. Typed formatting/interpolation, no variadics.
-10. **Bootstrap-readiness and guided Lyric reconstruction.** Audit real compiler
+11. **Bootstrap-readiness and guided Lyric reconstruction.** Audit real compiler
    needs against supported features; build representative compiler components,
    then reconstruct in Lyric under Bill's guidance. Improve the C# bootstrap and
    Edition 1 whenever a demonstrated gap warrants it. Add chapters rather than
    force architectural workarounds. Self-compilation and conformance/fixed-point
    verification remain distinct milestones, followed by human use and crossover.
+12. **Dynamic Class Extensions — final planned chapter, after the self-hosting
+    crossover.** Migrate real optimizer-specific IR working state from permanently
+    allocated private fields into safely managed, layered extension storage.
+    Data-structure definition groups, not packages or directories, supply the
+    lifecycle motivation. Demonstrate AoS/SoA behavior and measure memory/runtime
+    effects; replace unsafe manual Start/Stop ordering with an earned safety
+    contract. Not a self-hosting prerequisite; accept static-field overhead until
+    then. See the [dynamic-extension development notes](notes/dynamic-class-extensions-development.md).
 
 This is a construction plan, not an implemented-feature list. In particular,
 audit numeric-library coverage beyond the floating-point chapter, byte parsing,

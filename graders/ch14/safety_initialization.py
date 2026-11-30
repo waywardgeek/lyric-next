@@ -11,7 +11,7 @@ PREFIX = """interface Data<P,C> {
 }
 class Child { func Child(self) {} }
 """
-SUFFIX = "impl Data<Parent:data,Child:owner> {}"
+SUFFIX = "impl Data<Parent:data,Child:owner>"
 ERROR = "LYC328: Field 'x' is not definitely initialized."
 
 # Placement is a namespace, not a separate object with independent readiness.
@@ -66,7 +66,7 @@ for name, body, expected in [
     }
     class Parent { func Parent(self) {} }
     class Child { func Child(self,parent:Parent) { BODY } }
-    impl RequiredParent<Parent:children,Child:owner> refs {}
+    impl RequiredParent<Parent:children,Child:owner> refs
     """.replace("BODY", body)
     CASES.append((name, source, expected))
 

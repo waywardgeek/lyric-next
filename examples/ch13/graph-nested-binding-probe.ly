@@ -72,12 +72,12 @@ interface DirectedGraph<G,N,E> {
     class G {}
     class N {}
     class E {}
-    impl DoublyLinkedList<G:nodes,N:graph> owns {}
-    impl DoublyLinkedList<N:outgoing,E:source> owns {}
-    impl DoublyLinkedList<N:incoming,E:target> owns {}
+    impl DoublyLinkedList<G:nodes,N:graph> owns
+    impl DoublyLinkedList<N:outgoing,E:source> owns
+    impl DoublyLinkedList<N:incoming,E:target> owns
 }
 class Network {}
 class Vertex {}
 class Arc {}
-impl DirectedGraph<Network,Vertex,Arc> {}
+impl DirectedGraph<Network,Vertex,Arc>
 func main() {}

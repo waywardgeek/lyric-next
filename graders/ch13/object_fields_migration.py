@@ -18,7 +18,7 @@ spec.loader.exec_module(previous)
 # Ordinary endpoints, actual reciprocal links, and no application link writes.
 # Keep Box.n so aliases still observe the same object and payload.
 LINKED = LINK + previous.BOX + """class Holder { func Holder(self) {} }
-impl Link<Holder:link,Box:owner> refs {}
+impl Link<Holder:link,Box:owner> refs
 """
 BODIES = {
     "object-field-nullable": """func main() {

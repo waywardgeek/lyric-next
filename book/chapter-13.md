@@ -99,7 +99,7 @@ interface DoublyLinkedList<parent P, child C> {
     // P contributes first/last and append/remove.
     // C contributes parent/previous/next.
 }
-impl DoublyLinkedList<Graph:nodes, Node:graph> owns {}
+impl DoublyLinkedList<Graph:nodes, Node:graph> owns
 ```
 
 The roles belong to endpoint occurrences, not concrete classes. The same class

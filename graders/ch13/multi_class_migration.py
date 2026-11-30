@@ -59,16 +59,16 @@ class Node {
     n:i32
     func Node(self) { self.n=7 }
 }
-impl Link<Graph:links,Node:back> refs {}
+impl Link<Graph:links,Node:back> refs
 """
 SAME_CLASS_LINK = LINK + """class Graph { func Graph(self) {} }
-impl Link<Graph:left,Graph:right> refs {}
+impl Link<Graph:left,Graph:right> refs
 """
 MAINTAINED_LIST = LIST + """class Graph { func Graph(self) {} }
 class Node { func Node(self) {} }
-impl DoublyLinkedList<Graph:nodes,Node:graph> refs {}
+impl DoublyLinkedList<Graph:nodes,Node:graph> refs
 """
-TWO_LISTS = MAINTAINED_LIST + "impl DoublyLinkedList<Graph:selected,Node:selection> refs {}\n"
+TWO_LISTS = MAINTAINED_LIST + "impl DoublyLinkedList<Graph:selected,Node:selection> refs\n"
 
 REPLACEMENTS = {
     "multi-class-participant-link-fields": DISTINCT_LINK,

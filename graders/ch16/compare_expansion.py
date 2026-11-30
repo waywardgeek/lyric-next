@@ -71,11 +71,11 @@ def sources(scale):
     for variant in traversal_loops:
         ordinary = result[('list', variant)]
         if ordinary.count('class Child {') != 1 or ordinary.count(
-                'impl DoublyLinkedList<Parent,Child> owns {}') != 1:
+                'impl DoublyLinkedList<Parent,Child> owns') != 1:
             raise RuntimeError('maintained-list fixture contract changed')
         counted = ordinary.replace('class Child {', 'value class Child {')
-        counted = counted.replace('impl DoublyLinkedList<Parent,Child> owns {}',
-                                  'impl DoublyLinkedList<Parent,Child> refs {}')
+        counted = counted.replace('impl DoublyLinkedList<Parent,Child> owns',
+                                  'impl DoublyLinkedList<Parent,Child> refs')
         result[('counted-list', variant)] = counted
     numeric_count = 1000000 * scale
     numeric_sum = (numeric_count // 7) * 21 + sum(range(numeric_count % 7))

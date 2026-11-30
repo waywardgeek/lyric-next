@@ -1402,65 +1402,6 @@ internal sealed partial class SourceFile
             return contract;
         }
 
-        SyntaxNode MemberPath()
-        {
-            SyntaxNode path = Node(SyntaxKind.Name, Name());
-            Expect(".");
-            path = Node(SyntaxKind.Member, Name(), path);
-            while (At("."))
-            {
-                Take();
-                path = Node(SyntaxKind.Member, Name(), path);
-            }
-            return path;
-        }
-
-        SyntaxNode RelationRoles()
-        {
-            SyntaxNode parent = Endpoint();
-            Expect("/");
-            return Node(SyntaxKind.RelationRoles, -1, parent, Endpoint());
-        }
-
-        SyntaxNode Adapter()
-        {
-            Expect("(");
-            SyntaxNode adapter = Node(SyntaxKind.Adapter);
-            SyntaxNode parameters = Node(SyntaxKind.Parameters);
-            adapter.AddChild(parameters);
-            if (!At(")"))
-            {
-                do
-                {
-                    SyntaxNode parameter;
-                    if (At("self"))
-                    {
-                        parameter = Node(SyntaxKind.Parameter, Take());
-                    }
-                    else
-                    {
-                        parameter = Node(SyntaxKind.Parameter, Name());
-                        if (At(":"))
-                        {
-                            Take();
-                            parameter.AddChild(Type());
-                        }
-                    }
-                    parameters.AddChild(parameter);
-                    if (!At(","))
-                    {
-                        break;
-                    }
-                    Take();
-                } while (!At(")"));
-            }
-            Expect(")");
-            Expect("->");
-            adapter.AddChild(Node(SyntaxKind.ResultType, -1, Type()));
-            adapter.AddChild(Block());
-            return adapter;
-        }
-
         SyntaxNode Impl()
         {
             Expect("impl");
@@ -1470,44 +1411,12 @@ internal sealed partial class SourceFile
                 implementation.AddChild(TypeParameters());
             }
             implementation.AddChild(QualifiedName());
-            implementation.AddChild(TypeArguments(true));
+            implementation.AddChild(TypeArguments(roles: true));
             if (At("owns") || At("refs"))
             {
                 implementation.AddChild(Node(SyntaxKind.RelationKind, Take()));
             }
-            Expect("{");
-            SkipSeparators();
-            while (!At("}"))
-            {
-                SyntaxNode? member = Attempt(() =>
-                {
-                    SyntaxNode left = RelationRoles();
-                    Expect("=");
-                    return Node(SyntaxKind.RelationBinding, -1, left, RelationRoles());
-                });
-                if (member is null)
-                {
-                    SyntaxNode left = MemberPath();
-                    if (At("<->"))
-                    {
-                        Take();
-                        member = Node(SyntaxKind.FieldBinding, -1, left, MemberPath());
-                    }
-                    else
-                    {
-                        Expect("=");
-                        SyntaxNode right = At("(") ? Adapter() : MemberPath();
-                        member = Node(SyntaxKind.MethodBinding, -1, left, right);
-                    }
-                }
-                implementation.AddChild(member);
-                if (!At("}") && !Separator())
-                {
-                    throw Failure("Expected an implementation-member separator.");
-                }
-                SkipSeparators();
-            }
-            Expect("}");
+            // Contributions come from the selected interface, never a binding body.
             return implementation;
         }
 
