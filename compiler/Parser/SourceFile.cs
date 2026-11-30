@@ -947,7 +947,10 @@ internal sealed partial class SourceFile
             if (At("for"))
             {
                 Take();
-                SyntaxNode loop = Node(SyntaxKind.For, -1, Pattern());
+                // Preserve the ordinary For child shape; the token marks explicit
+                // element borrowing rather than changing the binding pattern.
+                int referenceToken = At("ref") ? Take() : -1;
+                SyntaxNode loop = Node(SyntaxKind.For, referenceToken, Pattern());
                 if (At(","))
                 {
                     Take();
@@ -1074,7 +1077,7 @@ internal sealed partial class SourceFile
         SyntaxNode Function(bool relationship = false)
         {
             int modifier = -1;
-            if (At("safe") || At("final")
+            if (At("final")
                 || (relationship && (At("add") || At("remove"))))
             {
                 modifier = Take();

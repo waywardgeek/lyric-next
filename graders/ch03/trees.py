@@ -412,6 +412,14 @@ def cases():
                     None,
                     name('items')),
                 block(n('continue')))))
+    yield('for-reference-tree',
+        False,
+        'func f() { for ref text in texts { continue } }',
+        function(n('for',
+                'ref',
+                pattern('text'),
+                n('iterable', None, name('texts')),
+                block(n('continue')))))
     yield ('yield-tree', False, 'func f() { yield x }', function(n('yield', None, name('x'))))
     yield('binding-if-initializer-tree',
         False,
@@ -561,14 +569,12 @@ def cases():
                             t('i32')))))))
     yield('function-contract-tree',
         False,
-        'safe func N.f<T:Base>(self) -> gen T where T:Base, Copy<T>',
+        'func N.f<T:Base>(self) -> gen T where T:Base, Copy<T>',
         file(n('function',
                 None,
                 n('member',
                     'f',
                     name('N')),
-                n('modifier',
-                    'safe'),
                 n('type-parameters',
                     None,
                     n('type-parameter',

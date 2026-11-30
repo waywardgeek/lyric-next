@@ -118,7 +118,7 @@ internal sealed partial class GenericSpecialization
         // source member may be original parsed syntax and must never be adopted.
         if (Destroyed || Analysis is null || Analysis.Destroyed || Declaration is not null
             || source.Destroyed || source.Parent != Analysis.Compilation
-            || node.Destroyed || node.Specialization is not null || node.MultiClass is not null || node.Source is not null
+            || node.Destroyed || node.ExpansionOwner is not null || node.Specialization is not null || node.MultiClass is not null || node.Source is not null
             || node.Parent is not null || node.ChildCount() != 0
             || node.Fact is not null || node.DeclaredSymbol is not null
             || node.ImplementedSymbol is not null)
@@ -140,7 +140,7 @@ internal sealed partial class GenericSpecialization
 
     internal partial void AddScope(SemanticScope scope)
     {
-        if (Destroyed || scope.Destroyed || scope.Analysis != Analysis || scope.Specialization is not null || scope.MultiClass is not null)
+        if (Destroyed || scope.Destroyed || scope.Analysis != Analysis || scope.ExpansionOwner is not null || scope.Specialization is not null || scope.MultiClass is not null)
         {
             throw new InvalidOperationException("Cannot attach specialized scope.");
         }
@@ -160,7 +160,7 @@ internal sealed partial class GenericSpecialization
     internal partial void AddDeclaration(SemanticSymbol declaration)
     {
         if (Destroyed || Declaration is not null || declaration.Destroyed
-            || declaration.Kind != Template?.Kind || declaration.Specialization is not null
+            || declaration.Kind != Template?.Kind || declaration.ExpansionOwner is not null || declaration.Specialization is not null
             || declaration.Name != Template?.Name
             || (declaration.Scope is not null && declaration.Scope != Template.Scope)
             || (declaration.Declaration is not null && declaration.Declaration != Root()))

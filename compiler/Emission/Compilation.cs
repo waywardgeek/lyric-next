@@ -432,6 +432,7 @@ internal sealed partial class Compilation
                     or IrKind.NullHandle or IrKind.WrapNullable or IrKind.UnwrapNullable
                     or IrKind.Unary or IrKind.Binary or IrKind.Convert
                     or IrKind.If or IrKind.While or IrKind.Yield or IrKind.Break or IrKind.Continue
+                    or IrKind.Scope or IrKind.Leave
                     or IrKind.NewArray or IrKind.Copy or IrKind.Move or IrKind.FreeArray
                     or IrKind.NewTuple or IrKind.SelectTuple or IrKind.DropTuple
                     or IrKind.NewStruct or IrKind.SelectStruct or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion
@@ -614,6 +615,14 @@ internal sealed partial class Compilation
                     Region(Part(node, IrRole.Then), values[node]);
                     return;
                 }
+                if (node.Kind == IrKind.Scope)
+                {
+                    Line("{");
+                    work.Push(() => Line(labels[node] + "_exit: ;"));
+                    work.Push(() => Line("}"));
+                    Region(Part(node, IrRole.Body), null);
+                    return;
+                }
                 if (node.Kind == IrKind.While)
                 {
                     string loop = labels[node];
@@ -628,9 +637,9 @@ internal sealed partial class Compilation
                     Region(Part(node, IrRole.Condition), loop + "_test");
                     return;
                 }
-                if (node.Kind is IrKind.Break or IrKind.Continue)
+                if (node.Kind is IrKind.Break or IrKind.Continue or IrKind.Leave)
                 {
-                    string suffix = node.Kind == IrKind.Break ? "_exit" : "_condition";
+                    string suffix = node.Kind == IrKind.Continue ? "_condition" : "_exit";
                     Line($"goto {labels[node.Target!]}{suffix};");
                     return;
                 }

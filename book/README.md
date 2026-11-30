@@ -29,6 +29,8 @@ and capacity contracts. Their construction requirements are integrated into
 Chapters 4–7 and their retained graders; successful frozen students have not
 been rerun. Current verification is recorded in the development notes.
 
+- [Chapter 16 — Loops without an iterator object](chapter-16.md): direct generator expansion and fixed-range copied/reference array iteration. Reviews, clarification-assisted reconstruction, the verified reference follow-up, and human approval of the prose and walkthrough are complete. See the [reconstruction record](notes/ch16-reconstruction.md) for evidence and limits.
+
 ## Reference implementation in development
 
 The [reference implementation](../compiler/README.md) implements strict
@@ -145,7 +147,7 @@ This is the requested planning sketch, not a fixed chapter contract. Chapters 0 
 3. **Parse the full current grammar.** Build the shared syntax tree, follow PEG ordered choices, and verify recognition, tree structure, diagnostics, and cleanup. Later chapters will add resolution, type checking, and C emission incrementally; parsing a construct does not implement its semantics.
 4. **Resolve names and check the first programs.** Chapter 4 builds scopes, symbols, typed facts, calls, contextual integer arithmetic, local initialization, and statement-branch joins. Chapter 5 adds C emission and execution, and Chapter 6 expands integer expressions and control flow.
 5. **Extend the language's central model.** Add the required type/declaration forms, logical packages, complete relation bindings, construction/destruction, value operations, generics, and multi-class interfaces in bounded chapters. The actual dependency order is development work, not settled by this list.
-6. **Demonstrate lifetime and generator safety.** Develop the separate checker design alongside accepted/rejected examples for stable borrows, cross-call effects, counted releases, and safe generators. Introduce checks with the features they protect, not as an optional final pass after unsafe object programs are already accepted.
+6. **Demonstrate lifetime and generator safety.** Develop the separate checker design alongside accepted/rejected examples for stable borrows, cross-call effects, counted releases, and ordinary generator suspension/cleanup. Introduce checks with the features they protect, not as an optional final pass after unsafe object programs are already accepted.
 7. **Make the compiler-oriented library usable.** Adapt the retained stdlib design, verify collision handling and cleanup, and supply the file/process operations the compiler needs. Keep source-level contracts distinct from runtime/native boundaries.
 8. **Subsequent execution and self-hosting.** Follow the edition strategy in the [Preface](preface.md). Run shared conformance checks and establish controlled repeated-stage/fixed-point evidence. Preserve the architecture through the rewrite; translating output alone is insufficient. This is a later execution milestone, not a requirement to finish a Lyric port before the first book exists.
 9. **Human use and crossover.** Exercise the result on real tasks. Record every correction and its reason in crossover teaching, then repair the construction chapters that should have prevented it before another full execution.

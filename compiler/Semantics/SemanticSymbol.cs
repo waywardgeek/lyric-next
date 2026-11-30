@@ -77,7 +77,7 @@ internal sealed partial class SemanticScope
     {
         foreach (SemanticSymbol symbol in Symbols)
         {
-            if (symbol.Name == name && symbol.Specialization is null
+            if (symbol.Name == name && symbol.Specialization is null && symbol.ExpansionOwner is null
                 && !symbol.IsDestructorFragment())
             {
                 return symbol;
@@ -93,8 +93,11 @@ internal sealed partial class SemanticScope
             : LookupMember(symbol.Name);
         if (Destroyed || Analysis is null || Analysis.Destroyed || symbol.Destroyed
             || symbol.Scope is not null
-            || (symbol.Specialization is null && existing is not null
+            || (symbol.Specialization is null && symbol.ExpansionOwner is null && existing is not null
                 && declaration?.Kind != SyntaxKind.DestructorFragment)
+            || (symbol.ExpansionOwner is not null
+                && (symbol.ExpansionOwner.Producer?.Scope != this
+                    || symbol.ExpansionOwner.Analysis != Analysis))
             || (symbol.Specialization is not null
                 && (symbol.Specialization.Template?.Scope != this
                     || symbol.Specialization.Analysis != Analysis)))
@@ -176,6 +179,34 @@ internal sealed partial class SemanticSymbol
             }
         }
         return false;
+    }
+
+    internal partial SyntaxNode? GeneratorYieldSyntax()
+    {
+        if (Destroyed || Kind != SymbolKind.Function || Declaration is null)
+        {
+            return null;
+        }
+        for (int index = 0; index < Declaration.ChildCount(); index += 1)
+        {
+            SyntaxNode result = Declaration.ChildAt(index);
+            if (result.Kind != SyntaxKind.ResultType || result.ChildCount() != 1)
+            {
+                continue;
+            }
+            SyntaxNode prefix = result.ChildAt(0);
+            if (prefix.Kind != SyntaxKind.TypePrefix || prefix.ChildCount() != 1)
+            {
+                return null;
+            }
+            string operation = prefix.Source!.SourceText(prefix.TextOffset, prefix.TextLength);
+            if (operation == "gen")
+            {
+                return prefix.ChildAt(0);
+            }
+            return null;
+        }
+        return null;
     }
 
     internal partial RelationshipOperation RelationshipOperationKind()
@@ -309,7 +340,7 @@ internal sealed partial class SemanticSymbol
     internal partial SemanticSymbol(SemanticScope scope, SyntaxNode? declaration,
         string name, SymbolKind kind, SemanticType? type, bool mutable,
         BuiltinKind builtin, bool acceptsArray, bool isReference, GenericSpecialization? specialization,
-        MultiClassInstantiation? multiClass)
+        MultiClassInstantiation? multiClass, GeneratorExpansion? expansion)
     {
         // Labels occupy the ordinary class namespace but carry no runtime value.
         // Refuse invalid placement before registering any parent relationship.
@@ -351,6 +382,14 @@ internal sealed partial class SemanticSymbol
         {
             throw new InvalidOperationException("Invalid specialized declaration parents.");
         }
+        if (expansion is not null
+            && (specialization is not null || multiClass is not null || expansion.Destroyed
+                || expansion.Analysis != analysis || expansion.Producer?.Scope != scope
+                || expansion.Declaration is not null || kind != SymbolKind.Function
+                || name != expansion.Producer.Name || declaration != expansion.Root()))
+        {
+            throw new InvalidOperationException("Invalid expansion declaration parents.");
+        }
         if (multiClass is not null
             && (specialization is not null || multiClass.Destroyed || multiClass.Analysis != analysis
                 || scope.Class is null || kind is not (SymbolKind.Function or SymbolKind.Field or SymbolKind.MemberNamespace)
@@ -369,7 +408,7 @@ internal sealed partial class SemanticSymbol
         }
         SemanticSymbol? existing = scope.MemberOwner is null
             ? scope.Lookup(name) : scope.LookupMember(name);
-        if (specialization is null && existing is not null && !fragment)
+        if (specialization is null && expansion is null && existing is not null && !fragment)
         {
             throw new InvalidOperationException("Duplicate symbol.");
         }
@@ -383,6 +422,7 @@ internal sealed partial class SemanticSymbol
         Kind = kind;
         Builtin = builtin;
         Mutable = mutable;
+        expansion?.AddDeclaration(this);
         specialization?.AddDeclaration(this);
         try
         {
@@ -403,6 +443,15 @@ internal sealed partial class SemanticSymbol
         if (Destroyed)
         {
             return;
+        }
+        if (ExpansionOwner is GeneratorExpansion expansion && !expansion.Destroyed)
+        {
+            expansion.Destroy();
+            return;
+        }
+        while (GeneratorExpansions.Count != 0)
+        {
+            GeneratorExpansions[GeneratorExpansions.Count - 1].Destroy();
         }
         if (Specialization is GenericSpecialization owner && !owner.Destroyed)
         {
@@ -444,6 +493,7 @@ internal sealed partial class SemanticSymbol
         }
         Destroyed = true;
         Scope?.RemoveSymbol(this);
+        ExpansionOwner?.RemoveDeclaration(this);
         Specialization?.RemoveDeclaration(this);
         MultiClass?.RemoveContribution(this);
     }

@@ -8,6 +8,9 @@ namespace Lyric;
 internal enum IrKind
 {
     Region, If, While, For, Break, Continue, Return, Yield,
+    // One-shot structured body and its targeted exit. Unlike a loop, Scope has
+    // no backedge; Leave preserves explicit cleanup before reaching its end.
+    Scope, Leave,
     // EnumValue carries the actual variant symbol, not a reconstructed name.
     EnumValue,
     // Test a tagged value against Symbol, preserving its nominal identity.
@@ -215,6 +218,8 @@ internal sealed partial class IrNode
     internal IrFunction? Function;
     internal IrFunction? BodyOwner;
     internal IrNode? Parent;
+    // Weak, reciprocal control boundary: Break/Continue target a loop;
+    // Leave targets a one-shot Scope. The boundary retains incoming Transfers.
     internal IrNode? Target;
     internal SyntaxNode? Origin;
     internal SemanticSymbol? Symbol;
@@ -262,8 +267,8 @@ internal sealed partial class IrNode
     internal partial void RemoveUse(IrOperand operand);
     internal partial int UseCount();
     internal partial IrOperand UseAt(int index);
-    // Weak transfer destination, constrained to same-function loop nodes. Full
-    // enclosing-loop validation waits until a draft's structured tree is complete.
+    // Weak transfer destination, constrained to compatible same-function boundaries. Full
+    // enclosing-boundary validation waits until a draft's structured tree is complete.
     internal partial void AddTransfer(IrNode transfer);
     internal partial void RemoveTransfer(IrNode transfer);
     internal partial void SetType(SemanticType? type);

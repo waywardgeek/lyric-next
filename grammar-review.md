@@ -24,7 +24,7 @@ as is type where owns refs ref self from true false null pub
 let var if else for in while match return break continue yield extends
 ```
 
-`value`, `final`, `safe`, `field`, `gen`, and `fn` are contextual words. safe before func declares a checked current-item-deletion-safe generator; its result must be gen T and it cannot combine with final. This permits fields and variables named `value`, including `Ok(value: T)`, while recognizing `value class`. Recognize `final` before `func`, `field` in an interface field declaration, `gen` as a type prefix, and `fn` before a callable type's `(`. A contextual spelling is not an ordinary name in that particular syntactic position. Builtin type names (`unit`, `i32`, `Status`, `Result`, etc.) are resolved type names, not lexical magic. The no-shadowing rule applies to visible builtin names as well as other visible declarations; it is a name-resolution check, not a change to token spelling.
+`value`, `final`, `field`, `gen`, and `fn` are contextual words. `safe` is an ordinary identifier, not a generator modifier. This permits fields and variables named `value`, including `Ok(value: T)`, while recognizing `value class`. Recognize `final` before `func`, `field` in an interface field declaration, `gen` as a type prefix, and `fn` before a callable type's `(`. A contextual spelling is not an ordinary name in that particular syntactic position. Builtin type names (`unit`, `i32`, `Status`, `Result`, etc.) are resolved type names, not lexical magic. The no-shadowing rule applies to visible builtin names as well as other visible declarations; it is a name-resolution check, not a change to token spelling.
 
 The original parser's broad acceptance of selected hard keywords as identifiers is not silently retained. The listed hard/contextual policy is adopted; old hard-keyword exceptions are rejected. Future concurrency words are not given operational syntax by this draft.
 
@@ -214,15 +214,11 @@ These are authored expectations, not lexer-run results. Tests use visible code-p
 
 These are authored expectations, not parser results. Destructuring and the normal field mutation/lifetime rules remain unchanged.
 
-### Added safe-generator expectations
+### Removed safe-generator syntax
 
-- G56: `safe func walk(owner: Graph) -> gen Node` — generator declaration with current-item destruction permission.
-- G57: `pub safe func P.iter_removable(self) -> gen C` — interface requirement; matching implementation must satisfy the safe contract.
-- G58: `safe func work() -> unit {}` — parses as a function declaration, rejected semantically because it is not a generator.
-- G59: `safe final func work() {}` — rejected modifier combination.
-- G60: `for node in graph.nodes.iter_removable() { node.destroy() }` — explicit safe traversal; accepted only when the selected declaration is safe and effects prove current-only destruction. The same consumer through ordinary iter() is rejected.
+The former `safe func` modifier is removed, including interface declarations and nongenerator uses. Both PEG and handwritten parsing must reject it. `safe` remains a legal ordinary identifier. Ordinary generator syntax and representation-specific destructor fragments are unchanged. Deletion-tolerant application iteration is deferred; no current-item-only permission is implied by a method name.
 
-These are expectations, not executed parser or lifetime-checker tests. Names do not confer permission; the safe declaration does.
+G56–G60's former safe-generator expectations are superseded by this removal, not evidence of implemented deletion-tolerant traversal.
 
 ## Verification and next review
 

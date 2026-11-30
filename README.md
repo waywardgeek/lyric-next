@@ -86,7 +86,7 @@ walkthrough with bounded runtime setup assistance. Bill has accepted the Chapter
 - Maintained bidirectional relationships, multiple parents, constructor attachment, and generated structural destruction.
 - Stable-storage borrows through last possible use, with inferred lifetime and mutation effects.
 - Multi-class interfaces carrying complete participant and endpoint-role bindings.
-- Ordinary generators plus explicitly checked `safe` generators for current-item destruction.
+- Ordinary generators and iteration; deletion-tolerant traversal is deferred.
 - Independent array values; `string` is `[u8]`; source-based Sym, Dict, and byte-string library contracts.
 - UTF-8/XID identifiers with required NFC spelling, visible-source character restrictions, and no name shadowing.
 
@@ -102,7 +102,7 @@ The new Lyric design combines Bill Cox's extensive experience in languages, code
 
 **Lyric is designed to be memory-safe without a tracing garbage collector.** Checked borrows, explicit lifetimes, counted value-class holders, and compiler-generated cleanup aim to prevent invalid memory access while retaining control over layout and destruction. The completed design assumes a correct compiler/runtime and trusted relationship implementations, with unsafe and foreign code as explicit boundaries.
 
-Chapter 13 implements scalar maintained relationships: `owns` destroys ordinary children, while each `refs` membership to a counted child retains once. Backlinks and neighboring links do not each create another owner. Removal finishes unlinking before releasing the attachment's reference. This removes manual reference-count balancing, but does not prove a custom list algorithm correct: a stale parent link can permit a second removal even when each call contains exactly one generated release. Trusted teardown fragments reread maintained links after callbacks; safe generators for application iteration remain separate future work. The reference passes cumulative Debug/Release checks and its scripted walkthrough; both independent Chapter 13 reviews and fresh reconstruction are complete. Bill has accepted the chapter and reports running `spin13` successfully. The overall conditional single-threaded memory-safety claim is deferred to Chapter 14, not established by these results. [Chapter 0 explains the design argument and its trust boundary](book/chapter-00.md#designed-for-memory-safety).
+Chapter 13 implements scalar maintained relationships: `owns` destroys ordinary children, while each `refs` membership to a counted child retains once. Backlinks and neighboring links do not each create another owner. Removal finishes unlinking before releasing the attachment's reference. This removes manual reference-count balancing, but does not prove a custom list algorithm correct: a stale parent link can permit a second removal even when each call contains exactly one generated release. Trusted teardown fragments reread maintained links after callbacks; deletion-tolerant application iteration remains deferred. The reference passes cumulative Debug/Release checks and its scripted walkthrough; both independent Chapter 13 reviews and fresh reconstruction are complete. Bill has accepted the chapter and reports running `spin13` successfully. The overall conditional single-threaded memory-safety claim is deferred to Chapter 14, not established by these results. [Chapter 0 explains the design argument and its trust boundary](book/chapter-00.md#designed-for-memory-safety).
 
 The original Lyric already supplied concrete results:
 

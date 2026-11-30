@@ -46,7 +46,7 @@ Tests must attack these invariants: repeated removal, wrong-parent removal, empt
 
 Generated destruction follows the language's ordering: run the completed object's finalizer, detach it from all parent relationships, then detach non-owning children and destroy owned children, before releasing remaining fields and reclaiming storage. An owned child begins its own destruction before its membership is detached, so its finalizer runs first. Multiple owning relationships must not cause duplicate destruction.
 
-The compiler must see an explicitly safe iterator when generated teardown iterates while destroying children. An ordinary iterator does not gain deletion permission because its current implementation appears tolerant. A safe iterator must preserve continuation and cleanup under permitted current-item destruction; effects that can destroy peers, including transitive cascades, are not permitted by that contract. Saving a next pointer is a technique, not a universal proof. Generated code receives no exemption from lifetime checking.
+Generated teardown uses the relationship author’s representation-specific destructor fragments, not application iterators. These fragments must preserve lifetime validity through cascades; saving a next pointer is not a universal proof. Ordinary generators remain subject to lifetime checking, and deletion-tolerant application traversal is deferred.
 
 #### What the guarantee depends on
 

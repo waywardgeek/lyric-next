@@ -48,6 +48,10 @@ internal sealed partial class SemanticAnalysis
         ClearIr();
         Destroyed = true;
         Compilation?.RemoveAnalysis(this);
+        while (GeneratorExpansions.Count != 0)
+        {
+            GeneratorExpansions[GeneratorExpansions.Count - 1].Destroy();
+        }
         while (Specializations.Count != 0)
         {
             Specializations[Specializations.Count - 1].Destroy();
@@ -106,6 +110,7 @@ internal sealed partial class SemanticScope
         try
         {
             parent?.AddChild(this);
+            parent?.ExpansionOwner?.AddScope(this);
             parent?.Specialization?.AddScope(this);
             parent?.MultiClass?.AddScope(this);
         }
@@ -153,6 +158,11 @@ internal sealed partial class SemanticScope
         {
             return;
         }
+        if (ExpansionOwner is GeneratorExpansion expansion && !expansion.Destroyed)
+        {
+            expansion.Destroy();
+            return;
+        }
         if (Specialization is GenericSpecialization owner && !owner.Destroyed)
         {
             owner.Destroy();
@@ -177,6 +187,7 @@ internal sealed partial class SemanticScope
         }
         Destroyed = true;
         Analysis?.RemoveScope(this);
+        ExpansionOwner?.RemoveScope(this);
         Specialization?.RemoveScope(this);
         MultiClass?.RemoveScope(this);
     }

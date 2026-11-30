@@ -83,7 +83,7 @@ DestructorFragment <- "partial" RelationKind "destroy" "(" "self" ")" Block
 RelationshipFunction <- Visibility ("add" / "remove") "func" FunctionName Parameters ("->" Type)? (Block)?
 InterfaceField <- "field" Ident "." Ident ":" Type
 CleanupTemplate <- "destructor" RelationKind Ident Block
-FunctionDecl <- Visibility ("safe" / "final")? "func" FunctionName (TypeParams)? Parameters ("->" Type)? (WhereClause)? (Block)?
+FunctionDecl <- Visibility ("final")? "func" FunctionName (TypeParams)? Parameters ("->" Type)? (WhereClause)? (Block)?
 FunctionName <- QualifiedName
 Parameters <- "(" (ParameterList)? ")"
 ParameterList <- Parameter ("," Parameter)* (",")?
@@ -139,7 +139,7 @@ YieldStmt <- "yield" Expr
 BreakStmt <- "break"
 ContinueStmt <- "continue"
 WhileStmt <- "while" HeaderExpr Block
-ForStmt <- "for" Pattern ("," Ident)? "in" HeaderExpr Block
+ForStmt <- "for" ("ref")? Pattern ("," Ident)? "in" HeaderExpr Block
 ExpressionStmt <- Expr (AssignmentOp Expr)?
 AssignmentOp <- "=" / "+=" / "-=" / "*=" / "/=" / "!+=" / "!-=" / "!*="
 Expr <- LogicalOr
@@ -241,8 +241,6 @@ TuplePattern <- "(" Pattern "," (Pattern ("," Pattern)* (",")?)? ")"
 # Thus nested.0.1 has two member suffixes; expression-position 1.25 is a float.
 # TupleIndex range/receiver type are semantic checks; no bracket tuple indexing.
 
-# safe is contextual before func and semantically restricted to gen-returning
-# declarations. It permits checked current-item destruction, never peer deletion.
 
 # Numeric suffixes belong to the literal token; no parser/type lookup is needed.
 # Invalid numeric continuations are diagnostics, not valid-prefix token splitting.

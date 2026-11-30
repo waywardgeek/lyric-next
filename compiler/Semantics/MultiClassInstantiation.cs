@@ -168,7 +168,7 @@ internal sealed partial class MultiClassInstantiation
     internal partial void AddScope(SemanticScope scope)
     {
         if (Destroyed || Analysis is null || Analysis.Destroyed || scope.Destroyed
-            || scope.Analysis != Analysis || scope.Specialization is not null || scope.MultiClass is not null)
+            || scope.Analysis != Analysis || scope.ExpansionOwner is not null || scope.Specialization is not null || scope.MultiClass is not null)
         {
             throw new InvalidOperationException("Cannot attach multi-class checking scope.");
         }
@@ -190,7 +190,7 @@ internal sealed partial class MultiClassInstantiation
         if (Destroyed || SyntaxSealed || Analysis is null || Analysis.Destroyed
             || source.Destroyed || source.Parent != Analysis.Compilation
             || node.Destroyed || node.Source is not null || node.Parent is not null
-            || node.Specialization is not null || node.MultiClass is not null
+            || node.ExpansionOwner is not null || node.Specialization is not null || node.MultiClass is not null
             || node.ChildCount() != 0 || node.Fact is not null
             || node.DeclaredSymbol is not null || node.ImplementedSymbol is not null)
         {

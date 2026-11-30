@@ -105,7 +105,7 @@ not additional grammar syntax. Optional wrappers are omitted, not null children.
 
 When the grammar permits `pub`, its `visibility` leaf is appended last to that
 node's children. It anchors `pub`. `modifier` is likewise a leaf anchoring the
-source keyword (`safe`, `final`, or `value`), but occupies the position below.
+source keyword (`final` or `value`), but occupies the position below.
 
 - `import`: imported-name anchor; optional string child for the source path.
 - `type-alias`: alias-name anchor, target type, optional visibility.

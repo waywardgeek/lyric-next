@@ -396,7 +396,12 @@ internal sealed partial class IrNode
 {
     internal partial void AddTransfer(IrNode transfer)
     {
-        if (Destroyed || Function is null || Kind is not (IrKind.While or IrKind.For) || transfer.Destroyed || transfer.Function != Function || transfer.Target is not null || transfer.Kind is not (IrKind.Break or IrKind.Continue))
+        bool compatible = Kind == IrKind.Scope
+            ? transfer.Kind == IrKind.Leave
+            : Kind is IrKind.While or IrKind.For
+                && transfer.Kind is IrKind.Break or IrKind.Continue;
+        if (Destroyed || Function is null || !compatible || transfer.Destroyed
+            || transfer.Function != Function || transfer.Target is not null)
         {
             throw new InvalidOperationException("Cannot attach Transfer relationship.");
         }

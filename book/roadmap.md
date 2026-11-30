@@ -62,7 +62,7 @@ in declaration, concrete arguments, selected implementation or participant roles
 
 [Chapter 13](chapter-13.md) implements the bounded scalar relationship increment. The reference passes the cumulative Debug/Release target, five independent PEG suites, and `spin13` in both layouts. The single code and text reviews are incorporated. Fresh isolated reconstruction passed the cumulative Debug/Release checks, five PEG suites and walkthrough; public hashes verified and student stopped. Bill has accepted Chapter 13 and the `spin13` walkthrough. See [author verification](notes/ch13-author-verification.md) and [development decisions](notes/ch13-development.md). These results do not establish completed single-threaded memory safety.
 
-Use explicit parent/child participants, managed contributed object links, owns/refs on the implementation, designated add/remove operations with prepare blocks, and partial owns destroy(self) / partial refs destroy(self) fragments. owns accepts ordinary children only; each refs membership to a counted value retains once. Scalar participant values inside the matching maintained relationship borrow; unrelated counted values and owning application boundaries retain ordinary accounting. All code in the relationship interface is privileged to maintain its own managed links, without disabling ordinary lifetime/type checks. Finalization comes first; detach from all parents before cleaning up children; ordinary field cleanup follows, and free is last. Trusted teardown fragments supersede the former safe-iterator prerequisite for generated destruction. Safe generators remain separate application-iteration work.
+Use explicit parent/child participants, managed contributed object links, owns/refs on the implementation, designated add/remove operations with prepare blocks, and partial owns destroy(self) / partial refs destroy(self) fragments. owns accepts ordinary children only; each refs membership to a counted value retains once. Scalar participant values inside the matching maintained relationship borrow; unrelated counted values and owning application boundaries retain ordinary accounting. All code in the relationship interface is privileged to maintain its own managed links, without disabling ordinary lifetime/type checks. Finalization comes first; detach from all parents before cleaning up children; ordinary field cleanup follows, and free is last. Trusted teardown fragments supersede the former safe-iterator prerequisite for generated destruction. The safe-generator modifier is removed; deletion-tolerant application iteration is deferred.
 
 Demonstrated lists cover owning and reference memberships, independent bindings, and cross-membership cascades. The earlier three-role graph/self-loop proposal is not a completion claim or a reason to expand this chapter. Unmanaged persistent ordinary links are rejected, including container concealment; ordinary counted fields remain permitted. Explicit Chapter 13 successors preserve the affected Chapter 12 behavior checks. Direct borrowed-participant aggregates are temporarily rejected, while explicit concrete owners and ordinary application containers remain supported.
 
@@ -84,9 +84,9 @@ supersedes the older broad sketch in the book index.
    work; enum parsing is not semantic or runtime implementation. Ordinary payload
    bindings are immutable copies. Explicit borrowed-payload patterns are deferred
    beyond this chapter; their future lifetime guarantees remain in the spec.
-3. **Generators and iteration.** Ordinary reusable traversal, then explicit safe
-   current-item destruction with cleanup on early exit. Split safe traversal if
-   needed; read-only graph algorithms need not wait for deletion-safe iteration.
+3. **Generators and iteration.** Ordinary reusable traversal with defined suspension and
+   cleanup on early exit. The safe-generator modifier is removed; deletion-tolerant
+   traversal is deferred. Read-only graph algorithms need not wait for it.
 4. **Composing multi-class libraries: a reusable graph.** Compose the existing
    doubly linked list into graph/node/edge roles, preserving endpoint and binding
    identity under application-chosen class names and labels. Demonstrate one cycle
@@ -145,8 +145,8 @@ Close or explicitly reject remaining unsafe paths, and verify lifetime effects a
 ## After Chapter 14 — traversal, then later I/O and formatting
 
 Bill supports generators and iteration as the next direction after the bounded
-safety chapter. Start with ordinary reusable traversal, then explicit safe
-current-item-destruction iteration; split into separate increments if needed.
+safety chapter. Start with ordinary reusable traversal and correct suspension/cleanup.
+The safe-generator modifier is removed; deletion-tolerant traversal is deferred.
 Chapter numbering and precise boundaries remain provisional.
 
 Near the end of the book, add practical I/O and richer `print`/`println`: standard
@@ -176,7 +176,7 @@ one-to-one; indexed array membership; hash-keyed membership; and priority-queue
 membership. Decide whether the two Rune hashing forms need separate Lyric interfaces
 or one appropriate key/hash/equality contract. Preserve automatic detachment,
 owns/refs semantics, labeled independent memberships, collision-correct equality,
-and traversal/cleanup behavior. Ordinary and safe iteration must obey Lyric's own
+and traversal/cleanup behavior. Iteration must obey Lyric's own lifetime and cleanup
 contracts; source inventory is not an audit or execution of Rune's algorithms.
 
 The same standard-library chapter must include proper `Sym` support, as Bill

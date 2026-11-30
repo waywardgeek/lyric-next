@@ -132,6 +132,10 @@ internal sealed partial class SemanticSymbol
     // callable contract. Both syntax relationships are weak and reciprocal.
     internal SyntaxNode? Implementation;
     internal partial SyntaxNode? BodySyntax();
+
+    // Returns the written yielded type for a generator declaration, or null for
+    // an ordinary function. This is syntax classification, not a runtime type.
+    internal partial SyntaxNode? GeneratorYieldSyntax();
     internal readonly string Name;
     internal readonly SymbolKind Kind;
     // Declaration-order tag of a live variant, derived from its actual enum owner.
@@ -155,7 +159,7 @@ internal sealed partial class SemanticSymbol
     internal partial SemanticSymbol(SemanticScope scope, SyntaxNode? declaration,
         string name, SymbolKind kind, SemanticType? type, bool mutable,
         BuiltinKind builtin = BuiltinKind.None, bool acceptsArray = false, bool isReference = false,
-        GenericSpecialization? specialization = null, MultiClassInstantiation? multiClass = null);
+        GenericSpecialization? specialization = null, MultiClassInstantiation? multiClass = null, GeneratorExpansion? expansion = null);
     internal partial void Destroy();
     // Queries authoritative syntax/member relationships; no duplicate hook state.
     internal partial bool IsFinalHook();

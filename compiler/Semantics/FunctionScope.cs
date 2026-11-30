@@ -24,6 +24,7 @@ internal sealed partial class SemanticScope
         try
         {
             parent.AddChild(this);
+            function.ExpansionOwner?.AddScope(this);
             function.Specialization?.AddScope(this);
             function.MultiClass?.AddScope(this);
             if (initializer)

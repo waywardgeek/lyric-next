@@ -100,6 +100,58 @@ internal sealed partial class Compilation
         Stack<(SemanticScope Scope, HashSet<SemanticSymbol> Back,
             HashSet<SemanticSymbol> Exits, List<HashSet<SemanticSymbol>> ExitDefinite,
             List<(SemanticSymbol Symbol, SyntaxNode Target)> Writes)> loops = new();
+        // Transient checking contexts join caller syntax to its producer clone.
+        // Persistent identities and ownership belong to GeneratorExpansion.
+        Dictionary<GeneratorExpansion, (SemanticScope Scope, SemanticSymbol Function)> generatorContexts = new();
+        Dictionary<GeneratorExpansion, Stack<(SemanticScope Scope, HashSet<SemanticSymbol> Back,
+            HashSet<SemanticSymbol> Exits, List<HashSet<SemanticSymbol>> ExitDefinite,
+            List<(SemanticSymbol Symbol, SyntaxNode Target)> Writes)>> generatorCallerLoops = new();
+        SyntaxNode GeneratorBody(SemanticSymbol producer)
+        {
+            SyntaxNode declaration = producer.BodySyntax()!;
+            for (int index = 0; index < declaration.ChildCount(); index += 1)
+            {
+                if (declaration.ChildAt(index).Kind == SyntaxKind.Block)
+                {
+                    return declaration.ChildAt(index);
+                }
+            }
+            Fail(declaration, "LYC306", "A generator requires a body.");
+            throw new InvalidOperationException("Unreachable.");
+        }
+        bool GeneratorValue(SemanticType type)
+        {
+            // Tuple copies recursively use each component's ordinary value contract.
+            // References and structs remain excluded by the component admission.
+            if (type.Kind == SemanticTypeKind.Tuple)
+            {
+                for (int index = 0; index < type.ComponentCount(); index++)
+                {
+                    if (!GeneratorValue(type.ComponentAt(index)))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            // Nullable counted handles own a reference only when present.
+            // Array copies own their counted elements as well as independent
+            // storage. No scalar participant-borrowing privilege propagates here.
+            // Nested aggregates and ordinary-handle elements remain gated.
+            if (type.Kind == SemanticTypeKind.Array)
+            {
+                return SemanticTypes.IsInteger(type.Element!)
+                    || type.Element == analysis.ScalarType(ScalarKind.Bool)
+                    || (type.Element!.Kind == SemanticTypeKind.Nominal
+                        && type.Element.Class?.IsCountedClass() == true);
+            }
+            var handle = type.Kind == SemanticTypeKind.Nullable ? type.Element : type;
+            if (handle?.Kind == SemanticTypeKind.Nominal)
+            {
+                return handle.Class?.Kind == SymbolKind.Class;
+            }
+            return SemanticTypes.IsInteger(type) || type == analysis.ScalarType(ScalarKind.Bool);
+        }
         bool HasBlock(SyntaxNode declaration)
         {
             for (int i = 0; i < declaration.ChildCount(); i += 1)
@@ -142,6 +194,7 @@ internal sealed partial class Compilation
             bool reference = syntax.Kind == SyntaxKind.TypePrefix && Text(syntax) == "ref";
             SemanticType resolved = ReadType(reference ? syntax.ChildAt(0) : syntax,
                 function.Specialization is null && function.MultiClass is null
+                    && function.ExpansionOwner is null
                     ? function.Scope! : function.FunctionScope!, true);
             return (resolved, reference);
         }
@@ -166,6 +219,34 @@ internal sealed partial class Compilation
             }
             return null;
         }
+        // Yield-site cardinality is a declaration rule, not a substituted-type
+        // rule. Check unused generic producers too; do not wait for a caller.
+        void CheckGeneratorSyntax(SemanticSymbol function)
+        {
+            if (function.GeneratorYieldSyntax() is null)
+            {
+                return;
+            }
+            int yields = 0;
+            Stack<SyntaxNode> pendingYield = new();
+            pendingYield.Push(GeneratorBody(function));
+            while (pendingYield.Count != 0)
+            {
+                SyntaxNode part = pendingYield.Pop();
+                if (part.Kind == SyntaxKind.Yield)
+                {
+                    yields += 1;
+                }
+                for (int index = 0; index < part.ChildCount(); index += 1)
+                {
+                    pendingYield.Push(part.ChildAt(index));
+                }
+            }
+            if (yields != 1)
+            {
+                Fail(function.Declaration!, "LYC306", "A generator requires exactly one syntactic yield.");
+            }
+        }
         void CheckSignature(SemanticSymbol function)
         {
             if (function.Declaration is null || completedSignatures.Contains(function))
@@ -180,6 +261,7 @@ internal sealed partial class Compilation
             checkingFunction = function;
             try
             {
+                CheckGeneratorSyntax(function);
                 CheckSignatureCore(function);
                 completedSignatures.Add(function);
             }
@@ -256,8 +338,18 @@ internal sealed partial class Compilation
                 }
                 else if (child.Kind == SyntaxKind.ResultType)
                 {
-                    function.SetType(ReadType(child.ChildAt(0), declarationScope, true));
-                    TypeView(child.ChildAt(0), declarationScope)?.AddViewSymbol(function);
+                    SyntaxNode resultSyntax = function.GeneratorYieldSyntax() ?? child.ChildAt(0);
+                    function.SetType(ReadType(resultSyntax, declarationScope, true));
+                    TypeView(resultSyntax, declarationScope)?.AddViewSymbol(function);
+                    if (function.GeneratorYieldSyntax() is not null)
+                    {
+                        if (!GeneratorValue(function.Type!) || function.Scope!.MemberOwner is not null
+                            || function.Implementation is not null || function.Name == "main")
+                        {
+                            Fail(child, "LYC306", "This generator slice requires a top-level scalar, scalar/counted-element array, or class-handle producer with an inline body.");
+                        }
+
+                    }
                 }
                 else if (child.Kind == SyntaxKind.Modifier && Text(child) == "final"
                     && function.Scope!.Class is not null)
@@ -680,6 +772,7 @@ internal sealed partial class Compilation
                 {
                     Unsupported(template.Declaration!);
                 }
+                CheckGeneratorSyntax(template);
                 HashSet<string> names = ValidateGenericParameters(template);
                 for (int index = 0; index < ParametersOf(template.Declaration!).ChildCount(); index += 1)
                 {
@@ -834,6 +927,11 @@ internal sealed partial class Compilation
             for (int nextFunction = 0; nextFunction < functions.Count; nextFunction += 1)
             {
                 SemanticSymbol function = functions[nextFunction];
+                if (function.GeneratorYieldSyntax() is not null)
+                {
+                    // Its body is checked in each consumption, never emitted as a call.
+                    continue;
+                }
                 SyntaxNode? body = null;
                 SyntaxNode declaration = function.BodySyntax()!;
                 for (int i = 0; i < declaration.ChildCount(); i += 1)
@@ -1023,6 +1121,10 @@ internal sealed partial class Compilation
                         pending.Push(node.ChildAt(node.Fact!.SelectedArmIndex).ChildAt(1));
                         continue;
                     }
+                    if (node.Expansion is GeneratorExpansion expanded)
+                    {
+                        pending.Push(GeneratorBody(expanded.Declaration!));
+                    }
                     if ((node.Kind == SyntaxKind.Assignment
                             || (node.Kind == SyntaxKind.Unary && Text(node) == "ref"))
                         && ManagedDestination(node.ChildAt(0)))
@@ -1211,6 +1313,7 @@ internal sealed partial class Compilation
             HashSet<int> indexedFieldDestinations = new();
             List<int> frontier = new();
             Stack<(int Header, int Exit, int CleanupDepth)> loopEdges = new();
+            Dictionary<GeneratorExpansion, (int Exit, int CleanupDepth)> generatorEdges = new();
             // Temporary ownership frames follow lexical/control-transfer exits.
             List<(List<int> Holders, List<SemanticSymbol> Storage)> cleanupFrames =
                 new() { (new(), new()) };
@@ -3688,7 +3791,9 @@ internal sealed partial class Compilation
             void BuildBlock(SyntaxNode block, bool transfersTail = false, List<int>? resultObjects = null,
                 List<int>? resultTargets = null, bool sharesCleanup = false,
                 SyntaxNode? entryPattern = null, SyntaxNode? entryGuard = null,
-                List<int>? guardFailures = null, SyntaxNode? entrySubject = null)
+                List<int>? guardFailures = null, SyntaxNode? entrySubject = null,
+                GeneratorExpansion? entryExpansion = null,
+                SyntaxNode? arrayPattern = null, int arrayTarget = -1)
             {
                 // Preparation is a phase of the surrounding body, not a local
                 // lifetime boundary. Its holders join that body's cleanup frame.
@@ -3696,9 +3801,56 @@ internal sealed partial class Compilation
                 {
                     cleanupFrames.Add((new(), new()));
                 }
+                if (entryExpansion is not null)
+                {
+                    // Expanded parameters are local copies, not additional caller
+                    // formals. Their frame must exist before registering storage
+                    // so every generation exit performs the same cleanup.
+                    SemanticScope parameters = entryExpansion.Declaration!.FunctionScope!;
+                    SyntaxNode call = entryExpansion.Site!.ChildAt(1).ChildAt(0);
+                    for (int index = 0; index < parameters.ParameterCount(); index += 1)
+                    {
+                        SemanticSymbol parameter = parameters.ParameterAt(index);
+                        SyntaxNode argument = call.ChildAt(index + 1);
+                        BuildExpression(argument);
+                        UseObject(argument);
+                        MoveAggregate(argument);
+                        cleanupFrames[^1].Storage.Add(parameter);
+                        int holder = RegisterHolder(argument, parameter.Type!, true);
+                        if (holder >= 0)
+                        {
+                            localHolders.Add(parameter, holder);
+                        }
+                        objectBindings.Add(parameter, NewObjects(argument, parameter.Type!));
+                    }
+                }
                 // Pattern copies are ordinary locals owned by this arm's frame.
                 // Register them before the body so every exit releases holders
                 // before ending their storage, just as for local declarations.
+                if (arrayPattern is not null)
+                {
+                    SemanticSymbol element = arrayPattern.Fact!.Symbol!;
+                    cleanupFrames[^1].Storage.Add(element);
+                    if (element.IsReference)
+                    {
+                        // The alias denotes this backing slot, not the root
+                        // descriptor. Preserve depth even if a break removes
+                        // the traversal's later backedge use.
+                        int elementTarget = arrayTarget < 0
+                            ? -1
+                            : AcquireDerived(arrayPattern, arrayTarget, paths[arrayTarget].Depth);
+                        aliases.Add(element, elementTarget);
+                    }
+                    else
+                    {
+                        int holder = RegisterHolder(arrayPattern, element.Type!, true);
+                        if (holder >= 0)
+                        {
+                            localHolders.Add(element, holder);
+                        }
+                        objectBindings.Add(element, NewObjects(arrayPattern, element.Type!));
+                    }
+                }
                 RegisterPatternCopies(entryPattern, entrySubject);
                 if (entryGuard is not null)
                 {
@@ -3929,6 +4081,78 @@ internal sealed partial class Compilation
                             }
                             MoveAggregate(statement.ChildAt(0));
                             break;
+                        case SyntaxKind.For:
+                            if (statement.Expansion is null)
+                            {
+                                // The outer frame owns a computed iterable. One
+                                // backing acquisition survives every backedge;
+                                // reacquisition would erase invalidation history.
+                                int arrayCleanup = cleanupFrames.Count;
+                                cleanupFrames.Add((new(), new()));
+                                SyntaxNode source = statement.ChildAt(1).ChildAt(0);
+                                int descriptor = ObserveArray(source);
+                                int backing = descriptor < 0
+                                    ? -1
+                                    : AcquireDerived(source, descriptor, paths[descriptor].Depth + 1);
+                                int arrayHeader = Event(statement, 0, -1);
+                                if (backing >= 0)
+                                {
+                                    Use(statement, backing);
+                                }
+                                List<int> branch = new(frontier);
+                                frontier = new();
+                                int arrayExit = Event(statement, 0, -1);
+                                foreach (int edge in branch)
+                                {
+                                    graph[edge].Next.Add(arrayExit);
+                                }
+                                frontier = branch;
+                                loopEdges.Push((arrayHeader, arrayExit, cleanupFrames.Count));
+                                BuildBlock(statement.ChildAt(2), arrayPattern: statement.ChildAt(0), arrayTarget: backing);
+                                foreach (int back in frontier)
+                                {
+                                    graph[back].Next.Add(arrayHeader);
+                                }
+                                loopEdges.Pop();
+                                frontier = new() { arrayExit };
+                                Cleanup(statement, arrayCleanup);
+                                cleanupFrames.RemoveAt(cleanupFrames.Count - 1);
+                                break;
+                            }
+
+                            GeneratorExpansion expansion = statement.Expansion!;
+                            List<int> generatorEntry = frontier;
+                            frontier = new();
+                            int generatorExit = Event(statement, 0, -1);
+                            frontier = generatorEntry;
+                            generatorEdges.Add(expansion, (generatorExit, cleanupFrames.Count));
+                            BuildBlock(GeneratorBody(expansion.Declaration!), entryExpansion: expansion);
+                            foreach (int end in frontier)
+                            {
+                                graph[end].Next.Add(generatorExit);
+                            }
+                            generatorEdges.Remove(expansion);
+                            frontier = new() { generatorExit };
+                            break;
+                        case SyntaxKind.Yield:
+                            GeneratorExpansion yielding = statement.ExpansionOwner!;
+                            var boundary = generatorEdges[yielding];
+                            BuildExpression(statement.ChildAt(0));
+                            MoveAggregate(statement.ChildAt(0));
+                            List<int> consumerEntry = frontier;
+                            frontier = new();
+                            int resume = Event(statement, 0, -1);
+                            frontier = consumerEntry;
+                            loopEdges.Push((resume, boundary.Exit, cleanupFrames.Count));
+                            BuildBlock(yielding.Site!.ChildAt(2), entryPattern: yielding.Site.ChildAt(0),
+                                entrySubject: statement.ChildAt(0));
+                            loopEdges.Pop();
+                            foreach (int end in frontier)
+                            {
+                                graph[end].Next.Add(resume);
+                            }
+                            frontier = new() { resume };
+                            break;
                         case SyntaxKind.While:
                             int header = Event(statement, 0, -1);
                             List<int> before = frontier;
@@ -3962,7 +4186,19 @@ internal sealed partial class Compilation
                         case SyntaxKind.Break:
                         case SyntaxKind.Continue:
                             var loop = loopEdges.Peek();
-                            Cleanup(statement, loop.CleanupDepth);
+                            int transferDepth = loop.CleanupDepth;
+                            if (statement.Kind == SyntaxKind.Break)
+                            {
+                                foreach (var generatorEdge in generatorEdges.Values)
+                                {
+                                    if (loop.Exit == generatorEdge.Exit)
+                                    {
+                                        transferDepth = generatorEdge.CleanupDepth;
+                                        break;
+                                    }
+                                }
+                            }
+                            Cleanup(statement, transferDepth);
                             int transfer = statement.Kind == SyntaxKind.Break ? loop.Exit : loop.Header;
                             foreach (int previous in frontier)
                             {
@@ -3971,6 +4207,17 @@ internal sealed partial class Compilation
                             frontier = new();
                             break;
                         case SyntaxKind.Return:
+                            if (statement.ExpansionOwner is GeneratorExpansion returningProducer)
+                            {
+                                var producerExit = generatorEdges[returningProducer];
+                                Cleanup(statement, producerExit.CleanupDepth);
+                                foreach (int end in frontier)
+                                {
+                                    graph[end].Next.Add(producerExit.Exit);
+                                }
+                                frontier = new();
+                                break;
+                            }
                             if (statement.ChildCount() != 0)
                             {
                                 BuildExpression(statement.ChildAt(0));
@@ -4018,6 +4265,186 @@ internal sealed partial class Compilation
         // its assignment sets are temporary work.
         // The return value describes reachability, not whether a return appeared
         // somewhere in the syntax: only continuing paths reach a later read.
+        void CheckGeneratorFor(SyntaxNode node, SemanticScope scope, SemanticSymbol caller)
+        {
+            if (node.ChildCount() == 3)
+            {
+                SyntaxNode iterable = node.ChildAt(1).ChildAt(0);
+                SyntaxNode? arrayCallee = iterable.Kind == SyntaxKind.Call ? iterable.ChildAt(0) : null;
+                SyntaxNode? arrayName = arrayCallee?.Kind == SyntaxKind.Generic ? arrayCallee.ChildAt(0) : arrayCallee;
+                SemanticSymbol? arrayProducer = arrayName?.Kind == SyntaxKind.Name ? scope.Lookup(Text(arrayName)) : null;
+                if (arrayProducer?.GeneratorYieldSyntax() is null)
+                {
+                    CheckArrayFor(node, scope, caller);
+                    return;
+                }
+            }
+            // User-written producers currently yield copied values. Do not silently
+            // turn an explicit request for an alias into a copied binding.
+            if (node.TextOffset >= 0 && Text(node) == "ref")
+            {
+                Fail(node, "LYC306", "Reference iteration requires an array; reference-yielding generators are unsupported.");
+            }
+            if (node.ChildCount() != 3 || node.ChildAt(0).Kind != SyntaxKind.PatternName)
+            {
+                Unsupported(node);
+            }
+            SyntaxNode call = node.ChildAt(1).ChildAt(0);
+            if (call.Kind != SyntaxKind.Call)
+            {
+                Unsupported(call);
+            }
+            SyntaxNode callee = call.ChildAt(0);
+            SyntaxNode name = callee.Kind == SyntaxKind.Generic ? callee.ChildAt(0) : callee;
+            if (name.Kind != SyntaxKind.Name)
+            {
+                Unsupported(callee);
+            }
+            SemanticSymbol? producer = scope.Lookup(Text(name));
+            if (producer is null || producer.Kind != SymbolKind.Function
+                || producer.GeneratorYieldSyntax() is null)
+            {
+                Fail(call, "LYC306", "Iteration requires a direct generator call.");
+            }
+            List<SemanticType>? checkedArguments = null;
+            if (producer!.GenericParameters() is not null)
+            {
+                producer = Specialize(call, producer, scope, out checkedArguments);
+            }
+            else if (callee.Kind == SyntaxKind.Generic)
+            {
+                Unsupported(callee);
+            }
+            foreach (GeneratorExpansion active in generatorContexts.Keys)
+            {
+                if (active.Producer == producer)
+                {
+                    Fail(call, "LYC306", "Recursive generator expansion is unsupported.");
+                }
+            }
+            if (generatorContexts.Count >= 1024)
+            {
+                Fail(call, "LYC344", "Generator expansion depth exceeds 1024.");
+            }
+            CheckSignature(producer!);
+            for (int index = 0; index < producer!.FunctionScope!.ParameterCount(); index += 1)
+            {
+                SemanticSymbol parameter = producer.FunctionScope.ParameterAt(index);
+                if (parameter.IsReference || !GeneratorValue(parameter.Type!))
+                {
+                    Fail(call, "LYC306", "This generator parameter type or reference mode is unsupported.");
+                }
+            }
+            CheckArguments(call, producer, scope, 0, checkedArguments, generatorConsumption: true);
+            _ = new SemanticFact(analysis, call, producer.Type!, producer);
+            HashSet<SemanticSymbol> incomingDefinite = new(definitelyAssigned);
+            HashSet<SemanticSymbol> incomingPossible = new(possiblyAssigned);
+            GeneratorExpansion expansion = new(node, producer);
+            SemanticSymbol instance = new(producer.Scope!, expansion.Root(), producer.Name,
+                SymbolKind.Function, null, false, expansion: expansion);
+            if (producer.Specialization is GenericSpecialization selected)
+            {
+                // Share canonical type bindings, never the producer's runtime
+                // parameter symbols. Each consumption owns fresh local storage.
+                SemanticScope instanceScope = new(instance);
+                SyntaxNode typeParameters = selected.Template!.GenericParameters()!;
+                for (int index = 0; index < typeParameters.ChildCount(); index += 1)
+                {
+                    string typeName = Text(typeParameters.ChildAt(index));
+                    RefuseDuplicate(instanceScope, typeParameters.ChildAt(index), typeName);
+                    _ = new SemanticSymbol(instanceScope, null, typeName, SymbolKind.Type,
+                        selected.BindingAt(index), false);
+                }
+            }
+            CheckSignature(instance);
+            for (int index = 0; index < instance.FunctionScope!.ParameterCount(); index += 1)
+            {
+                SemanticSymbol parameter = instance.FunctionScope.ParameterAt(index);
+                definitelyAssigned.Add(parameter);
+                possiblyAssigned.Add(parameter);
+            }
+            generatorContexts.Add(expansion, (scope, caller));
+            generatorCallerLoops.Add(expansion, loops);
+            var callerLoops = loops;
+            SemanticSymbol? previousFunction = checkingFunction;
+            loops = new();
+            checkingFunction = instance;
+            try
+            {
+                CheckBlock(GeneratorBody(instance), instance.FunctionScope, instance);
+            }
+            finally
+            {
+                checkingFunction = previousFunction;
+                loops = callerLoops;
+                generatorContexts.Remove(expansion);
+                generatorCallerLoops.Remove(expansion);
+            }
+            // Generation may yield zero times. Preserve possible outer writes,
+            // but never manufacture definite initialization from a consumer.
+            foreach (SemanticSymbol symbol in possiblyAssigned)
+            {
+                if (ExistsBeforeLoop(symbol, scope))
+                {
+                    incomingPossible.Add(symbol);
+                }
+            }
+            definitelyAssigned = incomingDefinite;
+            possiblyAssigned = incomingPossible;
+            _ = new SemanticFact(analysis, node, analysis.ScalarType(ScalarKind.Unit), null);
+        }
+        void CheckGeneratorYield(SyntaxNode node, SemanticScope scope, SemanticSymbol producer)
+        {
+            GeneratorExpansion? expansion = producer.ExpansionOwner;
+            if (expansion is null || !generatorContexts.TryGetValue(expansion, out var context))
+            {
+                Unsupported(node);
+            }
+            RequireType(node.ChildAt(0), CheckExpression(node.ChildAt(0), scope, producer.Type), producer.Type!);
+            SyntaxNode site = expansion!.Site!;
+            SyntaxNode pattern = site.ChildAt(0);
+            SyntaxNode name = pattern.ChildAt(0);
+            SemanticScope consumerScope = new(analysis, context.Scope);
+            RefuseDuplicate(consumerScope, name, Text(name));
+            SemanticSymbol binding = new(consumerScope, pattern, Text(name), SymbolKind.Local, producer.Type, false);
+            _ = new SemanticFact(analysis, pattern, producer.Type!, binding);
+            definitelyAssigned.Add(binding);
+            possiblyAssigned.Add(binding);
+            var producerLoops = loops;
+            SemanticSymbol? previousFunction = checkingFunction;
+            // The consumer has its own nearest transfer target, but writes also
+            // belong to every enclosing caller loop. Producer loops are separate.
+            loops = generatorCallerLoops[expansion];
+            HashSet<SemanticSymbol> back = new();
+            HashSet<SemanticSymbol> exits = new();
+            List<HashSet<SemanticSymbol>> exitDefinite = new();
+            List<(SemanticSymbol Symbol, SyntaxNode Target)> writes = new();
+            loops.Push((context.Scope, back, exits, exitDefinite, writes));
+            checkingFunction = context.Function;
+            try
+            {
+                if (CheckBlock(site.ChildAt(2), consumerScope, context.Function))
+                {
+                    back.UnionWith(possiblyAssigned);
+                }
+                foreach (var write in writes)
+                {
+                    if (back.Contains(write.Symbol))
+                    {
+                        Fail(write.Target, "LYC314", $"Loop may assign immutable binding '{write.Symbol.Name}' again.");
+                    }
+                }
+                possiblyAssigned.UnionWith(back);
+                possiblyAssigned.UnionWith(exits);
+            }
+            finally
+            {
+                checkingFunction = previousFunction;
+                loops.Pop();
+                loops = producerLoops;
+            }
+            _ = new SemanticFact(analysis, node, analysis.ScalarType(ScalarKind.Unit), null);
+        }
         bool CheckBlock(SyntaxNode block, SemanticScope parent, SemanticSymbol function,
             bool valueBlock = false, SemanticType? expectedType = null, bool sharesScope = false)
         {
@@ -4090,6 +4517,12 @@ internal sealed partial class Compilation
                             CheckExpression(expression, scope);
                         }
                         break;
+                    case SyntaxKind.For:
+                        CheckGeneratorFor(statement, scope, function);
+                        break;
+                    case SyntaxKind.Yield:
+                        CheckGeneratorYield(statement, scope, function);
+                        break;
                     case SyntaxKind.While:
                         CheckWhile(statement, scope, function);
                         break;
@@ -4111,6 +4544,15 @@ internal sealed partial class Compilation
                         continues = false;
                         break;
                     case SyntaxKind.Return:
+                        if (function.ExpansionOwner is not null)
+                        {
+                            if (statement.ChildCount() != 0)
+                            {
+                                Fail(statement, "LYC304", "A producer return ends generation and has no value.");
+                            }
+                            continues = false;
+                            break;
+                        }
                         SemanticType actual = statement.ChildCount() == 0
                             ? analysis.ScalarType(ScalarKind.Unit)
                             : CheckExpression(statement.ChildAt(0), scope, function.Type);
@@ -4151,6 +4593,76 @@ internal sealed partial class Compilation
             }
             return false;
         }
+        // Array loops select storage once. The body binding is fresh on every
+        // iteration; no body assignment is definite on the zero-iteration path.
+        void CheckArrayFor(SyntaxNode node, SemanticScope scope, SemanticSymbol function)
+        {
+            SyntaxNode pattern = node.ChildAt(0);
+            if (pattern.Kind != SyntaxKind.PatternName)
+            {
+                Unsupported(pattern);
+            }
+            SyntaxNode iterable = node.ChildAt(1).ChildAt(0);
+            bool reference = node.TextOffset >= 0 && Text(node) == "ref";
+            SemanticType array = CheckExpression(iterable, scope);
+            if (array.Kind != SemanticTypeKind.Array)
+            {
+                Fail(iterable, "LYC306", "Array iteration requires a rank-one array.");
+            }
+            if (reference)
+            {
+                _ = WritableRoot(iterable, scope);
+            }
+            SemanticType element = array.Element!;
+            if (SemanticTypes.HasContainedBorrows(element))
+            {
+                Fail(iterable, "LYC306", "Array iteration cannot bind elements containing references.");
+            }
+            SemanticScope bodyScope = new(analysis, scope);
+            SyntaxNode name = pattern.ChildAt(0);
+            RefuseDuplicate(bodyScope, name, Text(name));
+            SemanticSymbol binding = new(bodyScope, pattern, Text(name), SymbolKind.Local,
+                element, reference, isReference: reference);
+            _ = new SemanticFact(analysis, pattern, element, binding);
+            HashSet<SemanticSymbol> incomingDefinite = new(definitelyAssigned);
+            HashSet<SemanticSymbol> incomingPossible = new(possiblyAssigned);
+            definitelyAssigned.Add(binding);
+            possiblyAssigned.Add(binding);
+            HashSet<SemanticSymbol> back = new();
+            HashSet<SemanticSymbol> exits = new();
+            List<HashSet<SemanticSymbol>> exitDefinite = new();
+            List<(SemanticSymbol Symbol, SyntaxNode Target)> writes = new();
+            loops.Push((bodyScope, back, exits, exitDefinite, writes));
+            bool continues = CheckBlock(node.ChildAt(2), bodyScope, function);
+            if (continues)
+            {
+                back.UnionWith(possiblyAssigned);
+            }
+            loops.Pop();
+            foreach (var write in writes)
+            {
+                if (back.Contains(write.Symbol))
+                {
+                    Fail(write.Target, "LYC314", $"Loop may assign immutable binding '{write.Symbol.Name}' again.");
+                }
+            }
+            definitelyAssigned = incomingDefinite;
+            foreach (HashSet<SemanticSymbol> exit in exitDefinite)
+            {
+                definitelyAssigned.IntersectWith(exit);
+            }
+            possiblyAssigned = incomingPossible;
+            back.UnionWith(exits);
+            foreach (SemanticSymbol symbol in back)
+            {
+                if (ExistsBeforeLoop(symbol, bodyScope))
+                {
+                    possiblyAssigned.Add(symbol);
+                }
+            }
+            _ = new SemanticFact(analysis, node, analysis.ScalarType(ScalarKind.Unit), null);
+        }
+
         void CheckWhile(SyntaxNode node, SemanticScope scope, SemanticSymbol function)
         {
             HashSet<SemanticSymbol> back = new();
@@ -7296,7 +7808,11 @@ internal sealed partial class Compilation
                 return existing.Declaration!;
             }
             int depth = 0;
-            if (checkingFunction?.Specialization is GenericSpecialization requester)
+            // Expansion declarations are not cache instances. Follow their
+            // selected producer to preserve the existing discovery-depth bound.
+            SemanticSymbol? requestingDeclaration = checkingFunction?.ExpansionOwner?.Producer
+                ?? checkingFunction;
+            if (requestingDeclaration?.Specialization is GenericSpecialization requester)
             {
                 depth = specializationDepths[requester] + 1;
             }
@@ -7334,8 +7850,15 @@ internal sealed partial class Compilation
             return function;
         }
         void CheckArguments(SyntaxNode call, SemanticSymbol target, SemanticScope scope, int offset,
-            List<SemanticType>? checkedArguments = null)
+            List<SemanticType>? checkedArguments = null, bool generatorConsumption = false)
         {
+            // Ordinary calls cannot produce a runtime generator value.
+            // Refuse before inspecting arguments or resolving a yielded type.
+            if (!generatorConsumption && target.GeneratorYieldSyntax() is not null)
+            {
+                Fail(call.ChildAt(0), "LYC306",
+                    "Generators may only be consumed directly by a for loop.");
+            }
             CheckSignature(target);
             int count = target.FunctionScope!.ParameterCount() - offset;
             SyntaxNode callee = call.ChildAt(0);
@@ -8095,6 +8618,14 @@ internal sealed partial class Compilation
                     if (target!.Kind != SymbolKind.Function)
                     {
                         Unsupported(callee);
+                    }
+                    // Specialization can infer and check argument expressions.
+                    // A generator is not an ordinary callable even when generic;
+                    // reject its call form before any of that work takes place.
+                    if (target.GeneratorYieldSyntax() is not null)
+                    {
+                        Fail(callee, "LYC306",
+                            "Generators may only be consumed directly by a for loop.");
                     }
                     List<SemanticType>? checkedArguments = null;
                     if (callee.Kind == SyntaxKind.Generic || target.GenericParameters() is not null)

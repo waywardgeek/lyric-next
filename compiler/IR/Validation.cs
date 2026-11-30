@@ -59,6 +59,13 @@ internal sealed partial class IrProgram
                 {
                     Regions(node, IrRole.Condition, IrRole.Body);
                 }
+                else if (node.Kind == IrKind.Scope)
+                {
+                    Require(node.ChildCount() == 1
+                        && node.ChildAt(0).Kind == IrKind.Region
+                        && node.ChildAt(0).Role == IrRole.Body,
+                        "scope requires one body region");
+                }
                 else if (node.Kind == IrKind.For)
                 {
                     Require(false, "For has no implemented lowering contract");
@@ -67,15 +74,16 @@ internal sealed partial class IrProgram
                 {
                     Require(node.ChildCount() == 0, "children on an operation");
                 }
-                if (node.Kind is IrKind.Break or IrKind.Continue)
+                if (node.Kind is IrKind.Break or IrKind.Continue or IrKind.Leave)
                 {
                     IrNode? ancestor = node.Parent;
                     while (ancestor is not null && ancestor != node.Target)
                     {
                         ancestor = ancestor.Parent;
                     }
-                    Require(ancestor is not null && ancestor.Kind == IrKind.While,
-                        "transfer must target an enclosing loop");
+                    IrKind required = node.Kind == IrKind.Leave ? IrKind.Scope : IrKind.While;
+                    Require(ancestor is not null && ancestor.Kind == required,
+                        "transfer must target an enclosing compatible boundary");
                 }
                 else
                 {
@@ -217,7 +225,7 @@ internal sealed partial class IrProgram
                 }
                 int required = node.Kind switch
                 {
-                    IrKind.Region or IrKind.While or IrKind.Break or IrKind.Continue
+                    IrKind.Region or IrKind.While or IrKind.Scope or IrKind.Leave or IrKind.Break or IrKind.Continue
                         or IrKind.Constant or IrKind.NullHandle or IrKind.Local or IrKind.NewObject
                         or IrKind.CallInitializer => 0,
                     IrKind.EnumValue => payloadCount,
@@ -281,7 +289,7 @@ internal sealed partial class IrProgram
                 }
                 IrResult expected = node.Kind switch
                 {
-                    IrKind.Region or IrKind.While or IrKind.Break or IrKind.Continue
+                    IrKind.Region or IrKind.While or IrKind.Scope or IrKind.Leave or IrKind.Break or IrKind.Continue
                         or IrKind.Return or IrKind.Yield or IrKind.Store or IrKind.Unref
                         or IrKind.MembershipRetain or IrKind.MembershipRelease
                         or IrKind.FreeArray or IrKind.DropTuple or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion
@@ -920,11 +928,10 @@ internal sealed partial class IrProgram
                     {
                         Require(node.Type == Analysis!.ScalarType(ScalarKind.U64),
                             "array metadata result must be u64");
-                        // Length follows ordinary value evaluation. Capacity may
-                        // observe storage directly so copying cannot lose reservation.
-                        Require(node.Kind != IrKind.ArrayLength
-                            || arrayOperand.Result == IrResult.Value,
-                            "array length requires evaluated value");
+                        // Metadata may observe selected storage without copying.
+                        // Array traversal captures initial length this way; capacity
+                        // likewise must not lose reservation through a value copy.
+                        // Ordinary source length evaluation still uses its value path.
                     }
                     else
                     {

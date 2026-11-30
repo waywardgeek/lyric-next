@@ -54,7 +54,7 @@ An object can have several owning parents. One authoritative home for a fact doe
 - Structural destruction is generated from declarations.
 - A class may define a `final` method called before that object's structural destruction.
 - Static analysis invalidates local references after calls that may destroy objects of their class.
-- Only explicitly safe generators permit consumer destruction of the current yielded object; peer destruction remains forbidden. Ordinary generators do not grant this permission.
+- Ordinary generators grant no special deletion permission. Deletion-tolerant traversal is deferred; there is no `safe` generator modifier.
 - Borrowed storage remains allocated, at a stable address, and valid for its referenced type until the borrow is no longer needed; potentially invalidating operations are rejected across a still-needed borrow.
 - Indexing is bounds checked by default.
 
@@ -89,7 +89,7 @@ application/main.ly
 
 These directories may belong to one logical package. Common owns the shared declarations; functional files supply bodies for those declarations using ordinary qualified names, such as `func Node.parse(...)`. The body and declaration identify one callable on one type, not an extension object, duplicate storage, or forwarding wrapper. Package-private declarations are accessible across the package's files regardless of their directories.
 
-Implementation matching uses the resolved package, declaring type/interface where applicable, callable name, and generic parameter/signature contract. Parameter and return types, reference modes, generic arity and constraints, instance/static status, and the safe-generator modifier must agree after resolving names and corresponding type parameters. Ordinary parameter names are local bindings rather than signature identity: a separate body may rename them, while preserving parameter order and obeying the same duplicate-name and no-shadowing rules. The `self` receiver role must remain explicit and agree. A differently spelled but equivalent alias does not create a different type. Signature mismatch is a diagnostic, not a new overload silently invented to satisfy the declaration. Every required callable has exactly one body or explicitly declared external implementation; missing and duplicate implementations are errors. A body included directly with its declaration counts as that implementation. Interface abstract requirements and defaults follow their own satisfaction rules, rather than requiring a body for an abstract slot in the declaring package.
+Implementation matching uses the resolved package, declaring type/interface where applicable, callable name, and generic parameter/signature contract. Parameter and return types, reference modes, generic arity and constraints, instance/static status must agree after resolving names and corresponding type parameters. Ordinary parameter names are local bindings rather than signature identity: a separate body may rename them, while preserving parameter order and obeying the same duplicate-name and no-shadowing rules. The `self` receiver role must remain explicit and agree. A differently spelled but equivalent alias does not create a different type. Signature mismatch is a diagnostic, not a new overload silently invented to satisfy the declaration. Every required callable has exactly one body or explicitly declared external implementation; missing and duplicate implementations are errors. A body included directly with its declaration counts as that implementation. Interface abstract requirements and defaults follow their own satisfaction rules, rather than requiring a body for an abstract slot in the declaring package.
 
 The architectural requirement remains that Common supplies shared vocabulary, state, relationships, and callable declarations; functional units consume those declarations rather than each other's implementation internals; application code composes the program. Package privacy alone does not enforce this internal dependency discipline. Any compiler/tooling check of Common-versus-functional-unit dependencies needs its own explicit contract; directory organization is not evidence that such a check exists.
 
@@ -1172,30 +1172,17 @@ for number in range(0, 10) {
 
 The generator is expanded at the consuming loop. At `yield`, the yielded expression is evaluated and bound to the consumer's iteration variable, then the consumer body runs. After that body completes normally, execution resumes immediately after `yield`. Generator arguments are evaluated once, in ordinary left-to-right order, before iteration; expansion must not duplicate their effects.
 
-The compiler may implement this expansion by representing the consumer body as a statically known nonescaping closure, specializing the producer and consumer together, and inlining. No independently allocated suspended-generator frame is required. The old Duff's-device state-machine description is not the contract for this initial design.
+The compiler directly expands the generator and consumer into the caller. This initial implementation must not introduce a generator frame, resume-state dispatch, consumer callback, or per-element next call; it does not rely on backend inlining to remove those mechanisms. The old Duff's-device state-machine description is not the contract for this design.
 
-### Explicit safe-generator contract
+Recursive expansion cycles between concrete generator instances, including mutual recursion, are unsupported and diagnosed. Ordinary recursive helper calls inside a generator remain ordinary calls. Finite nested generator expansion is supported; generic specialization remains subject to the existing expansion bound.
 
-An ordinary generator does not permit its consumer to destroy the current yielded object. A generator declared with `safe` explicitly grants current-object destruction permission:
+### No deletion-tolerant generator modifier
 
-```lyric
-class Traversal {
-    func iter(self) -> gen Node
-    safe func iter_removable(self) -> gen Node
-}
-```
+Generators have no `safe` modifier. Ordinary generators must preserve the normal memory-safety and lifetime rules across suspension, consumer execution, resumption, and early-exit cleanup. They grant no special permission to destroy the current item or other traversal elements. Invalidating consumer effects, including helper calls, cascades, final hooks, and counted releases, must be rejected when they violate active traversal obligations.
 
-These are schematic declarations; actual traversal bodies must supply their stated behavior. The spelling is `[pub] safe func name(...) -> gen T`, with the ordinary receiver, generic, and where-clause forms. `safe` is contextual immediately before func. It is valid only on generators, not ordinary functions, constructors, or final hooks, and cannot be combined with final. It introduces no escaping generator object and does not relax the single-yield restriction.
+Deletion-tolerant traversal is deferred. A future design would need to tolerate arbitrary deletion of traversal elements, including cascades, rather than only direct destruction of the current item. No syntax or implementation mechanism is committed here. Representation-specific destructor fragments do not depend on application generators.
 
-The modifier means only that the consumer may destroy the current yielded object, subject to Section 12's current-only effect restrictions. It does not permit destruction of peer objects of the yielded class, arbitrary collection mutation, invalidating storage moves, or use of the current reference after destruction. For non-object yielded values it supplies no extra destruction operation; ordinary value/lifetime rules still apply. Both ordinary and safe generators must be memory-safe; the adjective describes the specific deletion permission, not an unsafe alternative execution mode.
-
-The compiler must verify a safe generator's continuation and cleanup for every consumer behavior permitted by its contract, including current-object destruction and the ordinary break/continue/return paths. A body that may access the destroyed current object after yield does not satisfy the contract. Saving another reference is insufficient unless its continued validity is established under all permitted effects. A safe declaration is a checked obligation, never a trusted bypass or a promise inferred from the function name.
-
-At each consuming loop, the compiler checks direct and transitive consumer effects, including helpers, cascades, callbacks, final hooks, and counted releases. For an ordinary generator, a potentially current-destroying consumer is rejected even if a particular body could happen to tolerate it; opting in requires safe on the declaration. For a safe generator, the compiler must prove destruction affects only the current object of the yielded class and that all other producer/consumer storage obligations hold. Unknown effects do not establish permission. Opaque generator implementations require the same explicit contract at the trusted boundary; a safe spelling is not evidence that arbitrary foreign code honors it.
-
-Declaration/body matching includes the modifier. A bodyless interface requirement can declare safe, and its implementation, adapters, aliases, defaults, and specialized calls must preserve and verify that permission. An unmarked implementation cannot satisfy a safe requirement. Calling through an ordinary requirement does not gain safe permission merely because its implementation has a stronger contract. The compiler tracks the selected declaration's contract; spelling a method iter_removable does not confer permission by itself.
-
-A rejected consumer should report the potentially destructive operation and the selected generator declaration, explain whether current-item permission is absent or peer destruction is possible, and point to an available safe traversal when known. Rejection is a compile-time error, not a warning. The analysis algorithm remains separate implementation work.
+In `for item in producer()`, the single-name consumer binding is immutable (let-like). Copying the yielded value determines value ownership; it does not permit reassignment or mutation of array contents through that binding. Declare a separate `var working = item` when a mutable working copy is needed. As with other immutable object handles, the binding does not freeze the referenced object.
 
 ### Consumer control flow
 
@@ -1208,7 +1195,7 @@ Every exit performs the required cleanup for the scopes it leaves. Ordinary call
 
 ### Safety and initial limits
 
-Analyze producer, consumer, captures, and calls together under the same reference-validity and destruction rules as ordinary code. In particular, a consumer's destructive effects apply to producer references held across `yield`. A producer that uses a deleted iteration object after `yield` is rejected; a generator marked safe must establish continuation validity under its declared deletion permission. An ordinary generator may retain the current object across yield because its consumer is forbidden to destroy it, but all other effect and storage checks still apply.
+Generator continuation and cleanup must satisfy the normal lifetime rules after every permitted consumer effect. Ordinary generators grant no special deletion permission. Captured or saved references must remain valid through their last possible use; reacquiring a fresh reference does not revive an invalidated one. Deletion-tolerant traversal is deferred.
 
 The single-yield restriction counts yield statements belonging to the generator body, not the number of values produced. Multiple yield sites and independently resumable generators are deferred extensions. The language does not promise general coroutine behavior from the `gen T` spelling.
 
@@ -1255,7 +1242,11 @@ An if-expression requires an else branch and compatible branch result types. Wit
 let name = if enabled { "enabled" } else { "disabled" }
 ```
 
-Safe relation iteration follows Section 12. Ordinary array iteration still needs the array storage/mutation contract; it is not automatically interchangeable with relation iteration merely because both use `for`.
+Ordinary relationship iteration follows the lifetime rules in Section 12; it does not permit deletion that invalidates the producer's continuation.
+
+Array iteration evaluates its iterable once and selects its original storage over the initial length; it does not copy the whole array. A computed array value is owned for the duration of the loop and cleaned on every exit. `for item in array` copies each selected element using ordinary recursive value semantics. `for ref item in array` borrows the actual element slot and requires writable selected storage, just like an explicit reference binding. Strings are `[u8]`, so iterating an array of strings follows these same rules without a special borrowing default.
+
+In-place writes and reordering affect elements observed by subsequent iterations. Replacement, shrink, growth, or destruction that invalidates storage still needed by traversal or an element reference is rejected under the ordinary last-possible-use rules, including loop backedges. Exiting the loop can end that need; mutation is not forbidden merely because the loop's lexical scope has not ended. Recreating an address does not revive an invalidated traversal. This is neither a deep snapshot nor a live-length loop that visits appended elements.
 
 ### Patterns and optionals
 
@@ -1483,7 +1474,7 @@ The `owns`/`refs` policy remains orthogonal to cardinality. Parent destruction t
 
 ### Many-child relationship operations
 
-ArrayList, DoublyLinked, and HashedList expose maintained operations within the selected endpoint scopes. All supply Collection's ordinary `iter()`, `count()`, and child-side `parent()` behavior, plus RemovableCollection's explicitly safe `iter_removable()` traversal. Reading an endpoint does not authorize independent mutation of its backing fields. Both endpoint roles determine every operation; there is no ambiguous type-pair-only helper selecting an arbitrary relation.
+ArrayList, DoublyLinked, and HashedList expose maintained operations within the selected endpoint scopes. All supply Collection's ordinary `iter()`, `count()`, and child-side `parent()` behavior. Reading an endpoint does not authorize independent mutation of its backing fields. Both endpoint roles determine every operation; there is no ambiguous type-pair-only helper selecting an arbitrary relation.
 
 `append(child)` on ArrayList or DoublyLinked, and `insert(child)` on HashedList, return `Result<unit>`. Successful insertion establishes the parent membership and the child's backlink together. The child must be detached in that child role. An already-attached child returns FailedPrecondition without changing either end, including an attempted duplicate attachment to the same parent. Other child roles remain independent. These operations do not silently reparent, replace, or destroy objects.
 
@@ -1493,11 +1484,11 @@ Generated destruction must establish removal preconditions and cannot discard re
 
 ### Representation-specific traversal and lookup
 
-- **ArrayList:** append places the child last. Removing a nonlast child moves the last child into its position and updates that child's maintained index. Traversal visits current array order. Child-side `index` is readable while attached; detached index access is rejected when known invalid, otherwise a checked failure. Safe current-child deletion visits the moved child rather than skipping it. `first()` and `last()` return the corresponding child or null when empty.
-- **DoublyLinked:** append places the child last; removal preserves the relative order of remaining children. `first()` and `last()` return optional endpoints. Child-side `next()` and `prev()` return optional neighbors in the same selected relation; a detached child has no neighbors. Traversal follows append order unless a separately specified operation changes it. Safe current-child deletion preserves continuation to the next remaining child.
-- **HashedList:** the child provides `hash_key(self) -> u64`. Here the returned u64 is the actual lookup key, not permission to equate distinct application keys merely because their hashes collide. `lookup(key: u64)` returns the matching child or null. At most one child with a given key belongs to a parent in this role; insertion of a detached child whose key is occupied returns AlreadyExists without mutation. Membership preconditions are checked before the duplicate-key condition. The key must remain unchanged while attached; a key-changing operation must detach first or be rejected when it could violate this invariant. Unknown key-changing effects do not establish safety. The exact declaration/effect contract that establishes key stability remains to be specified. Traversal order is unspecified; permitted current-child deletion must neither skip nor repeat remaining children. No probing algorithm or load factor is part of this contract.
+- **ArrayList:** append places the child last. Removing a nonlast child moves the last child into its position and updates that child's maintained index. Traversal visits current array order. Child-side `index` is readable while attached; detached index access is rejected when known invalid, otherwise a checked failure. `first()` and `last()` return the corresponding child or null when empty.
+- **DoublyLinked:** append places the child last; removal preserves the relative order of remaining children. `first()` and `last()` return optional endpoints. Child-side `next()` and `prev()` return optional neighbors in the same selected relation; a detached child has no neighbors. Traversal follows append order unless a separately specified operation changes it.
+- **HashedList:** the child provides `hash_key(self) -> u64`. Here the returned u64 is the actual lookup key, not permission to equate distinct application keys merely because their hashes collide. `lookup(key: u64)` returns the matching child or null. At most one child with a given key belongs to a parent in this role; insertion of a detached child whose key is occupied returns AlreadyExists without mutation. Membership preconditions are checked before the duplicate-key condition. The key must remain unchanged while attached; a key-changing operation must detach first or be rejected when it could violate this invariant. Unknown key-changing effects do not establish safety. The exact declaration/effect contract that establishes key stability remains to be specified. Traversal order is unspecified. No probing algorithm or load factor is part of this contract.
 
-All operations retain the normal lifetime/effect and concurrent data-protection requirements. Insertion, reordering, and reparenting during an active relation traversal are rejected unless an additional explicit traversal contract permits them. For the standard iter_removable traversal, the guaranteed structural mutation is removal/destruction of the current child only; deleting peers remains forbidden. Standard iter rejects structural membership mutation by the consumer, including removal or destruction of its current child. Payload mutation is allowed when it preserves the traversal and ordinary safety requirements. Removal through an independent helper must satisfy the same active-loop obligations.
+All operations retain the normal lifetime/effect and concurrent data-protection requirements. Standard iter rejects structural membership mutation by the consumer, including removal or destruction of its current child. Payload mutation is allowed when it preserves traversal and ordinary safety requirements. Removal through an independent helper must satisfy the same active-loop obligations. Deletion-tolerant traversal is deferred.
 
 These interfaces are not permission for arbitrary user-written low-level representations to bypass memory checks. Representation implementations must preserve the stated contracts and remain within the checked or explicitly audited boundary described in Section 13.
 
@@ -1702,35 +1693,11 @@ Local invalidation does not clear a stale pointer hidden in an unrelated object'
 
 Arrays of borrowed object references are not automatically forbidden. If they are local, their elements can participate in invalidation as a group. If they escape or persist, their references need maintained links or appropriate reference counting. Distinguish lifetime obligations from a proliferation of collection types.
 
-### Safe relationship iteration
+### Relationship iteration
 
-Current-object destruction requires explicit selection of a generator declared safe. The standard relationship operations distinguish ordinary and removable traversal:
+Ordinary relation traversal grants no consumer removal/destruction permission. Structural membership mutation during an active standard relation traversal is rejected; payload mutation remains allowed when it preserves all traversal and lifetime obligations. Consumer effects include indirect calls, cascades, final hooks, and counted releases. Nested loops must satisfy every active traversal's obligations.
 
-```lyric
-for node in graph.nodes.iter_removable() {
-    if unwanted(node) {
-        node.destroy()
-    }
-}
-```
-
-The ordinary `for node in graph.nodes` sugar selects iter(), not iter_removable(), and rejects a consumer that may destroy its current Node. No automatic upgrade selects the more permissive traversal. A loop using a safe generator may destroy only the current object of the iterated class. It may not destroy another object of that class through an ordinary call, a cascade, a final hook, or a reference-count release.
-
-After deletion, the iteration variable is invalid. Other existing references of that class are invalidated as usual. The compiler-controlled continuation is protected by the narrower current-object rule, not by pretending ordinary references remain valid.
-
-The checker must infer when a helper destroys only a specified argument. A helper that deletes the current item should not require inlining by hand. An opaque helper must provide equivalent evidence through its contract.
-
-Representation-specific continuation matters:
-
-- A removable doubly linked traversal must retain a valid continuation even after current-item deletion; a saved successor is valid only if permitted operations cannot destroy or invalidate it.
-- Swap-removal arrays must visit the element moved into the removed slot.
-- Hashed collections need a continuation contract that survives the permitted removal.
-
-Deleting the current Node is not safe if it cascades to another Node. Deleting incident Edges may be safe because those have a different class, provided their cleanup cannot destroy another Node.
-
-Insertion, reparenting, and reordering require their own iterator-validity rules. Initially, reject mutations not covered by the representation's safe traversal contract. Do not infer that a deletion rule permits arbitrary collection mutation.
-
-Nested loops must satisfy every active loop's obligations. A safe inner traversal does not authorize destruction of an outer ordinary traversal's current object. The current-only exception protects only continuation whose validity is established; arbitrary saved same-class references remain subject to ordinary class-wide invalidation.
+There is no `safe` generator modifier or removable traversal capability in the current language. Deletion-tolerant application iteration is deferred. Destruction instead uses representation-specific fragments that reacquire maintained state after callbacks; these fragments do not justify retaining a successor across a destruction cascade.
 
 ### Cross-call safety requirements
 
@@ -1875,40 +1842,14 @@ All three operations refer to the same bound endpoint roles, not merely matching
 - `iter()` visits the children belonging to the receiver through that relationship. It is a loop-only generator under Section 6, not an independently resumable iterator object.
 - `count()` returns the current number of children in that relationship. This contract does not promise constant-time counting.
 - `parent()` returns the child's parent through that relationship, or null when detached. A maintained parent field may satisfy this getter under the ordinary binding rules.
-- Ordinary iter() does not permit consumer destruction of the current child. Standard relationship iterators additionally reject consumer structural membership mutation. Use the explicit safe traversal capability below when current-item removal/destruction is required; signature matching alone does not prove traversal correctness.
+- Ordinary iter() does not permit consumer destruction of the current child. Standard relationship iterators additionally reject consumer structural membership mutation. Signature matching alone does not prove traversal correctness.
 - Traversal order is defined by the representation. An algorithm constrained only by Collection cannot assume insertion, sorted, or any other particular order.
 
 The capability requires no append/remove operations and no particular storage layout. Both owning and weak relationships can satisfy it. Required lifetime and lock checks remain in force throughout access and traversal.
 
 For a relation scope satisfying this capability, `for child in owner.children` invokes that scope's `iter()`, and `len(owner.children)` invokes its `count()`. These are compile-time scope operations; the scope itself remains non-first-class. They select the complete relation binding, including both endpoint roles. The compiler does not infer capabilities from the identifier `Collection` alone: satisfaction requires the visible declarations and their contract.
 
-Deletion-capable generic algorithms require the ordinary interface extension:
-
-```lyric
-interface RemovableCollection<P, C> extends Collection<P, C> {
-    pub safe func P.iter_removable(self) -> gen C
-}
-```
-
-This adds one explicitly safe generator. Its consumer may remove or destroy the current child under Section 12; the continuation must preserve traversal of remaining children without skipping or repeating them under the representation's order contract. ArrayList, DoublyLinked, and HashedList supply both operations. A generic algorithm constrained only by Collection cannot assume the removable operation exists or silently replace iter() with it. An abstract relation can require RemovableCollection instead of Collection when its algorithms need that behavior; the same whole-relation and endpoint-role bindings apply.
-
-Safe traversal may require additional continuation work relative to ordinary traversal. Callers choose explicitly; no universal performance difference or measured overhead is promised. The safe modifier declares the destruction permission; this interface additionally specifies maintained current-child removal behavior, not permission for arbitrary mutations in every safe generator.
-
-An abstract relation without `owns` or `refs` accepts either destruction policy when the algorithm only needs traversal. An algorithm requiring owning behavior declares that requirement explicitly.
-
-Concrete bindings map whole relations:
-
-```lyric
-impl DirectedGraph<Net, Route, Via> {
-    G:nodes/N:graph = Net:routes/Route:net
-    N:outgoing/E:source = Route:a/Via:a_source
-    N:incoming/E:target = Route:b/Via:b_target
-}
-```
-
-Each line binds both endpoint roles together. It does not copy state or create a second relationship. This is the important semantic distinction: identical types with different roles are different bindings.
-
-Per-member bindings remain available for nonrelational operations or adapters. There is no requirement to write five forwarding methods when one relationship binding already conveys the meaning.
+Deletion-tolerant traversal is deferred; no removable-iteration capability is currently specified.
 
 ### Endpoint labels in constraints and qualified calls
 
@@ -2068,7 +2009,7 @@ Ordinary arrays and tuples own their counted elements, including values copied f
 
 For a refs membership to a counted child, the compiler retains once after successful preparation and before structural publication in add; it releases once after all structural updates in remove. Refused operations change neither links nor membership counts. No source manual ref/unref is introduced. refs to ordinary children adds no retain. Structural backlink/sibling fields do not each retain endpoints. owns accepts only ordinary children and uses cascading destruction. Full-operation local cleanup still follows normal ownership rules and must not access invalidated endpoints.
 
-Representation-specific fragments replace the earlier requirement that generated teardown use a safe iterator. A linked-list fragment reacquires first after each destruction; it keeps no successor across cascades. An array fragment that scans for non-null children requires removal to clear stable slots; swap-removal needs a different traversal to avoid skipping moved elements. Application safe generators remain a separate explicitly selected contract, not an automatic property of these fragments. See [the Chapter 13 design record](book/notes/ch13-development.md) for open contracts and verification plans.
+Representation-specific fragments replace the earlier requirement that generated teardown use a safe iterator. A linked-list fragment reacquires first after each destruction; it keeps no successor across cascades. An array fragment that scans for non-null children requires removal to clear stable slots; swap-removal needs a different traversal to avoid skipping moved elements. Deletion-tolerant application generators are deferred, not an automatic property of these fragments. See [the Chapter 13 design record](book/notes/ch13-development.md) for open contracts and verification plans.
 
 ### Composition, defaults, and static requirements
 
@@ -2389,7 +2330,7 @@ Lock identities and their order must be consistent across dependencies and actua
 
 Lifetime locks exclude interfering threads; they do not make the current thread's destructive operations harmless. Ordinary class-wide invalidation applies inside exclusive regions. Creation alone does not invalidate existing object references, though constructor calls can have other destructive or mutating effects.
 
-A relation loop explicitly selecting a safe generator may still destroy only its current object of the iterated class. Exclusive class access does not grant this permission to an ordinary generator. Such a loop requires exclusive access to that class from the outset. Deletion invalidates the iteration variable and references into it; the representation preserves continuation under its stated traversal contract. Neither exclusive lifetime access nor a data guard permits same-thread peer deletion that violates that contract. A non-destructive loop can share lifetime access with other threads, but its collection traversal also needs protection against conflicting structural mutation by other shared holders.
+Exclusive class access does not authorize invalidating an active traversal. Ordinary relation loops do not permit consumer structural membership mutation or destruction of the current item. A non-destructive loop can share lifetime access with other threads, but its collection traversal also needs protection against conflicting structural mutation by other shared holders. Deletion-tolerant iteration is deferred.
 
 ### Finalizers, blocking, and thread communication
 
@@ -2681,7 +2622,7 @@ A specification must state both accepted and rejected behavior. Useful conforman
 6. Direct, indirect, recursive, generated, and counted-release destruction invalidates local references.
 7. Reacquisition through a surviving parent is accepted.
 8. Aggregate-contained aliases and generated temporaries cannot evade invalidation.
-9. Ordinary generators reject consumer destruction of the current item; explicitly safe generators accept proven current-only destruction and reject deletion of another same-class item.
+9. Ordinary generators preserve lifetime obligations across consumer execution and cleanup; no special deletion permission is granted.
 10. Each relation representation continues iteration correctly after permitted removal.
 11. Array-element and range borrows reject potential backing relocation/release before a later use; mutation after their last possible use is accepted. Fresh acquisition after mutation is permitted, but an old borrow is not revived.
 12. Nested array borrowing checks acquisition bounds at every level and rejects inner-array replacement or enclosing-owner changes that could invalidate the borrowed storage before its last use.
@@ -2708,7 +2649,7 @@ A specification must state both accepted and rejected behavior. Useful conforman
 32. Concurrent value-class count updates are not accepted solely on the basis of shared lifetime access. A potentially final release must satisfy exclusive destruction requirements or a specified deferred-finalization protocol.
 
 33. Standard many-child insertion rejects already-attached children without changing either endpoint; removal of the wrong membership likewise refuses. A second Edge attachment failure cleans up its first membership during failed construction.
-34. ArrayList swap-removal updates the moved child's index and safe traversal visits it; DoublyLinked removal preserves remaining order. HashedList distinguishes actual keys and rejects duplicate keys without mutation.
+34. ArrayList swap-removal updates the moved child's index; DoublyLinked removal preserves remaining order. HashedList distinguishes actual keys and rejects duplicate keys without mutation.
 35. A read-only borrow can inspect immutable storage but cannot write, resize, or forward writable access through helpers. It does not freeze separate class objects or waive destruction checks.
 36. Concatenation evaluates operands once in order and preserves independent nested array values; mutations to its result do not mutate operand arrays.
 37. Dictionary literals use expected types for empty construction, reject uninferred/incompatible key/value types, evaluate each key before its value, and apply last-equal-key replacement without confusing hash collisions with equality.
@@ -2731,10 +2672,10 @@ A specification must state both accepted and rejected behavior. Useful conforman
 49. Tuple `.0`/`.1` selection has the selected component's static type and rejects positions outside the tuple arity. Legacy underscore-prefixed access and bracket indexing are not tuple-access alternatives; destructuring remains supported.
 50. `nested.0.1` parses as chained tuple fields, not a floating-point selector; ordinary `1.25` remains a float. Field assignment and ref borrowing enforce mutability and containing-storage validity.
 
-51. A potentially current-destroying call in an ordinary generator's consumer is a compile-time error, including indirect helper, cascade, final-hook, and counted-release effects. The compiler does not silently select a safe traversal.
-52. A safe generator that uses the potentially destroyed current object after yield or has invalid continuation/cleanup is rejected. Its permission never authorizes peer destruction, same-class cascades to peers, or violation of an active outer loop's contract.
-53. Safe interface requirements require implementations that explicitly provide and satisfy the contract; aliases/adapters/specialization preserve the selected permission. An ordinary interface requirement does not expose stronger implementation permission. Safe on a non-generator or combined with final is rejected.
-54. Collection.iter and relation-scope for sugar remain ordinary traversal; RemovableCollection.iter_removable is called explicitly. Standard removable traversals handle current removal/destruction correctly while standard ordinary traversals reject structural mutation.
+51. Invalidating consumer effects are rejected, including indirect helper, cascade, final-hook, and counted-release effects.
+52. The former safe generator modifier is rejected syntactically; ordinary identifiers named safe remain valid.
+53. Interface requirements and implementations use ordinary generator declarations; the removed safe modifier is rejected in both contexts.
+54. Collection.iter and relation-scope for sugar provide ordinary traversal; standard traversals reject consumer structural mutation.
 
 55. String and [u8] are the same type with independent array value assignment/parameters/slices; mutable copies and conversion-helper results cannot mutate their sources. Byte-array equality/hashing/ordering do not distinguish the alias spelling.
 56. Distinct keys and interned names with equal hashes remain distinct; updating an equal dictionary key preserves entry identity, while removal destroys its entry and triggers ordinary inferred invalidation. get returns the owned entry object.
@@ -2761,9 +2702,9 @@ Open decisions are grouped here so a settled semantic rule is not reopened merel
 - **Syntax.** D1–D5 recommendations are adopted. The initial Unicode data version is 16.0.0; LF and CRLF are accepted and lone CR is rejected. Name shadowing is prohibited under Section 5. Enum/variant pattern-name resolution is adopted as specified in Patterns and optionals; explicit payload-reference patterns are deferred beyond Chapter 15, with syntax still unsettled. Tuple binding patterns introduce new names under the ordinary no-shadowing rule; they do not resolve names as existing variables or constants. Generic-first PEG priority, header-brace boundaries, cast boundaries, separators and block-value rules are settled.
 - **Additional syntax coverage.** Explicit enum/union payload borrowing; generic external-method parameter scope; defaults/variadics; read-only-borrow type/argument/binding spelling. Dictionary literals and expected-type enum constructor resolution are retained; delimiter rules follow adopted D3/D5. Decide whether to retain pipe closures, optional lyric wrappers, bare import paths, `implements`, and bare destructor shorthand. Generic aliases, type-level null alternatives, multiple interface inheritance, and chained-comparison meaning must not be inferred from nearby features. The draft grammar folds ordinary comparisons left; Python-style chaining is not established. Struct methods and separately supplied bodies are adopted; the grammar must be brought into agreement with that contract. Struct instance receivers use `self` by value or `self: ref StructName`, with explicit `(ref value).method(...)` calls for writable reference receivers. Struct static methods are declared without `self` and called through the type name, without a `static` keyword. Primitive extension/static methods still need a deliberate decision.
 - **Package/toolchain contracts.** Manifest grammar, package membership/dependency configuration, mutable-global initialization order and visibility, additional entry signatures and runtime linking details, and any check of Common-versus-functional-unit dependency discipline. Package privacy and exact declaration/body matching are settled.
-- **Construction and relations.** Eligibility of field-literal class construction without bypassing required constructors; nondefaultable field initialization and explicit bulk array-initializer APIs (default growth, capacity, and supplied-value append are settled in Section 5); the exact custom-hint/key-stability checking contract and additional traversal mutations beyond current-child removal. Standard many-child insertion/removal, representation ordering, Single set/remove, and the visible Collection iter/count/parent contract are specified in Section 9.
-- **Reference safety contracts.** Complete the accepted/rejected cases and owner-provenance/effects requirements across overlapping arguments, calls, callbacks, recursive groups, and specialized bodies; the analysis algorithm is separate implementation work. Fixed aliases, value parameters, array value independence, stable-storage borrows through last possible use, fixed windows, inferred resize permissions, and overlap-safe assignment are settled. References do not reconstruct a location or revive after invalidating replacement. Ordinary array iteration under resize/reorder still needs its own contract.
-- **Closures/generators.** Capture-selection syntax and complete safety, control-flow, and cleanup requirements. Nonescaping concrete environments, loop-only single-yield generators with lexical consumer control flow, and the explicit checked safe-generator modifier are settled. Ordinary traversal does not grant current-item destruction permission. Escaping closures and independently resumable generators are deferred, not silently supported.
+- **Construction and relations.** Eligibility of field-literal class construction without bypassing required constructors; nondefaultable field initialization and explicit bulk array-initializer APIs (default growth, capacity, and supplied-value append are settled in Section 5); the exact custom-hint/key-stability checking contract and deletion-tolerant traversal and other structural mutations during iteration. Standard many-child insertion/removal, representation ordering, Single set/remove, and the visible Collection iter/count/parent contract are specified in Section 9.
+- **Reference safety contracts.** Complete the accepted/rejected cases and owner-provenance/effects requirements across overlapping arguments, calls, callbacks, recursive groups, and specialized bodies; the analysis algorithm is separate implementation work. Fixed aliases, value parameters, array value independence, stable-storage borrows through last possible use, fixed windows, inferred resize permissions, and overlap-safe assignment are settled. References do not reconstruct a location or revive after invalidating replacement. Array iteration selects original storage over its initial length, with explicit copied or reference element bindings and last-use invalidation checking as specified in Section 7.
+- **Closures/generators.** Capture-selection syntax and complete safety, control-flow, and cleanup requirements. Nonescaping concrete environments and loop-only single-yield generators with lexical consumer control flow are settled. There is no `safe` modifier or special current-item destruction permission. Deletion-tolerant traversal, escaping closures, and independently resumable generators are deferred.
 - **Interfaces.** Complete scope rules for separately defined generic methods, extension cycles/conflicts, and precise storage-requirement versus explicit-injection checks, and the complete hint-shape/arity/cardinality validation contract. Structural satisfaction, explicit-binding precedence, labeled constraints/calls, and complete participant/role specialization are settled; constraint use cannot silently inject storage.
 - **Concurrency.** Lifetime-region boundaries and source spelling; complete-set/global-order acquisition; payload/global guards and ordering with lifetime locks; writer progress; safe counted updates; publication, spawn, channels, cancellation, joins, and blocking/FFI callback contracts. Shared existing-object access and exclusive creation/destruction under one class lock, without another per-class allocator mutex, are settled.
 - **Finalization and runtime storage.** Checked deferred-finalizer boundaries, orderly shutdown, shared-library unload coordination, storage teardown, initialization/publication, resource failures, and index/null-sentinel capacity details. Final order, unit-only hooks, class-wide reentrant-destruction prohibition, failed-construction cleanup, and indexed class storage with growth-sensitive field borrows are settled.

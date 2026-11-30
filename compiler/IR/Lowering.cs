@@ -79,7 +79,7 @@ internal sealed partial class Compilation
                         continue;
                     }
                     SemanticSymbol symbol = declaration.DeclaredSymbol!;
-                    if (symbol.GenericParameters() is not null)
+                    if (symbol.GenericParameters() is not null || symbol.GeneratorYieldSyntax() is not null)
                     {
                         continue;
                     }
@@ -90,6 +90,10 @@ internal sealed partial class Compilation
             foreach (GenericSpecialization specialization in Analysis.ConcreteFunctions())
             {
                 SemanticSymbol function = specialization.Declaration!;
+                if (function.GeneratorYieldSyntax() is not null)
+                {
+                    continue;
+                }
                 SupportedType(function.Type!, function.Declaration!);
                 _ = new IrFunction(program, function);
             }
@@ -255,6 +259,8 @@ internal sealed partial class Compilation
             IrNode body = new(function, IrKind.Region, IrRole.Body, origin: block);
             function.AddBody(body);
             Dictionary<SemanticSymbol, IrNode> storage = new();
+            Dictionary<GeneratorExpansion, IrNode> generatorScopes = new();
+            Dictionary<IrNode, IrNode> consumerScopes = new();
             // Transient lowering bookkeeping only. The resulting Move/release
             // operations are the persistent account of ownership and cleanup.
             Dictionary<IrNode, List<IrNode>> owners = new();
@@ -2009,6 +2015,11 @@ internal sealed partial class Compilation
                         });
                         return;
                     case SyntaxKind.Return:
+                        if (node.ExpansionOwner is GeneratorExpansion returningProducer)
+                        {
+                            LeaveScope(region, generatorScopes[returningProducer], node);
+                            return;
+                        }
                         if (node.ChildCount() == 0)
                         {
                             End(region, IrKind.Return, node, Unit(region, node), declaration.Type!);
@@ -2018,6 +2029,58 @@ internal sealed partial class Compilation
                             Expression(node.ChildAt(0), region, loop,
                                 value => End(region, IrKind.Return, node, value, declaration.Type!));
                         }
+                        return;
+                    case SyntaxKind.For:
+                        if (node.Expansion is null)
+                        {
+                            ArrayFor(node, region, loop);
+                            return;
+                        }
+                        GeneratorExpansion expansion = node.Expansion!;
+                        IrNode generation = Add(region, IrKind.Scope, node);
+                        IrNode producerRegion = Region(generation, IrRole.Body, node);
+                        generatorScopes.Add(expansion, generation);
+                        SyntaxNode producerSyntax = expansion.Declaration!.BodySyntax()!;
+                        SyntaxNode? producerBody = null;
+                        for (int index = 0; index < producerSyntax.ChildCount(); index += 1)
+                        {
+                            if (producerSyntax.ChildAt(index).Kind == SyntaxKind.Block)
+                            {
+                                producerBody = producerSyntax.ChildAt(index);
+                            }
+                        }
+                        SyntaxNode call = node.ChildAt(1).ChildAt(0);
+                        work.Push(() => Cleanup(producerRegion, producerRegion, node));
+                        BlockStatements(producerBody!, producerRegion, generation);
+                        // Work is LIFO: reverse scheduling preserves source argument order.
+                        for (int index = call.ChildCount() - 1; index >= 1; index -= 1)
+                        {
+                            SyntaxNode argument = call.ChildAt(index);
+                            SemanticSymbol parameter = expansion.Declaration.FunctionScope!.ParameterAt(index - 1);
+                            work.Push(() => Expression(argument, producerRegion, loop, value =>
+                            {
+                                IrNode local = Add(producerRegion, IrKind.Local, argument, parameter.Type,
+                                    IrResult.Address, symbol: parameter);
+                                storage.Add(parameter, local);
+                                Store(local, value, argument, producerRegion);
+                            }));
+                        }
+                        return;
+                    case SyntaxKind.Yield:
+                        GeneratorExpansion yielding = node.ExpansionOwner!;
+                        Expression(node.ChildAt(0), region, loop, value =>
+                        {
+                            IrNode consumer = Add(region, IrKind.Scope, node);
+                            IrNode consumerRegion = Region(consumer, IrRole.Body, yielding.Site!);
+                            consumerScopes.Add(consumer, generatorScopes[yielding]);
+                            SemanticSymbol binding = yielding.Site!.ChildAt(0).Fact!.Symbol!;
+                            IrNode local = Add(consumerRegion, IrKind.Local, yielding.Site.ChildAt(0),
+                                binding.Type, IrResult.Address, symbol: binding);
+                            storage.Add(binding, local);
+                            Store(local, value, node, consumerRegion);
+                            work.Push(() => Cleanup(consumerRegion, consumerRegion, node));
+                            BlockStatements(yielding.Site.ChildAt(2), consumerRegion, consumer);
+                        });
                         return;
                     case SyntaxKind.While:
                         IrNode repetition = Add(region, IrKind.While, node);
@@ -2055,6 +2118,12 @@ internal sealed partial class Compilation
                         return;
                     case SyntaxKind.Break:
                     case SyntaxKind.Continue:
+                        if (loop is not null && consumerScopes.TryGetValue(loop, out IrNode? generationExit))
+                        {
+                            IrNode target = node.Kind == SyntaxKind.Break ? generationExit : loop;
+                            LeaveScope(region, target, node);
+                            return;
+                        }
                         for (IrNode? scope = region; scope != loop; scope = scope!.Parent)
                         {
                             if (scope!.Kind == IrKind.Region)
@@ -2073,6 +2142,76 @@ internal sealed partial class Compilation
                         return;
                 }
             }
+            // One original array selection and initial extent; only element
+            // bindings are copied. The enclosing scope owns computed sources.
+            void ArrayFor(SyntaxNode node, IrNode region, IrNode? outerLoop)
+            {
+                IrNode traversal = Add(region, IrKind.Scope, node);
+                IrNode lifetime = Region(traversal, IrRole.Body, node);
+                SyntaxNode source = node.ChildAt(1).ChildAt(0);
+                SelectStorage(source, lifetime, outerLoop, selected =>
+                {
+                    // Keep a field's logical place: pinning its descriptor address
+                    // would unnecessarily depend on movable class storage. Locals
+                    // already supply fixed addresses; computed sources supply owned
+                    // values. Metadata and indexing accept all three categories.
+                    IrNode descriptor = selected;
+                    SemanticType sizeType = Analysis!.ScalarType(ScalarKind.U64);
+                    IrNode length = Add(lifetime, IrKind.ArrayLength, source, sizeType, IrResult.Value);
+                    Input(length, descriptor);
+                    IrNode index = Add(lifetime, IrKind.Local, node, sizeType, IrResult.Address);
+                    IrNode zero = Add(lifetime, IrKind.Constant, node, sizeType, IrResult.Value,
+                        literal: new IrLiteral(System.Numerics.BigInteger.Zero));
+                    Store(index, zero, node, lifetime);
+                    IrNode repetition = Add(lifetime, IrKind.While, node);
+                    IrNode condition = Region(repetition, IrRole.Condition, node);
+                    IrNode body = Region(repetition, IrRole.Body, node);
+                    IrNode current = Add(condition, IrKind.Load, node, sizeType, IrResult.Value);
+                    Input(current, index);
+                    IrNode test = Add(condition, IrKind.Binary, node, Analysis.ScalarType(ScalarKind.Bool),
+                        IrResult.Value, operation: "<");
+                    Input(test, current);
+                    Input(test, length);
+                    End(condition, IrKind.Yield, node, test, Analysis.ScalarType(ScalarKind.Bool));
+                    // The enclosing traversal scope owns any computed iterable.
+                    // This inner scope owns the current element binding: continue
+                    // cleans it and leaves here before index advancement, while
+                    // break leaves the whole traversal. Return uses caller cleanup.
+                    IrNode consumer = Add(body, IrKind.Scope, node);
+                    IrNode contents = Region(consumer, IrRole.Body, node.ChildAt(2));
+                    consumerScopes.Add(consumer, traversal);
+                    SyntaxNode pattern = node.ChildAt(0);
+                    SemanticSymbol binding = pattern.Fact!.Symbol!;
+                    IrNode address = SelectIndex(pattern, contents, descriptor, current);
+                    IrNode local = Add(contents, binding.IsReference ? IrKind.Borrow : IrKind.Local,
+                        pattern, binding.Type, IrResult.Address, symbol: binding);
+                    storage.Add(binding, local);
+                    if (binding.IsReference)
+                    {
+                        Input(local, address);
+                    }
+                    else
+                    {
+                        IrNode value = Add(contents, ReadKind(binding.Type!), pattern, binding.Type, IrResult.Value);
+                        Input(value, address);
+                        Store(local, value, pattern, contents);
+                    }
+                    work.Push(() =>
+                    {
+                        Cleanup(contents, contents, node);
+                        IrNode one = Add(body, IrKind.Constant, node, sizeType, IrResult.Value,
+                            literal: new IrLiteral(System.Numerics.BigInteger.One));
+                        IrNode next = Add(body, IrKind.Binary, node, sizeType, IrResult.Value, operation: "+");
+                        Input(next, current);
+                        Input(next, one);
+                        Store(index, next, node, body);
+                        Cleanup(body, body, node);
+                        Cleanup(lifetime, lifetime, node);
+                    });
+                    BlockStatements(node.ChildAt(2), contents, consumer);
+                }, allowComputed: true);
+            }
+
             void BlockStatements(SyntaxNode syntax, IrNode region, IrNode loop)
             {
                 for (int i = syntax.ChildCount() - 1; i >= 0; i -= 1)
@@ -2080,6 +2219,22 @@ internal sealed partial class Compilation
                     SyntaxNode statement = syntax.ChildAt(i);
                     work.Push(() => Statement(statement, region, loop, false, Analysis!.ScalarType(ScalarKind.Unit)));
                 }
+            }
+            void LeaveScope(IrNode region, IrNode target, SyntaxNode origin)
+            {
+                // Emit cleanup before transfer; no deferred runtime unwinder exists.
+                for (IrNode? current = region; current != target; current = current!.Parent)
+                {
+                    if (current!.Kind == IrKind.Region)
+                    {
+                        Cleanup(region, current, origin);
+                    }
+                    else if (current.Kind == IrKind.While)
+                    {
+                        Cleanup(region, current.ChildAt(0), origin);
+                    }
+                }
+                target.AddTransfer(Add(region, IrKind.Leave, origin));
             }
             void Store(IrNode destination, IrNode value, SyntaxNode origin, IrNode region)
             {

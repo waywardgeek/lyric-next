@@ -9,12 +9,13 @@ namespace Lyric;
 internal sealed partial class SyntaxNode
 {
     internal partial SyntaxNode(SourceFile source, SyntaxKind kind, int textOffset, int textLength,
-        GenericSpecialization? specialization, MultiClassInstantiation? multiClass)
+        GenericSpecialization? specialization, MultiClassInstantiation? multiClass, GeneratorExpansion? expansion)
     {
         Kind = kind;
         TextOffset = textOffset;
         TextLength = textLength;
-        if (specialization is not null && multiClass is not null)
+        if ((specialization is not null && multiClass is not null)
+            || (expansion is not null && (specialization is not null || multiClass is not null)))
         {
             throw new InvalidOperationException("Derived syntax has exactly one specialization owner.");
         }
@@ -24,6 +25,7 @@ internal sealed partial class SyntaxNode
         {
             throw new InvalidOperationException("Derived syntax requires its original compilation.");
         }
+        expansion?.AddSyntaxNode(this, source);
         specialization?.AddSyntaxNode(this, source);
         multiClass?.AddSyntaxNode(this, source);
         try
@@ -41,6 +43,8 @@ internal sealed partial class SyntaxNode
     {
         if (Destroyed || child.Destroyed || Source is null || Source.Destroyed
             || child.Source != Source || child.Parent is not null
+            || child.ExpansionOwner != ExpansionOwner
+            || ExpansionOwner?.Declaration is not null
             || child.Specialization != Specialization
             || child.MultiClass != MultiClass || MultiClass?.SyntaxSealed == true
             || Specialization?.Declaration is not null)
@@ -57,7 +61,7 @@ internal sealed partial class SyntaxNode
             }
         }
 
-        if (Specialization is null && MultiClass is null)
+        if (Specialization is null && MultiClass is null && ExpansionOwner is null)
         {
             Source.Parent?.ClearAnalysis();
         }
@@ -73,11 +77,12 @@ internal sealed partial class SyntaxNode
             throw new InvalidOperationException("Syntax child has different parent.");
         }
 
-        if (Specialization is null && MultiClass is null)
+        if (Specialization is null && MultiClass is null && ExpansionOwner is null)
         {
             Source?.Parent?.ClearAnalysis();
         }
-        else if ((Specialization is { Destroyed: false, Declaration: not null })
+        else if ((ExpansionOwner is { Destroyed: false, Declaration: not null })
+            || (Specialization is { Destroyed: false, Declaration: not null })
             || (MultiClass is { Destroyed: false, SyntaxSealed: true }))
         {
             throw new InvalidOperationException("Published derived syntax is structurally fixed.");
@@ -103,12 +108,18 @@ internal sealed partial class SyntaxNode
             return;
         }
 
+        Expansion?.Destroy();
+        if (ExpansionOwner is GeneratorExpansion expansion && !expansion.Destroyed)
+        {
+            expansion.Destroy();
+            return;
+        }
         if (Specialization is GenericSpecialization owner && !owner.Destroyed)
         {
             owner.Destroy();
             return;
         }
-        if (Specialization is null && MultiClass is null)
+        if (Specialization is null && MultiClass is null && ExpansionOwner is null)
         {
             Source?.Parent?.ClearAnalysis();
         }
@@ -131,6 +142,7 @@ internal sealed partial class SyntaxNode
         // Mark retirement only after all structural links have been detached.
         Destroyed = true;
         Source?.RemoveSyntaxNode(this);
+        ExpansionOwner?.RemoveSyntaxNode(this);
         Specialization?.RemoveSyntaxNode(this);
         MultiClass?.RemoveSyntaxNode(this);
     }
@@ -200,11 +212,12 @@ internal sealed partial class SourceFile
             throw new InvalidOperationException("Cannot attach syntax node.");
         }
 
-        if (node.Specialization is null && node.MultiClass is null)
+        if (node.Specialization is null && node.MultiClass is null && node.ExpansionOwner is null)
         {
             Parent?.ClearAnalysis();
         }
-        else if ((node.Specialization is not null && node.Specialization.Analysis?.Compilation != Parent)
+        else if ((node.ExpansionOwner is not null && node.ExpansionOwner.Analysis?.Compilation != Parent)
+            || (node.Specialization is not null && node.Specialization.Analysis?.Compilation != Parent)
             || (node.MultiClass is not null && node.MultiClass.Analysis?.Compilation != Parent))
         {
             throw new InvalidOperationException("Derived syntax belongs to another compilation.");

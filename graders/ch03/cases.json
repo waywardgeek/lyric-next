@@ -273,8 +273,8 @@
     "expression": false
   },
   {
-    "id": "safe-final-functions",
-    "source": "safe func walk(self) -> gen Node { yield self }\nfinal func Node.finish(self) { return }",
+    "id": "generator-final-functions",
+    "source": "func walk(self) -> gen Node { yield self }\nfinal func Node.finish(self) { return }",
     "accept": true,
     "expression": false
   },
@@ -304,7 +304,7 @@
   },
   {
     "id": "interface-contract",
-    "source": "interface Collection<P, C> extends Base<P:parent,C:child> {\nfield P.children: [C]\nrelation DoublyLinked P:children owns [C:parent]\nrelation Single P:weak C:holder\ndestructor owns P { return }\nsafe func iter(self) -> gen C\n}",
+    "source": "interface Collection<P, C> extends Base<P:parent,C:child> {\nfield P.children: [C]\nrelation DoublyLinked P:children owns [C:parent]\nrelation Single P:weak C:holder\ndestructor owns P { return }\nfunc iter(self) -> gen C\n}",
     "accept": true,
     "expression": false
   },
@@ -881,5 +881,25 @@
     "id": "no-local-typed-let-else",
     "source": "func f() { let value: i32 = work() else { return } }",
     "accept": false
+  },
+  {
+    "id": "removed-safe-generator",
+    "source": "safe func walk(self) -> gen Node { yield self }",
+    "accept": false
+  },
+  {
+    "id": "removed-safe-interface",
+    "source": "interface Walk<P,C> { pub safe func P.walk(self) -> gen C }",
+    "accept": false
+  },
+  {
+    "source": "func f() { for ref item in items { continue } }",
+    "accept": true,
+    "id": "for-reference-elements"
+  },
+  {
+    "source": "func f() { for ref in items {} }",
+    "accept": false,
+    "id": "for-reference-missing-binding"
   }
 ]
