@@ -129,9 +129,13 @@ link removal; automatic relationship-aware destruction is not implemented.
 
 The [current ordered plan](roadmap.md#future-chapter-sequence--current-planning-order)
 now covers Chapter 14 safety closure; tagged unions and matching; generators;
-reusable graph composition; modules and Result/Status; standard-library
-relationships and Sym; generic classes demonstrated by Dict; floating-point
-values and operations; practical I/O and formatting; and guided self-hosting. Later chapter numbers remain provisional.
+modules and packages (Chapter 17); globals, default values, and program lifetime
+(Chapter 18; [development notes](notes/ch18-development.md)); relation declarations; library foundations and Result/Status;
+standard-library relationships and Sym; generic classes demonstrated by Dict;
+floating-point values and operations; practical I/O and formatting; guided
+self-hosting and crossover; reusable graph-library mapping; and finally dynamic
+class extensions. Graph-library mapping is not a self-hosting prerequisite.
+Later chapter numbers remain provisional.
 Edition 1 and its C# compiler remain maintainable foundations during the Lyric
 reconstruction: add or revise chapters when concrete gaps emerge, rather than
 rush self-hosting through architectural workarounds. Variadics are deferred.

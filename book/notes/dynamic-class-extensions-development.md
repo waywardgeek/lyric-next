@@ -3,7 +3,8 @@
 ## Status and placement
 
 Bill explicitly selected this as the last proposed chapter, after the self-hosting
-crossover. The chapter number remains provisional. Dynamic extensions are NOT a
+crossover, immediately following the deferred reusable graph-library mapping chapter.
+The chapter number remains provisional. Dynamic extensions are NOT a
 bootstrap prerequisite. These notes capture design experience and a future working
 increment; no syntax, compiler implementation, safety proof or performance result
 is established here.

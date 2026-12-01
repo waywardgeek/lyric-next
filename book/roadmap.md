@@ -69,8 +69,9 @@ Demonstrated lists cover owning and reference memberships, independent bindings,
 ## Future chapter sequence — current planning order
 
 Chapters 13 through 16 are implemented and accepted; Chapter 16 is committed.
-Chapter 17 is the next agreed increment;
-later topics may split into chapters when development earns that boundary. This
+Chapter 17 is the next agreed increment, followed by the separate Chapter 18
+on globals, default values, and program lifetime; later topics may split into
+chapters when development earns that boundary. This
 supersedes the older broad sketch in the book index.
 
 1. **Chapter 14: single-threaded safety closure.** Ordinary containers own counted
@@ -98,30 +99,32 @@ supersedes the older broad sketch in the book index.
    contributions and rejected cross-package access. This organization is an explicit
    prerequisite for the self-hosted compiler. See the [Chapter 17 development
    decisions](notes/ch17-development.md). No implementation is claimed yet.
-5. **Relation declarations, then reusable graph-library mapping.** First expose the
-   relationship machinery already earned through multi-class generics via relation
-   statements. Then demonstrate mapping an algorithm library's Graph/Vertex/Edge
-   vocabulary and required operations onto application-chosen classes, relationships,
-   methods and functions. Do not assume this mapping must use the existing
-   storage-contributing multi-class mechanism: it may share machinery or be distinct.
-   Per-operation mapping is fundamental; whole-relationship mapping may be convenient
-   shorthand. Start with a read-only directed cycle detector and explicit working
-   storage; earn broader graph contracts through concrete examples. The earlier
-   concrete graph emitted C only, and nested/generic impl probes demonstrated limits,
-   not a completed reusable graph library. Boundaries after Chapter 17 remain provisional.
-6. **Standard-library foundations and errors.** Establish Result<T>, Status and
+5. **Chapter 18: Globals, Default Values, and Program Lifetime.** Typed globals
+   without initializer expressions; all-zero defaults, named-enum default admission,
+   and non-defaultable anonymous unions and nonnullable references. Preserve the
+   distinction between array capacity and initialized elements. Demonstrate global
+   ownership and cross-call lifetime safety, explicit application initialization and
+   root destruction, and backing-storage startup/shutdown without implicit object
+   finalization. See the [Chapter 18 development notes](notes/ch18-development.md).
+   This is a separate increment, not a Chapter 17 prerequisite; implementation is
+   pending.
+6. **Relation declarations.** Expose the relationship machinery already earned
+   through multi-class generics via relation statements. Keep this compiler-relevant
+   foundation separate from the later reusable graph-library mapping mechanism.
+   Boundaries after Chapter 18 remain provisional.
+7. **Standard-library foundations and errors.** Establish Result<T>, Status and
    checked error propagation before fallible library APIs; settle library
    initialization/shutdown when required. Dynamic interfaces for runtime callbacks
    are distinct from direct calls through shared declarations and compile-time
    graph mappings; introduce them through a demonstrated requirement.
-7. **Standard-library relationships and Sym.** Rune-like reusable relationships,
+8. **Standard-library relationships and Sym.** Rune-like reusable relationships,
    hashing/equality contracts, symbol interning, and compiler-oriented byte/string
    utilities. The detailed inventory below is a requirement guide, not a promise
    that all of it fits in one chapter.
-8. **Generic classes, demonstrated by Dict<K,V>.** Build on the library relationships;
+9. **Generic classes, demonstrated by Dict<K,V>.** Build on the library relationships;
    verify concrete type identity, entry lifetimes, collision handling, replacement,
    rehash and cleanup. HashedList<Table,Entry> is optional, not mandated.
-9. **Floating-point values and operations.** Dedicated implementation chapter for
+10. **Floating-point values and operations.** Dedicated implementation chapter for
    f32/f64 literals, arithmetic, comparisons, conversions, function boundaries and
    aggregate storage/cleanup. Follow existing IEEE contracts, including NaN,
    infinities, signed zero and rounding/conversion boundaries; preserve valid
@@ -129,16 +132,27 @@ supersedes the older broad sketch in the book index.
    not merely parsing or C type mappings. This is confirmed missing: the current
    Release compiler rejects `let x:f64 = 1.5f64` with LYC306 (Float). Complete it
    before numeric formatting/I/O and bootstrap readiness.
-10. **Practical I/O and typed formatting.** Standard streams, files, binary bytes,
+11. **Practical I/O and typed formatting.** Standard streams, files, binary bytes,
    buffering, explicit errors, command-line arguments and the process operations
    needed to invoke the C toolchain. Typed formatting/interpolation, no variadics.
-11. **Bootstrap-readiness and guided Lyric reconstruction.** Audit real compiler
+12. **Bootstrap-readiness and guided Lyric reconstruction.** Audit real compiler
    needs against supported features; build representative compiler components,
    then reconstruct in Lyric under Bill's guidance. Improve the C# bootstrap and
    Edition 1 whenever a demonstrated gap warrants it. Add chapters rather than
    force architectural workarounds. Self-compilation and conformance/fixed-point
    verification remain distinct milestones, followed by human use and crossover.
-12. **Dynamic Class Extensions — final planned chapter, after the self-hosting
+13. **Reusable graph-library mapping — after the self-hosting crossover.**
+    Demonstrate mapping an algorithm library's Graph/Vertex/Edge vocabulary and
+    required operations onto application-chosen classes, relationships, methods
+    and functions. This is not currently needed for a maintainable self-hosted
+    compiler, so it must not delay self-hosting. Do not assume mapping must use
+    the existing storage-contributing multi-class mechanism: it may share machinery
+    or be distinct. Per-operation mapping is fundamental; whole-relationship
+    mapping may be convenient shorthand. Start with a read-only directed cycle
+    detector and explicit working storage; earn broader graph contracts through
+    concrete examples. The earlier concrete graph emitted C only, and nested/generic
+    impl probes demonstrated limits, not a completed reusable graph library.
+14. **Dynamic Class Extensions — final planned chapter, after the self-hosting
     crossover.** Migrate real optimizer-specific IR working state from permanently
     allocated private fields into safely managed, layered extension storage.
     Data-structure definition groups, not packages or directories, supply the
