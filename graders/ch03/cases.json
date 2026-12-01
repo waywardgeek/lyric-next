@@ -10,13 +10,13 @@
     "accept": true
   },
   {
-    "id": "global-arithmetic",
-    "source": "let answer = 1 + 2 * 3\n",
+    "id": "local-binding-arithmetic",
+    "source": "func main() { let answer = 1 + 2 * 3 }\n",
     "accept": true
   },
   {
     "id": "unicode-name",
-    "source": "let café = 123u16\n",
+    "source": "func fixture() {\nlet café = 123u16\n}\n",
     "accept": true
   },
   {
@@ -36,37 +36,37 @@
   },
   {
     "id": "array-and-tuple",
-    "source": "let pair = ([1, 2,], ())",
+    "source": "func fixture() {\nlet pair = ([1, 2,], ())\n}\n",
     "accept": true
   },
   {
     "id": "record",
-    "source": "let p = Point { x: 1, y: 2 }",
+    "source": "func fixture() {\nlet p = Point { x: 1, y: 2 }\n}\n",
     "accept": true
   },
   {
     "id": "dictionary",
-    "source": "let d = {\"one\": 1, \"two\": 2}",
+    "source": "func fixture() {\nlet d = {\"one\": 1, \"two\": 2}\n}\n",
     "accept": true
   },
   {
     "id": "interpolation",
-    "source": "let s = f\"value: {1 + 2}\"",
+    "source": "func fixture() {\nlet s = f\"value: {1 + 2}\"\n}\n",
     "accept": true
   },
   {
     "id": "nested-interpolation",
-    "source": "let s = f\"outer {f\"inner {x}\"}\"",
+    "source": "func fixture() {\nlet s = f\"outer {f\"inner {x}\"}\"\n}\n",
     "accept": true
   },
   {
     "id": "escaped-interpolation-brace",
-    "source": "let s = f\"{{x}}\"",
+    "source": "func fixture() {\nlet s = f\"{{x}}\"\n}\n",
     "accept": true
   },
   {
     "id": "raw-string",
-    "source": "let s = \"\"\"\ntext\n\"\"\"",
+    "source": "func fixture() {\nlet s = \"\"\"\ntext\n\"\"\"\n}\n",
     "accept": true
   },
   {
@@ -81,87 +81,87 @@
   },
   {
     "id": "generic-call",
-    "source": "let x = a<b>(c)",
+    "source": "func fixture() {\nlet x = a<b>(c)\n}\n",
     "accept": true
   },
   {
     "id": "generic-type",
-    "source": "let x: Box<i32> = value",
+    "source": "func fixture() {\nlet x: Box<i32> = value\n}\n",
     "accept": true
   },
   {
     "id": "nested-generic-spaced",
-    "source": "let x: Box<Box<i32> > = value",
+    "source": "func fixture() {\nlet x: Box<Box<i32> > = value\n}\n",
     "accept": true
   },
   {
     "id": "nested-generic-adjacent",
-    "source": "let x: Box<Box<i32>> = value",
+    "source": "func fixture() {\nlet x: Box<Box<i32>> = value\n}\n",
     "accept": true
   },
   {
     "id": "shift",
-    "source": "let x = a >> 2",
+    "source": "func fixture() {\nlet x = a >> 2\n}\n",
     "accept": true
   },
   {
     "id": "tuple-selector",
-    "source": "let x = nested.0.1",
+    "source": "func fixture() {\nlet x = nested.0.1\n}\n",
     "accept": true
   },
   {
     "id": "multiline-call",
-    "source": "let x = work(\n1,\n2\n)",
+    "source": "func fixture() {\nlet x = work(\n1,\n2\n)\n}\n",
     "accept": true
   },
   {
     "id": "grouped-comparison",
-    "source": "let x = (a < b) > c",
+    "source": "func fixture() {\nlet x = (a < b) > c\n}\n",
     "accept": true
   },
   {
     "id": "cast-bitwise",
-    "source": "let x = y as u32 | z",
+    "source": "func fixture() {\nlet x = y as u32 | z\n}\n",
     "accept": true
   },
   {
     "id": "wrapping-operators",
-    "source": "let x = !-a !+ b !* c",
+    "source": "func fixture() {\nlet x = !-a !+ b !* c\n}\n",
     "accept": true
   },
   {
     "id": "missing-operand",
-    "source": "let x = 1 +",
+    "source": "func fixture() {\nlet x = 1 +\n}\n",
     "accept": false
   },
   {
     "id": "unclosed-group",
-    "source": "let x = (1 + 2",
+    "source": "func fixture() {\nlet x = (1 + 2\n}\n",
     "accept": false
   },
   {
     "id": "extra-token",
-    "source": "let x = 1 2",
+    "source": "func fixture() {\nlet x = 1 2\n}\n",
     "accept": false
   },
   {
     "id": "keyword-name",
-    "source": "let return = 1",
+    "source": "func fixture() {\nlet return = 1\n}\n",
     "accept": false
   },
   {
     "id": "missing-binding-value",
-    "source": "let x =",
+    "source": "func fixture() {\nlet x =\n}\n",
     "accept": false
   },
   {
     "id": "empty-interpolation",
-    "source": "let x = f\"{}\"",
+    "source": "func fixture() {\nlet x = f\"{}\"\n}\n",
     "accept": false
   },
   {
     "id": "missing-comma",
-    "source": "let x = work(1 2)",
+    "source": "func fixture() {\nlet x = work(1 2)\n}\n",
     "accept": false
   },
   {
@@ -176,13 +176,13 @@
   },
   {
     "id": "bad-suffix",
-    "source": "let x = 1u17",
+    "source": "func fixture() {\nlet x = 1u17\n}\n",
     "accept": false,
     "phase": "lexer"
   },
   {
     "id": "decomposed-identifier",
-    "source": "let café = 1",
+    "source": "func fixture() {\nlet café = 1\n}\n",
     "accept": false,
     "phase": "lexer"
   },
@@ -200,58 +200,58 @@
   },
   {
     "id": "triple-generic-adjacent",
-    "source": "let x: Box<Box<Box<i32>>> = value",
+    "source": "func fixture() {\nlet x: Box<Box<Box<i32>>> = value\n}\n",
     "accept": true
   },
   {
     "id": "quadruple-generic-adjacent",
-    "source": "let x: Box<Box<Box<Box<i32>>>> = value",
+    "source": "func fixture() {\nlet x: Box<Box<Box<Box<i32>>>> = value\n}\n",
     "accept": true
   },
   {
     "id": "nested-generic-call",
-    "source": "let x = make<Box<i32>>()",
+    "source": "func fixture() {\nlet x = make<Box<i32>>()\n}\n",
     "accept": true
   },
   {
     "id": "failed-generic-restores-shift",
-    "source": "let x = a < b >> c",
+    "source": "func fixture() {\nlet x = a < b >> c\n}\n",
     "accept": true
   },
   {
     "id": "failed-nested-generic-restores-shift",
-    "source": "let x = a < Box<T>> c",
+    "source": "func fixture() {\nlet x = a < Box<T>> c\n}\n",
     "accept": true
   },
   {
     "id": "comparison-after-shift",
-    "source": "let x = a >> b > c",
+    "source": "func fixture() {\nlet x = a >> b > c\n}\n",
     "accept": true
   },
   {
     "id": "extra-type-close",
-    "source": "let x: Box<i32>> = value",
+    "source": "func fixture() {\nlet x: Box<i32>> = value\n}\n",
     "accept": false,
-    "errorByte": 15
+    "errorByte": 32
   },
   {
     "id": "space-not-shift",
-    "source": "let x = a > > b",
+    "source": "func fixture() {\nlet x = a > > b\n}\n",
     "accept": false
   },
   {
     "id": "greater-equal-not-type-close",
-    "source": "let x: Box<i32>=value",
+    "source": "func fixture() {\nlet x: Box<i32>=value\n}\n",
     "accept": false
   },
   {
     "id": "greater-equal-comparison",
-    "source": "let x = a >= b",
+    "source": "func fixture() {\nlet x = a >= b\n}\n",
     "accept": true
   },
   {
     "id": "triple-shift-rejected",
-    "source": "let x = a >>> b",
+    "source": "func fixture() {\nlet x = a >>> b\n}\n",
     "accept": false
   },
   {
@@ -262,7 +262,7 @@
   },
   {
     "id": "all-top-items",
-    "source": "import \"io\"\npub type Count = u64\npub struct Point<T> { pub x: T; y: T }\npub value class Box<T> { value: T\npub func get(self) -> T { return self.value }\n}\npub enum Result<T> { Ok(value: T), Err(status: Status), }\npub interface Readable<T> extends Collection<T> { func get(self) -> T }\nrelation DoublyLinked Graph:nodes owns [Node:graph]\nimpl Readable<Node> refs\npub func main() { print(\"hello\") }\npub let limit: Count = 1\nvar ready = true",
+    "source": "import \"io\"\npub type Count = u64\npub struct Point<T> { pub x: T; y: T }\npub value class Box<T> { value: T\npub func get(self) -> T { return self.value }\n}\npub enum Result<T> { Ok(value: T), Err(status: Status), }\npub interface Readable<T> extends Collection<T> { func get(self) -> T }\nrelation DoublyLinked Graph:nodes owns [Node:graph]\nimpl Readable<Node> refs\npub func main() { print(\"hello\") }\npub var limit: Count\nvar ready: bool",
     "accept": true,
     "expression": false
   },
@@ -346,7 +346,7 @@
   },
   {
     "id": "if-let",
-    "source": "let x = if let Some(y) = value { y } else if ready { 1 } else { 0 }",
+    "source": "func fixture() {\nlet x = if let Some(y) = value { y } else if ready { 1 } else { 0 }\n}\n",
     "accept": false,
     "expression": false
   },
@@ -376,19 +376,19 @@
   },
   {
     "id": "closure",
-    "source": "let f = (x: i32, y: i32,) -> i32 { return x + y }",
+    "source": "func fixture() {\nlet f = (x: i32, y: i32,) -> i32 { return x + y }\n}\n",
     "accept": true,
     "expression": false
   },
   {
     "id": "empty-closure",
-    "source": "let f = () -> unit { return }",
+    "source": "func fixture() {\nlet f = () -> unit { return }\n}\n",
     "accept": true,
     "expression": false
   },
   {
     "id": "closure-nested-call",
-    "source": "let x = apply((x: i32) -> i32 {\nlet y = x + 1\nreturn y\n}, 2)",
+    "source": "func fixture() {\nlet x = apply((x: i32) -> i32 {\nlet y = x + 1\nreturn y\n}, 2)\n}\n",
     "accept": true,
     "expression": false
   },
@@ -568,7 +568,7 @@
   },
   {
     "id": "no-else-semicolon",
-    "source": "let x = if ready { 1 }; else { 2 }",
+    "source": "func fixture() {\nlet x = if ready { 1 }; else { 2 }\n}\n",
     "accept": false,
     "expression": false
   },
@@ -586,7 +586,7 @@
   },
   {
     "id": "no-match-comma",
-    "source": "let x = match y { A => {}, B => {} }",
+    "source": "func fixture() {\nlet x = match y { A => {}, B => {} }\n}\n",
     "accept": false,
     "expression": false
   },
@@ -712,19 +712,19 @@
   },
   {
     "id": "no-closure-missing-type",
-    "source": "let f = (x) -> i32 { return x }",
+    "source": "func fixture() {\nlet f = (x) -> i32 { return x }\n}\n",
     "accept": false,
     "expression": false
   },
   {
     "id": "no-extra-close",
-    "source": "let x: Box<i32>> = y",
+    "source": "func fixture() {\nlet x: Box<i32>> = y\n}\n",
     "accept": false,
     "expression": false
   },
   {
     "id": "no-greater-equal-close",
-    "source": "let x: Box<i32>=y",
+    "source": "func fixture() {\nlet x: Box<i32>=y\n}\n",
     "accept": false,
     "expression": false
   },

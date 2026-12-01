@@ -101,6 +101,8 @@ internal enum SymbolKind
     Function,
     Parameter,
     Local,
+    // Package-owned mutable storage with an inert default and program lifetime.
+    Global,
     Type,
     Class,
     Struct,

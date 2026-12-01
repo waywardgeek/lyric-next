@@ -165,31 +165,43 @@ From repository root, after building the supplied implementation:
 python3 graders/ch10/array_defaults.py /path/to/dotnet compiler/bin/Debug/net10.0/Lyric.dll
 ```
 
-Requires Python 3 and a C11 compiler (`CC`, default `clang`); no downloads. All
-12 stable fixture identifiers in `array_defaults.py` are **retained**, and this
-command is included in `make test` for Debug and Release. Each fixture is emitted
-in safe and unsafe mode, compiled at both `-O0` and `-O2`, and run with a 30-second
-limit per subprocess. Emission requires exit 0 and empty stderr; C compilation
-requires exit 0. Six successful fixtures require exit 0, exact stdout bytes, and
-empty stderr. Six runtime rejection fixtures require exit 1, empty stdout, and
-exactly the JSON-quoted source pathname, positive line and column, the diagnostic
-`runtime error LYR011: array element has no default value`, and the sole `main`
-frame. No normalization, crash, arbitrary failure, or unrelated diagnostic passes.
-The shared runner reports both kinds as execution cases: runtime rejection is a
-successful check when its intended failure is observed.
+Requires Python 3 and a C11 compiler (`CC`, default `clang`); no downloads. The
+eight permanent fixture identifiers in `array_defaults.py` are **retained**;
+`make test` runs these for Debug and Release. The default command above runs
+only these retained cases: six successful executions and two runtime rejections.
 
-A tuple defaults exactly when every component defaults, recursively. Array
-components default to empty without constructing elements; therefore `([Point],
-i32)` defaults even though `(Point, i32)` does not. Structs never implicitly
-default for array growth, including empty structs and structs whose fields all
-have declared defaults. Those defaults run for named construction, not resize.
-Nonnullable handles likewise prevent a containing tuple from defaulting. Unsafe
-mode retains all of these initialization requirements.
+Four identifiers are **chapter-only**: `default-struct-forbidden`,
+`default-declared-initializers-forbidden`, `default-empty-struct-forbidden`, and
+`default-tuple-struct-forbidden`. They verify Chapter 10's temporary restriction
+on struct growth. Chapter 18 deliberately replaces that restriction with recursive
+inert defaults and positive counterparts in `graders/ch18/defaults.py`; it does
+not run these four historical rejections against the later compiler. To complete
+Chapter 10, include both retained and chapter-only cases:
+
+```sh
+python3 graders/ch10/array_defaults.py --chapter-only /path/to/dotnet compiler/bin/Debug/net10.0/Lyric.dll
+```
+
+Each selected fixture is emitted in safe and unsafe mode, compiled at both `-O0`
+and `-O2`, and run with a 30-second limit per subprocess. Emission requires exit 0
+and empty stderr; C compilation requires exit 0. Successful fixtures require
+exit 0, exact stdout bytes, and empty stderr. Runtime rejection fixtures require
+exit 1, empty stdout, and exactly the JSON-quoted source pathname, positive line
+and column, `runtime error LYR011: array element has no default value`, and the sole
+`main` frame. No normalization, crash, arbitrary failure, or unrelated diagnostic
+passes. The shared runner reports both kinds as execution cases.
+
+At this chapter's milestone, tuples default recursively, array components default
+to empty, and structs do not default for array growth. Chapter 18 admits recursively
+defaultable structs, including empty structs, without running field-initializer
+expressions. Nonnullable handles continue to prevent a containing tuple from
+defaulting. Unsafe mode does not waive initialization requirements.
 
 The cases cover nested scalar tuples, shrink/regrowth over dirty slots, owned
 array components, the empty-array boundary, reserve/push/no-growth/shrink controls,
 and rejection of structs and handle-bearing tuples. The effectful-default fixture
-also ensures a refused growth does not invoke a struct field initializer. These
+is chapter-only and ensures a refused growth does not invoke a struct field initializer.
+Chapter 18 instead checks that admitted inert growth does not invoke it. These
 checks are not an allocation-leak or sanitizer proof.
 
 

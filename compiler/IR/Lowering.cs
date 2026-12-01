@@ -67,10 +67,12 @@ internal sealed partial class Compilation
                         }
                         continue;
                     }
-                    if (declaration.Kind is SyntaxKind.Package or SyntaxKind.PackageAlias or SyntaxKind.Import)
+                    if (declaration.Kind is SyntaxKind.Package or SyntaxKind.PackageAlias or SyntaxKind.Import
+                        or SyntaxKind.Global)
                     {
-                        // Discovery and checking consumed these file-level names.
-                        // They introduce no runtime operation or storage.
+                        // Discovery and checking consumed these declarations.
+                        // Globals receive shared storage in emission; none of these
+                        // declarations introduces a function-body operation.
                         continue;
                     }
                     if (declaration.Kind is SyntaxKind.Interface or SyntaxKind.Impl or SyntaxKind.Enum)
@@ -606,11 +608,17 @@ internal sealed partial class Compilation
             {
                 return node.Source!.SourceText(node.TextOffset, node.TextLength);
             }
-            IrNode Storage(SyntaxNode node)
+            IrNode Storage(SyntaxNode node, IrNode region)
             {
                 while (node.Kind == SyntaxKind.Group)
                 {
                     node = node.ChildAt(0);
+                }
+                if (node.Fact?.Symbol is SemanticSymbol global && global.Kind == SymbolKind.Global)
+                {
+                    IrNode address = Add(region, IrKind.Global, node, global.Type!, IrResult.Address);
+                    global.AddIrSymbol(address);
+                    return address;
                 }
                 if (node.Kind != SyntaxKind.Name || node.Fact?.Symbol is not SemanticSymbol symbol
                     || !storage.TryGetValue(symbol, out IrNode? local))
@@ -631,6 +639,10 @@ internal sealed partial class Compilation
                     if (node.Kind == SyntaxKind.Group)
                     {
                         SelectStorage(node.ChildAt(0), region, loop, done, allowComputed);
+                    }
+                    else if (node.Fact?.Symbol?.Kind == SymbolKind.Global)
+                    {
+                        done(Storage(node, region));
                     }
                     else if (node.Kind == SyntaxKind.Member)
                     {
@@ -680,7 +692,7 @@ internal sealed partial class Compilation
                     }
                     else
                     {
-                        done(Storage(node));
+                        done(Storage(node, region));
                     }
                 });
             }
@@ -696,7 +708,7 @@ internal sealed partial class Compilation
                     // Field selection snapshots identity without acquiring ownership.
                     // This also permits field access through final-hook borrowed self.
                     IrNode handle = Add(region, IrKind.Load, node, node.Fact!.Type, IrResult.Value);
-                    Input(handle, Storage(node));
+                    Input(handle, Storage(node, region));
                     done(handle);
                 }
                 else
@@ -773,12 +785,13 @@ internal sealed partial class Compilation
                             done(Add(region, IrKind.NewArray, node, fact.Type,
                                 IrResult.Value, literal: new IrLiteral(bytes)));
                             return;
+                        case SyntaxKind.Member when fact.Symbol?.Kind == SymbolKind.Global:
                         case SyntaxKind.Name:
                             // Participant values and aliases to their borrowed
                             // storage observe without acquiring ownership. Follow
                             // the actual address chain, not the local's spelling.
                             // Transfer retains at a later owning boundary.
-                            IrNode namedStorage = Storage(node);
+                            IrNode namedStorage = Storage(node, region);
                             IrKind read = declaration.BorrowsParticipantParameter(fact.Symbol)
                                 || namedStorage.IsManagedHandleStorage()
                                 ? IrKind.Load : ReadKind(fact.Type);

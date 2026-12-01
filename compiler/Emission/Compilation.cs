@@ -44,6 +44,8 @@ internal sealed partial class Compilation
         }
         Dictionary<SemanticSymbol, string> names = new();
         List<SemanticSymbol> functions = new();
+        // Temporary inventory; package symbols remain authoritative.
+        List<SemanticSymbol> globals = new();
         List<SemanticSymbol> classes = new();
         // Backend names are transient views of canonical identities. Component-first
         // ordering makes inline tuple fields complete C types before their use.
@@ -58,6 +60,13 @@ internal sealed partial class Compilation
             for (int i = 0; i < root.ChildCount(); i += 1)
             {
                 SyntaxNode declaration = root.ChildAt(i);
+                if (declaration.DeclaredSymbol is SemanticSymbol global
+                    && global.Kind == SymbolKind.Global)
+                {
+                    globals.Add(global);
+                    Name(global);
+                    continue;
+                }
                 if (declaration.Kind is SyntaxKind.Class or SyntaxKind.Struct)
                 {
                     if (declaration.Kind == SyntaxKind.Class)
@@ -380,6 +389,10 @@ internal sealed partial class Compilation
                 }
             }
             AggregateHelpers();
+            foreach (SemanticSymbol global in globals)
+            {
+                Line($"static {CType(global.Type!)} {Name(global)};");
+            }
             foreach (SemanticSymbol classSymbol in classes)
             {
                 Line($"static ly_unit {Name(classSymbol)}_destroy_body({HandleType(classSymbol)} index)");
@@ -403,6 +416,11 @@ internal sealed partial class Compilation
             Line("int main(void)");
             Line("{");
             indentation += 1;
+            // Inert defaults only, including debug null sentinels. No exit sweep.
+            foreach (SemanticSymbol global in globals)
+            {
+                Line($"{Name(global)} = {DefaultExpression(global.Type!)};");
+            }
             // POSIX may signal before stdio can report a broken pipe. This is
             // executable startup, not a hidden library-wide signal change.
             Line("#ifdef SIGPIPE");
@@ -432,7 +450,7 @@ internal sealed partial class Compilation
             {
                 IrNode node = function.NodeAt(i);
                 if (node.Kind is not (IrKind.Region or IrKind.Constant or IrKind.EnumValue or IrKind.EnumIs or IrKind.EnumPayload
-                    or IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload or IrKind.Local
+                    or IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload or IrKind.Local or IrKind.Global
                     or IrKind.Load or IrKind.Store or IrKind.Call or IrKind.CallInitializer or IrKind.Return
                     or IrKind.NullHandle or IrKind.WrapNullable or IrKind.UnwrapNullable
                     or IrKind.Unary or IrKind.Binary or IrKind.Convert
@@ -538,6 +556,11 @@ internal sealed partial class Compilation
             void Instruction(IrNode node, IrNode region, string? destination)
             {
                 string Operand(int index) => values[node.OperandAt(index).Definition!];
+                if (node.Kind == IrKind.Global)
+                {
+                    Line($"{labels[node]} = &{Name(node.Symbol!)};");
+                    return;
+                }
                 if (node.Kind == IrKind.Local)
                 {
                     if (Aggregate(node.Type!) && !parameters.Contains(node))
@@ -1081,6 +1104,10 @@ internal sealed partial class Compilation
             HashSet<SemanticType> discovered = new();
             List<SemanticType> records = new();
             Stack<SemanticType> pending = new();
+            foreach (SemanticSymbol global in globals)
+            {
+                pending.Push(global.Type!);
+            }
             IrProgram program = Analysis.Ir!;
             for (int f = 0; f < program.FunctionCount(); f += 1)
             {
@@ -1661,6 +1688,10 @@ internal sealed partial class Compilation
             {
                 string name = aggregateNames[type];
                 Line($"static {name} {name}_empty(void);");
+                if (SemanticTypes.HasDefaultValue(type))
+                {
+                    Line($"static {name} {name}_default(void);");
+                }
                 Line($"static {name} {name}_copy({name} source, const char *file, int line, int column);");
                 Line($"static void {name}_drop({name} *value, const char *file, int line, int column);");
                 Line($"static ly_array {name}_array_copy(ly_array source, unsigned depth, const char *file, int line, int column);");
@@ -1718,12 +1749,71 @@ internal sealed partial class Compilation
             Line("}");
         }
 
+        // Observable defaults must not reuse an enum's invalid cleanup tag.
+        // Nullable leaves retain the selected runtime representation, including debug.
+        string DefaultExpression(SemanticType type)
+        {
+            if (type.ArrayDepth > 0)
+            {
+                return "(ly_array){0}";
+            }
+            if (Aggregate(type))
+            {
+                return $"{aggregateNames[type]}_default()";
+            }
+            if (type.Kind == SemanticTypeKind.Nullable)
+            {
+                return EmptyHandle();
+            }
+            return $"({CType(type)}){{0}}";
+        }
+
+        void AggregateDefault(SemanticType type)
+        {
+            if (!SemanticTypes.HasDefaultValue(type))
+            {
+                return;
+            }
+            string name = aggregateNames[type];
+            Line($"static {name} {name}_default(void)");
+            Line("{");
+            Line($"    {name} result = {name}_empty();");
+            if (type.Declaration?.Kind == SymbolKind.Enum)
+            {
+                foreach (SemanticSymbol variant in type.Declaration.Variants())
+                {
+                    if (variant.VariantOrdinal() != 0)
+                    {
+                        continue;
+                    }
+                    int index = 0;
+                    foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                    {
+                        Line($"    result.payload.variant0.item{index} = {DefaultExpression(field.Type!)};");
+                        index += 1;
+                    }
+                }
+                Line("    result.tag = 0;");
+            }
+            else
+            {
+                List<SemanticType> components = Components(type);
+                for (int i = 0; i < components.Count; i += 1)
+                {
+                    Line($"    result.item{i} = {DefaultExpression(components[i])};");
+                }
+            }
+            Line("    return result;");
+            Line("}");
+        }
+
         void AggregateHelpers()
         {
             foreach (SemanticType type in aggregateTypes)
             {
                 string name = aggregateNames[type];
                 List<SemanticType> components = Components(type);
+                AggregateDefault(type);
                 if (type.Kind == SemanticTypeKind.Union)
                 {
                     // Only the active alternative owns initialized storage.
@@ -2253,11 +2343,7 @@ internal sealed partial class Compilation
                         // Publish the length only after initializing the complete element.
                         // Use the format's null value, including inside tuples.
                         // Debug null is not zero, and reused slots are dirty.
-                        string initial = elementType.Kind == SemanticTypeKind.Nullable
-                            ? EmptyHandle()
-                            : Aggregate(elementType)
-                                ? $"{aggregateNames[elementType]}_empty()"
-                                : $"({element}){{0}}";
+                        string initial = DefaultExpression(elementType);
                         Line($"(({element} *){pointer}->data)[{pointer}->length] = {initial};");
                         Line($"{pointer}->length += 1;");
                         indentation -= 1;

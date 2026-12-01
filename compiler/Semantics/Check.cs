@@ -68,6 +68,8 @@ internal sealed partial class Compilation
         SemanticScope global = new(analysis, null);
         // These lists are temporary traversal work, not duplicated persistent state.
         List<SemanticSymbol> functions = new();
+        // Temporary admission order; package scopes own the canonical bindings.
+        List<SemanticSymbol> globals = new();
         // Discovery depth bounds growing monomorphization, not the number of
         // independent roots. This is temporary checking work, not type identity
         // or a persistent ownership relationship. Existing keys are reused first.
@@ -660,6 +662,16 @@ internal sealed partial class Compilation
                         }
                         continue;
                     }
+                    if (declaration.Kind == SyntaxKind.Global)
+                    {
+                        SyntaxNode globalName = declaration.ChildAt(0);
+                        string globalText = Text(globalName);
+                        RefuseDuplicate(declarationScope, globalName, globalText);
+                        SemanticSymbol globalSymbol = new(declarationScope, declaration,
+                            globalText, SymbolKind.Global, null, true);
+                        globals.Add(globalSymbol);
+                        continue;
+                    }
                     if (declaration.Kind != SyntaxKind.Function)
                     {
                         Unsupported(declaration);
@@ -1039,6 +1051,18 @@ internal sealed partial class Compilation
                         Fail(parameter, "LYC302", "Duplicate or shadowing declared parameter.");
                     }
                 }
+            }
+            // Resolve after all aggregate members exist: an empty member scope
+            // must not make an otherwise nondefaultable struct appear valid.
+            foreach (SemanticSymbol globalSymbol in globals)
+            {
+                SyntaxNode annotation = globalSymbol.Declaration!.ChildAt(1);
+                SemanticType type = ReadType(annotation.ChildAt(0), globalSymbol.Scope!, true);
+                if (!SemanticTypes.HasDefaultValue(type))
+                {
+                    Fail(annotation, "LYC304", "Global storage requires a type with an inert default value.");
+                }
+                globalSymbol.SetType(type);
             }
             functions.RemoveAll(function => function.GenericParameters() is not null);
             // A signature's typeof operand can discover concrete functions.
@@ -1920,7 +1944,10 @@ internal sealed partial class Compilation
                 void ApplyMutation((SemanticSymbol Root, int Depth, int Component) mutation, bool export = true)
                 {
                     bool classWide = mutation.Depth < 0;
+                    // Global storage keeps its canonical root across call boundaries.
+                    // Export its mutations just as we export caller-visible formals.
                     if (export && (IsFormal(mutation) || mutation.Root.Kind == SymbolKind.Field
+                        || mutation.Root.Kind == SymbolKind.Global
                         || mutation.Depth == classGrowth))
                     {
                         summaryChanged |= effects[function].Add(mutation);
@@ -1951,8 +1978,8 @@ internal sealed partial class Compilation
                                 affected = (SameTarget(borrowed, mutation) && borrowed.Depth > mutation.Depth)
                                     || (!SameTarget(borrowed, mutation)
                                         && ((IsFormal(borrowed)
-                                                && (IsFormal(mutation) || mutation.Root.Kind == SymbolKind.Field))
-                                            || (IsFormal(mutation) && borrowed.Root.Kind == SymbolKind.Field)));
+                                                && (IsFormal(mutation) || mutation.Root.Kind is SymbolKind.Field or SymbolKind.Global))
+                                            || (IsFormal(mutation) && borrowed.Root.Kind is SymbolKind.Field or SymbolKind.Global)));
                             }
                             if (affected)
                             {
@@ -2597,8 +2624,8 @@ internal sealed partial class Compilation
                 }
                 else if (!SameTarget(mutation, used)
                     && ((IsFormal(mutation)
-                            && (IsFormal(used) || used.Root.Kind == SymbolKind.Field))
-                        || (IsFormal(used) && mutation.Root.Kind == SymbolKind.Field)))
+                            && (IsFormal(used) || used.Root.Kind is SymbolKind.Field or SymbolKind.Global))
+                        || (IsFormal(used) && mutation.Root.Kind is SymbolKind.Field or SymbolKind.Global)))
                 {
                     summaryChanged |= obligations[function].Add((mutation, used));
                 }
@@ -3088,7 +3115,7 @@ internal sealed partial class Compilation
                 {
                     return Select(node.ChildAt(0));
                 }
-                if (node.Kind == SyntaxKind.Name)
+                if (node.Kind == SyntaxKind.Name || node.Fact?.Symbol?.Kind == SymbolKind.Global)
                 {
                     SemanticSymbol symbol = node.Fact!.Symbol!;
                     if (aliases.TryGetValue(symbol, out int alias))
@@ -4244,6 +4271,7 @@ internal sealed partial class Compilation
                             SyntaxNode target = statement.ChildAt(0);
                             int destination = Select(target);
                             if (target.Kind == SyntaxKind.Member
+                                && target.Fact?.Symbol?.Kind != SymbolKind.Global
                                 && target.ChildAt(0).Fact!.Type.Class is not null)
                             {
                                 indexedFieldDestinations.Add(destination);
@@ -6605,12 +6633,26 @@ internal sealed partial class Compilation
             SyntaxNode target = node.ChildAt(0);
             string assignment = Text(node);
             bool compound = assignment != "=";
+            SemanticSymbol? qualifiedGlobal = null;
+            if (target.Kind == SyntaxKind.Member)
+            {
+                SemanticSymbol? declaration = ResolveQualifiedDeclaration(target, scope,
+                    out bool packageQualifier);
+                if (packageQualifier)
+                {
+                    if (declaration?.Kind != SymbolKind.Global)
+                    {
+                        Fail(target, "LYC301", $"Unknown global '{Text(target)}'.");
+                    }
+                    qualifiedGlobal = declaration;
+                }
+            }
             // Numeric selectors name inline tuple components, not class fields.
             // Use the ordinary checked-storage path once, preserving class
             // constructors' separate partial-self initialization rules.
             bool tupleComponent = target.Kind == SyntaxKind.Member
                 && int.TryParse(Text(target), out _);
-            if (target.Kind == SyntaxKind.Member && !tupleComponent)
+            if (target.Kind == SyntaxKind.Member && !tupleComponent && qualifiedGlobal is null)
             {
                 if (compound)
                 {
@@ -6641,16 +6683,17 @@ internal sealed partial class Compilation
                 return;
             }
             if (assignment is not ("=" or "+=" or "-=" or "*=" or "/=" or "!+=" or "!-=" or "!*=")
-                || target.Kind != SyntaxKind.Name)
+                || (target.Kind != SyntaxKind.Name && qualifiedGlobal is null))
             {
                 Unsupported(node);
             }
-            SemanticSymbol? symbol = scope.LookupVisible(Text(target), target.Source);
+            SemanticSymbol? symbol = qualifiedGlobal
+                ?? scope.LookupVisible(Text(target), target.Source);
             if (symbol is null)
             {
                 Fail(target, "LYC301", $"Unknown name '{Text(target)}'.");
             }
-            if (symbol!.Kind is not (SymbolKind.Local or SymbolKind.Parameter))
+            if (symbol!.Kind is not (SymbolKind.Local or SymbolKind.Parameter or SymbolKind.Global))
             {
                 Unsupported(target);
             }
@@ -6662,7 +6705,8 @@ internal sealed partial class Compilation
             {
                 Fail(target, "LYC308", $"Cannot assign immutable binding '{symbol.Name}' again.");
             }
-            if (!unevaluated && compound && !definitelyAssigned.Contains(symbol))
+            if (!unevaluated && compound && symbol.Kind != SymbolKind.Global
+                && !definitelyAssigned.Contains(symbol))
             {
                 Fail(target, "LYC307", $"Local '{symbol.Name}' is not definitely assigned.");
             }
@@ -7605,7 +7649,7 @@ internal sealed partial class Compilation
                     if (locals is null || !locals.TryGetValue(Text(node), out hint))
                     {
                         SemanticSymbol? symbol = scope.LookupVisible(Text(node), node.Source);
-                        if (symbol?.Kind is SymbolKind.Local or SymbolKind.Parameter)
+                        if (symbol?.Kind is SymbolKind.Local or SymbolKind.Parameter or SymbolKind.Global)
                         {
                             hint = symbol.Type;
                             view = symbol.ParticipantView;
@@ -8787,6 +8831,16 @@ internal sealed partial class Compilation
                     }
                     break;
                 case SyntaxKind.Member:
+                    resolved = ResolveQualifiedDeclaration(node, scope, out bool globalQualifier);
+                    if (globalQualifier && (resolved is null || resolved.Kind == SymbolKind.Global))
+                    {
+                        if (resolved?.Kind != SymbolKind.Global)
+                        {
+                            Fail(node, "LYC301", $"Unknown global '{Text(node)}'.");
+                        }
+                        type = resolved!.Type!;
+                        break;
+                    }
                     SemanticType? memberHint = DiscoverHints(node.ChildAt(0), scope)[node.ChildAt(0)];
                     if (memberHint?.Kind == SemanticTypeKind.Tuple
                         || int.TryParse(Text(node), out _))
@@ -8810,11 +8864,12 @@ internal sealed partial class Compilation
                     {
                         Fail(node, "LYC301", $"Unknown name '{Text(node)}'.");
                     }
-                    if (resolved!.Kind is not (SymbolKind.Parameter or SymbolKind.Local))
+                    if (resolved!.Kind is not (SymbolKind.Parameter or SymbolKind.Local or SymbolKind.Global))
                     {
                         Unsupported(node);
                     }
-                    if (!unevaluated && !definitelyAssigned.Contains(resolved))
+                    if (!unevaluated && resolved.Kind != SymbolKind.Global
+                        && !definitelyAssigned.Contains(resolved))
                     {
                         Fail(node, "LYC307", $"Local '{resolved.Name}' is not definitely assigned.");
                     }

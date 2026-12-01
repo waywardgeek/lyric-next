@@ -111,10 +111,12 @@ internal static partial class SemanticTypes
     // storage, counted handles, or tuple/struct components containing either. Ordinary
     // object handles do not prolong lifetime. Requires a live canonical type.
     internal static partial bool HasOwnedContents(SemanticType type);
-    // Observable array-growth default, distinct from cleanup-safe empty storage.
-    // Scalars and empty arrays default; tuples require every component to default.
-    // Nominal structs/classes do not default, regardless of field initializers.
-    // Requires a live canonical type; computed from immutable type components.
+    // Observable inert default, distinct from cleanup-safe empty storage.
+    // Scalars, nullable handles and empty arrays default. Tuples and value-field
+    // structs require defaultable components; enum tag zero requires a defaultable
+    // active payload. Anonymous unions and nonnullable class handles do not default.
+    // Field initializer expressions are construction behavior and are never run here.
+    // Requires live canonical types and resolved fields; no defaultability cache.
     internal static partial bool HasDefaultValue(SemanticType type);
     // True for direct or nested stored aliases. Arrays are traversed here so
     // escape checks cannot hide borrows behind descriptors; class handles stop

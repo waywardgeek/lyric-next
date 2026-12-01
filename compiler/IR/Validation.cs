@@ -226,7 +226,7 @@ internal sealed partial class IrProgram
                 int required = node.Kind switch
                 {
                     IrKind.Region or IrKind.While or IrKind.Scope or IrKind.Leave or IrKind.Break or IrKind.Continue
-                        or IrKind.Constant or IrKind.NullHandle or IrKind.Local or IrKind.NewObject
+                        or IrKind.Constant or IrKind.NullHandle or IrKind.Local or IrKind.Global or IrKind.NewObject
                         or IrKind.CallInitializer => 0,
                     IrKind.EnumValue => payloadCount,
                     IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload
@@ -294,7 +294,7 @@ internal sealed partial class IrProgram
                         or IrKind.MembershipRetain or IrKind.MembershipRelease
                         or IrKind.FreeArray or IrKind.DropTuple or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion
                         or IrKind.ReclaimObject => IrResult.None,
-                    IrKind.Local or IrKind.Borrow or IrKind.AddressOf or IrKind.SelectIndex or IrKind.SelectTuple or IrKind.SelectStruct
+                    IrKind.Local or IrKind.Global or IrKind.Borrow or IrKind.AddressOf or IrKind.SelectIndex or IrKind.SelectTuple or IrKind.SelectStruct
                         => IrResult.Address,
                     IrKind.SelectField => IrResult.Place,
                     IrKind.CallInitializer when node.Symbol!.IsReference => IrResult.Address,
@@ -414,6 +414,18 @@ internal sealed partial class IrProgram
                         fieldIndex += 1;
                     }
                     _ = node.Symbol!.VariantOrdinal();
+                }
+                if (node.Kind == IrKind.Global)
+                {
+                    // The function owns an address node, not the shared storage.
+                    // Its live package symbol is the storage's canonical identity.
+                    SemanticSymbol? global = node.Symbol;
+                    Require(global is not null && !global.Destroyed
+                        && global.Kind == SymbolKind.Global
+                        && global.Scope is not null && !global.Scope.Destroyed
+                        && ReferenceEquals(global.Scope.Analysis, Analysis)
+                        && ReferenceEquals(global.Type, node.Type),
+                        "global storage requires a live same-analysis global symbol and matching type");
                 }
                 if (node.Kind == IrKind.NullHandle)
                 {

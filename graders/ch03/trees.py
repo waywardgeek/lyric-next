@@ -450,14 +450,13 @@ def cases():
            file(n('package-alias', None, n('name', 'lyric'), n('name', 'logical'), n('name', 'l'))))
     yield('global-tree',
         False,
-        'pub let x: i32 = 1',
+        'pub var x: i32',
         file(n('global',
-                'let',
+                'var',
                 name('x'),
                 n('annotation',
                     None,
                     t('i32')),
-                integer('1'),
                 n('visibility',
                     'pub'))))
     yield('type-tree',

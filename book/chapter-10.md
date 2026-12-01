@@ -378,11 +378,18 @@ DOTNET=/absolute/path/to/dotnet
     set -eu
     "$DOTNET" build compiler/Lyric.csproj -c Debug --no-restore -tl:off
     python3 graders/ch10/canonical.py --selfcheck
-    for grader in canonical tuples structs struct_values array_defaults borrowed_structs; do
+    for grader in canonical tuples structs struct_values borrowed_structs; do
         python3 "graders/ch10/$grader.py" "$DOTNET" compiler/bin/Debug/net10.0/Lyric.dll
     done
+    python3 graders/ch10/array_defaults.py --chapter-only "$DOTNET" compiler/bin/Debug/net10.0/Lyric.dll
 )
 ```
+
+The array-default command includes four **chapter-only** struct-growth rejections.
+They describe this milestone, not a permanent ban: Chapter 18 introduces recursive
+inert struct defaults and replaces those checks with positive cases. The default
+array grader used by cumulative `make test` retains the other eight checks. See
+`graders/ch10/README.md` for the stable identifiers and comparison contract.
 
 Each grader accepts the compiler command and its arguments after the grader pathname. To grade an independently supplied compiler, substitute that command rather than modifying the grader. If the assigned read-only grader tree lives elsewhere, substitute its absolute path for `graders`. A stopped loop is not a passing suite: every command must finish successfully, with all its cases passing. Repeat the focused checks against Release when diagnosing configuration-specific behavior.
 

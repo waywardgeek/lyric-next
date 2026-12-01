@@ -126,12 +126,46 @@ internal static partial class SemanticTypes
             {
                 continue;
             }
-            if (current.Kind is SemanticTypeKind.Nominal or SemanticTypeKind.Union)
+            if (current.Kind == SemanticTypeKind.Union)
             {
-                // Neither a handle, struct, nor tagged union gains a language
-                // default from cleanup bits or declared field initializers.
-                // A union's internal empty tag is never a source alternative.
+                // Anonymous alternatives have no designated default variant.
                 return false;
+            }
+            if (current.Kind == SemanticTypeKind.Nominal)
+            {
+                SemanticSymbol declaration = current.Declaration!;
+                if (declaration.Kind == SymbolKind.Struct)
+                {
+                    foreach (SemanticSymbol field in declaration.MemberScope!.Fields())
+                    {
+                        if (field.IsReference)
+                        {
+                            return false;
+                        }
+                        // Inert defaults never evaluate field initializer expressions.
+                        pending.Push(field.Type!);
+                    }
+                }
+                else if (declaration.Kind == SymbolKind.Enum)
+                {
+                    foreach (SemanticSymbol variant in declaration.Variants())
+                    {
+                        if (variant.VariantOrdinal() != 0)
+                        {
+                            continue;
+                        }
+                        // Only the active default payload must have a valid default.
+                        foreach (SemanticSymbol field in variant.MemberScope!.Fields())
+                        {
+                            pending.Push(field.Type!);
+                        }
+                    }
+                }
+                else
+                {
+                    // A nonnullable object handle cannot default to null.
+                    return false;
+                }
             }
             if (current.Kind == SemanticTypeKind.Tuple)
             {

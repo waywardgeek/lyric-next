@@ -20,6 +20,8 @@ internal enum IrKind
     // Anonymous unions use the canonical type's component index, not a nominal
     // variant symbol. Construction and extraction have one exact payload.
     UnionValue, UnionIs, UnionPayload,
+    // Global is a non-owning address of canonical package-owned storage.
+    Global,
     Constant, Local, Borrow, SelectField, AddressOf, SelectIndex, Load, Store, Call, CallInitializer,
     Unary, Binary, Convert, Copy, Move, Clear,
     NullHandle, WrapNullable, UnwrapNullable,

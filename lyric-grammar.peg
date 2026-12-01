@@ -61,7 +61,7 @@ PackageName <- Ident ("." Ident)*
 PackageAlias <- "alias" PackageName "as" Ident
 ImportDecl <- "import" StringLiteral
 TypeAlias <- Visibility "type" Ident "=" Type
-GlobalBinding <- Visibility ("let" / "var") Ident (":" Type)? "=" Expr
+GlobalBinding <- Visibility "var" Ident ":" Type
 StructDecl <- Visibility "struct" Ident (TypeParams)? StructBody
 StructBody <- "{" SepOpt (AggregateMember (MemberSep AggregateMember)* (MemberSep)?)? "}"
 ClassDecl <- Visibility ("value")? "class" Ident (TypeParams)? ClassBody

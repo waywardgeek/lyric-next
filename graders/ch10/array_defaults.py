@@ -81,7 +81,9 @@ CASES = [
         print("ok")
     }''', b'dropok'),
 ]
-RUNTIME_CASES = [
+# These four checks describe the Chapter 10 milestone. Chapter 18 deliberately
+# admits recursively defaultable structs without running field initializers.
+CHAPTER_ONLY_RUNTIME_CASES = [
     ('default-struct-forbidden', '''struct Point { x:i32 }
     func main() { var rows:[Point]=[]; rows.resize(1) }''', None),
     ('default-declared-initializers-forbidden', '''func next()->i32 { print("wrong"); return 9 }
@@ -91,6 +93,10 @@ RUNTIME_CASES = [
     func main() { var rows:[Empty]=[]; rows.resize(1) }''', None),
     ('default-tuple-struct-forbidden', '''struct Point { x:i32=0 }
     func main() { var rows:[(bool,(Point,))]=[]; rows.resize(1) }''', None),
+]
+
+# Nonnullable handles remain nondefaultable in later chapters.
+RUNTIME_CASES = [
     ('default-tuple-handle-forbidden', '''class Item { func Item(self) {} }
     func main() { var rows:[(bool,(Item,))]=[]; rows.resize(1) }''', None),
     ('default-tuple-counted-forbidden', '''value class Box { func Box(self) {} }
@@ -98,10 +104,16 @@ RUNTIME_CASES = [
 ]
 
 if __name__ == '__main__':
+    chapter_only = '--chapter-only' in sys.argv
+    if chapter_only:
+        sys.argv.remove('--chapter-only')
+    runtime_cases = list(RUNTIME_CASES)
+    if chapter_only:
+        runtime_cases.extend(CHAPTER_ONLY_RUNTIME_CASES)
     failed = 0
     for unsafe in (False, True):
         options = ('--unsafe',) if unsafe else ()
         mode = 'unsafe' if unsafe else 'safe'
         failed |= tuples.main(CASES, [], 'array-default-' + mode,
-                              runtime_cases=RUNTIME_CASES, emission_options=options)
+                              runtime_cases=runtime_cases, emission_options=options)
     sys.exit(failed)

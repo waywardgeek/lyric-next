@@ -887,8 +887,23 @@ internal sealed partial class SourceFile
 
         SyntaxNode Binding(bool global)
         {
-            SyntaxNode binding = Node(global ? SyntaxKind.Global : SyntaxKind.Binding, Take());
-            binding.AddChild(global ? Node(SyntaxKind.Name, Name()) : Pattern());
+            if (global)
+            {
+                // Global storage starts with an inert type default. Application
+                // initialization is ordinary code, never a declaration expression.
+                SyntaxNode declaration = Node(SyntaxKind.Global, Expect("var"));
+                declaration.AddChild(Node(SyntaxKind.Name, Name()));
+                Expect(":");
+                declaration.AddChild(Node(SyntaxKind.Annotation, -1, Type()));
+                if (At("="))
+                {
+                    throw Failure("Global declarations cannot have initializer expressions.");
+                }
+                return declaration;
+            }
+
+            SyntaxNode binding = Node(SyntaxKind.Binding, Take());
+            binding.AddChild(Pattern());
             bool typed = At(":");
             if (typed)
             {
@@ -900,7 +915,7 @@ internal sealed partial class SourceFile
                 Take();
                 binding.AddChild(Expression());
             }
-            else if (global || !typed)
+            else if (!typed)
             {
                 throw Failure("Expected '='.");
             }

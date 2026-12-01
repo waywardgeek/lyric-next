@@ -1,0 +1,77 @@
+[
+  {
+    "id": "global-scalar",
+    "source": "var count: u32\n",
+    "accept": true
+  },
+  {
+    "id": "global-public",
+    "source": "pub var count: u32\n",
+    "accept": true
+  },
+  {
+    "id": "global-nullable",
+    "source": "var logger: Logger?\n",
+    "accept": true
+  },
+  {
+    "id": "global-array",
+    "source": "var items: [Item]\n",
+    "accept": true
+  },
+  {
+    "id": "global-tuple",
+    "source": "var state: (u32, bool)\n",
+    "accept": true
+  },
+  {
+    "id": "global-qualified",
+    "source": "var logger: logging.Logger?\n",
+    "accept": true
+  },
+  {
+    "id": "global-local-control",
+    "source": "var count: u32\nfunc main() { let n = 1u32; var m: u32 = n }\n",
+    "accept": true
+  },
+  {
+    "id": "local-control",
+    "source": "func main() { let n = 1u32; var m: u32 = n }\n",
+    "accept": true
+  },
+  {
+    "id": "global-initializer",
+    "source": "var count: u32 = 0u32\n",
+    "accept": false
+  },
+  {
+    "id": "global-inferred",
+    "source": "var count = 0u32\n",
+    "accept": false
+  },
+  {
+    "id": "global-missing-type",
+    "source": "var count\n",
+    "accept": false
+  },
+  {
+    "id": "global-let",
+    "source": "let count: u32\n",
+    "accept": false
+  },
+  {
+    "id": "global-let-initializer",
+    "source": "let count: u32 = 0u32\n",
+    "accept": false
+  },
+  {
+    "id": "global-public-let",
+    "source": "pub let count: u32\n",
+    "accept": false
+  },
+  {
+    "id": "global-pattern",
+    "source": "var (a, b): (u32, u32)\n",
+    "accept": false
+  }
+]
