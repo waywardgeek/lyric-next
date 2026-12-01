@@ -1,5 +1,49 @@
 # Agreed next construction increments
 
+## Pre-self-hosting checklist
+
+- [x] Chapter 17: modules, packages, separate implementations, and native compilation.
+- [ ] Chapter 18: globals, default values, and explicit program lifetime.
+- [ ] Error foundations: `Result<T>`, `Status`, and checked propagation.
+- [ ] NFI and basic raw I/O, including ownership, borrow lifetimes, and errors.
+- [ ] Floating-point support: `f32`/`f64` semantics and execution conformance.
+- [ ] Typed string formatting and convenient output, including floating point.
+- [ ] Relation declarations and standard-library basics: Rune-style relationships
+      that do not require generic classes, plus compiler byte/string utilities.
+- [ ] Generic classes demonstrated through real container behavior.
+- [ ] Required hashing/container/interner library: `Dict<K,V>`, `HashList`, and `Sym`.
+- [ ] Full language review against actual self-hosting needs.
+- [ ] Lyric coding cheat sheet for the modified coding skill.
+- [ ] Specification overhaul and closure of required self-hosting gaps.
+
+This is the agreed dependency order; chapter numbering and splits after Chapter 18
+remain provisional. Chapter 17 is complete and committed (`554b6ca`), including
+reviews, assisted reconstruction, and Bill's executed walkthrough. Unchecked items
+are planned work, not claims of implementation or execution authorization.
+
+NFI/raw I/O establish the writing/error boundary before formatting. Float semantics
+come next, so formatting rests on the complete numeric foundation. Decimal
+conversion, precision, and round-trip output policy belong to formatting;
+variadics remain deferred. Relationships and containers then benefit from useful
+input/output and diagnostics. Hashing foundations may support `Sym` earlier
+without creating a Dict/Sym cycle; `Sym` need not itself be generic.
+
+Once those areas work, and **before guided self-hosting reconstruction**, conduct
+one full language review:
+
+- Audit the real compiler's needs against implemented language and library
+  behavior, and explicitly identify remaining self-hosting gaps.
+- Create a **Lyric language cheat sheet** to load as part of the modified coding
+  skill, so Lyric implementation work has a concise, accurate coding reference.
+- Overhaul the language specification: remove obsolete or contradictory rules,
+  align it with demonstrated semantics, and distinguish remaining gaps from
+  implemented guarantees. Close required gaps before starting reconstruction.
+
+The goal remains a maintainable self-hosted compiler, not an early fixed point
+achieved by architectural workarounds. Reusable graph mapping and dynamic class
+extensions remain after the self-hosting crossover.
+
+
 This is the dependency spine agreed with Bill, not a fixed table of contents or authorization to skip verification. Chapters 8 through 11 are complete through reviews, independent reconstruction, and Bill’s acceptance of their walkthroughs. Chapter 10 supplies composite types and canonical identity; Chapter 11 supplies generic functions, typeof, and matchtype. Chapter 12 implements explicit multi-class generic instantiation; its reviews are incorporated and independent reconstruction has passed cumulative checks, five PEG comparisons, and the walkthrough with runtime setup assistance. Bill has accepted the Chapter 12 text and `spin12` walkthrough. Later relationship chapter boundaries remain provisional.
 
 ## Chapter 8 — Standalone classes and lifetime policies
@@ -98,7 +142,8 @@ supersedes the older broad sketch in the book index.
    Demonstrate Common, two functional modules and a driver, including private
    contributions and rejected cross-package access. This organization is an explicit
    prerequisite for the self-hosted compiler. See the [Chapter 17 development
-   decisions](notes/ch17-development.md). No implementation is claimed yet.
+   decisions](notes/ch17-development.md). Completed and committed as `554b6ca`,
+   including reviews, assisted reconstruction, and human walkthrough acceptance.
 5. **Chapter 18: Globals, Default Values, and Program Lifetime.** Typed globals
    without initializer expressions; all-zero defaults, named-enum default admission,
    and non-defaultable anonymous unions and nonnullable references. Preserve the
@@ -108,34 +153,44 @@ supersedes the older broad sketch in the book index.
    finalization. See the [Chapter 18 development notes](notes/ch18-development.md).
    This is a separate increment, not a Chapter 17 prerequisite; implementation is
    pending.
-6. **Relation declarations.** Expose the relationship machinery already earned
-   through multi-class generics via relation statements. Keep this compiler-relevant
-   foundation separate from the later reusable graph-library mapping mechanism.
-   Boundaries after Chapter 18 remain provisional.
-7. **Standard-library foundations and errors.** Establish Result<T>, Status and
-   checked error propagation before fallible library APIs; settle library
-   initialization/shutdown when required. Dynamic interfaces for runtime callbacks
-   are distinct from direct calls through shared declarations and compile-time
-   graph mappings; introduce them through a demonstrated requirement.
-8. **Standard-library relationships and Sym.** Rune-like reusable relationships,
-   hashing/equality contracts, symbol interning, and compiler-oriented byte/string
-   utilities. The detailed inventory below is a requirement guide, not a promise
-   that all of it fits in one chapter.
-9. **Generic classes, demonstrated by Dict<K,V>.** Build on the library relationships;
-   verify concrete type identity, entry lifetimes, collision handling, replacement,
-   rehash and cleanup. HashedList<Table,Entry> is optional, not mandated.
-10. **Floating-point values and operations.** Dedicated implementation chapter for
+6. **Standard-library foundations and errors.** Establish `Result<T>`, `Status`,
+   and checked propagation before fallible library APIs. Keep this a small useful
+   contract, not a speculative error framework.
+7. **NFI and basic raw I/O.** Earn the native boundary through byte reads/writes,
+   standard streams, files, and recoverable errors. Specify native types/calling
+   conventions, ownership, and borrowed-buffer lifetimes. This is deliberate new
+   work, not an escape for ordinary bodyless declarations. Establish the shared
+   writing/error contract for formatting without building a complete platform library.
+8. **Floating-point values and operations.** Dedicated implementation chapter for
    f32/f64 literals, arithmetic, comparisons, conversions, function boundaries and
    aggregate storage/cleanup. Follow existing IEEE contracts, including NaN,
    infinities, signed zero and rounding/conversion boundaries; preserve valid
    behavior without blanket fast-math. Verify emitted execution and diagnostics,
    not merely parsing or C type mappings. This is confirmed missing: the current
    Release compiler rejects `let x:f64 = 1.5f64` with LYC306 (Float). Complete it
-   before numeric formatting/I/O and bootstrap readiness.
-11. **Practical I/O and typed formatting.** Standard streams, files, binary bytes,
-   buffering, explicit errors, command-line arguments and the process operations
-   needed to invoke the C toolchain. Typed formatting/interpolation, no variadics.
-12. **Bootstrap-readiness and guided Lyric reconstruction.** Audit real compiler
+   before numeric formatting and bootstrap readiness; raw I/O precedes this increment.
+9. **Typed string formatting and convenient output.** Build on raw I/O and
+   completed floating-point semantics. Support byte strings, integers, booleans,
+   and floats with explicit precision, locale-independent conversion, and
+   round-trip policy. Share formatting across byte buffers, standard streams,
+   and files; propagate writer errors. Interpolation, if chosen, is a frontend
+   to the same machinery. Variadics are not a prerequisite.
+10. **Relation declarations and standard-library relationships.** Expose the
+   relationship machinery earned through multi-class generics via relation
+   statements. Build Rune-style families that do not need generic classes and
+   compiler byte/string utilities. Keep these foundations distinct from later
+   reusable graph-library mapping. The inventory below guides scope, not a
+   requirement that all relationships fit in one chapter.
+11. **Generic classes and required hash containers.** Demonstrate generic classes
+   with `Dict<K,V>` and build the required `HashList` and `Sym` library support.
+   Verify canonical type identity, collision equality, resizing, entry identity,
+   replacement, ownership, and cleanup. The older `HashedList<Table,Entry>`
+   representation is an option, not a prescribed design. Hashing foundations
+   may support interning earlier; avoid a Dict/Sym prerequisite cycle.
+12. **Full language review, coding cheat sheet, specification overhaul, then
+   guided Lyric reconstruction.** Produce the Lyric cheat sheet for the modified
+   coding skill, reconcile the specification with implemented behavior, and
+   identify and close required self-hosting gaps. Audit real compiler
    needs against supported features; build representative compiler components,
    then reconstruct in Lyric under Bill's guidance. Improve the C# bootstrap and
    Edition 1 whenever a demonstrated gap warrants it. Add chapters rather than
@@ -177,7 +232,7 @@ The [Chapter 14 draft](chapter-14.md) starts from the accepted Chapter 13 endpoi
 
 Close or explicitly reject remaining unsafe paths, and verify lifetime effects across calls, ownership boundaries, cleanup and cascades before claiming conditional single-threaded memory safety. The claim assumes a correct compiler/runtime and correct trusted relationship implementations, excludes unsafe/foreign contract violations, and promises neither leak freedom nor concurrency safety. The accepted gap in raw borrowed-address debug detection is not a substitute for ordinary safe-language protection. The author audit, post-migration cumulative Debug/Release checks, and scripted walkthrough have passed. Both independent reviews and fresh isolated reconstruction are complete. Bill has approved the prose and `spin14`; commit permission remains separate. See the [reconstruction receipt](notes/ch14-student-acceptance.md).
 
-## After Chapter 14 — traversal, then later I/O and formatting
+## Completed traversal foundation and upcoming I/O/formatting
 
 Bill supports generators and iteration as the next direction after the bounded
 safety chapter. Start with ordinary reusable traversal and correct suspension/cleanup.
@@ -219,9 +274,11 @@ explicitly requests. Follow the existing specification's Symbols and interning
 contract: counted value class, private immutable byte name and cached hash,
 canonical program-lifetime interning, full-name equality under hash collisions,
 valid empty names, independent name copies, and backtick literals equivalent to
-`sym(text)`. The intern table releases counted references at shutdown rather than
-force-destroying retained symbols. Its initialization/shutdown mechanism must be
-made concrete and tested, not hidden behind an assumed global runtime service.
+`sym(text)`. The intern table owns counted references and follows Chapter 18
+program lifetime: no implicit global-finalization sweep. If explicit table
+teardown is provided, it releases its references rather than force-destroying
+symbols still held by callers. Initialization and any teardown must be concrete
+and tested, not hidden behind an assumed global runtime service.
 A direct hash-relationship intern table can precede generic Dict; do not introduce
 a circular prerequisite merely for implementation convenience. `Dict<Sym,V>` then
 becomes a compiler-relevant test of the generic container.
