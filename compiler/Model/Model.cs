@@ -24,9 +24,10 @@ internal sealed partial class Compilation
     internal partial void RemoveSource(SourceFile source)
     {
         int index = Sources.IndexOf(source);
-        if (source.Parent != this || index < 0)
+        if (source.Parent != this || index < 0
+            || source.Module is not null || source.Imports.Count != 0)
         {
-            throw new InvalidOperationException("Source does not belong to this compilation.");
+            throw new InvalidOperationException("Source must belong to this compilation and have no module links.");
         }
 
         ClearAnalysis();
@@ -48,6 +49,10 @@ internal sealed partial class Compilation
             // The child removes its own membership. Do not pre-detach it here.
             Sources[Sources.Count - 1].Destroy();
         }
+        while (Modules.Count != 0)
+        {
+            Modules[Modules.Count - 1].Destroy();
+        }
     }
 }
 
@@ -67,6 +72,11 @@ internal sealed partial class SourceFile
             return;
         }
 
+        while (Imports.Count != 0)
+        {
+            Imports[Imports.Count - 1].RemoveImporter(this);
+        }
+        Module?.RemoveSource(this);
         Parent?.RemoveSource(this);
         Destroyed = true;
         ClearSyntax(0);
@@ -79,8 +89,9 @@ internal sealed partial class SourceFile
 
 internal sealed partial class Diagnostic
 {
-    internal partial Diagnostic(string code, string message, int byteOffset, int line, int column)
+    internal partial Diagnostic(string sourcePath, string code, string message, int byteOffset, int line, int column)
     {
+        SourcePath = sourcePath;
         Code = code;
         Message = message;
         ByteOffset = byteOffset;

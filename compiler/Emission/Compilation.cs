@@ -63,6 +63,10 @@ internal sealed partial class Compilation
                     if (declaration.Kind == SyntaxKind.Class)
                     {
                         SemanticSymbol classSymbol = declaration.DeclaredSymbol!;
+                        if (!ReferenceEquals(classSymbol.Declaration, declaration))
+                        {
+                            continue;
+                        }
                         classes.Add(classSymbol);
                         Name(classSymbol);
                     }
@@ -75,7 +79,8 @@ internal sealed partial class Compilation
                 }
                 // Entry selection is orchestration, not call resolution. The
                 // checker already established the executable entry contract.
-                if (function.Name == "main")
+                if (function.Name == "main"
+                    && function.Scope?.Package?.Name == Analysis!.EntryPackageName)
                 {
                     entry = function;
                 }

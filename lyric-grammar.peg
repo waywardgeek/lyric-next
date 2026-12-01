@@ -53,10 +53,13 @@ Sep <- (NL / ";") (NL / ";")*
 SepOpt <- (NL / ";")*
 NLs <- (NL)*
 MemberSep <- Sep / "," SepOpt
-File <- SepOpt (TopItem (Sep TopItem)* (Sep)?)? EOF
-TopItem <- ImportDecl / TypeAlias / StructDecl / ClassDecl / EnumDecl / InterfaceDecl / ImplDecl / RelationDecl / FunctionDecl / GlobalBinding
+File <- SepOpt (PackageDecl (Sep / &EOF))? (TopItem (Sep TopItem)* (Sep)?)? EOF
+TopItem <- ImportDecl / PackageAlias / TypeAlias / StructDecl / ClassDecl / EnumDecl / InterfaceDecl / ImplDecl / RelationDecl / FunctionDecl / GlobalBinding
 Visibility <- ("pub")?
-ImportDecl <- "import" Ident ("from" StringLiteral)?
+PackageDecl <- "package" PackageName
+PackageName <- Ident ("." Ident)*
+PackageAlias <- "alias" PackageName "as" Ident
+ImportDecl <- "import" StringLiteral
 TypeAlias <- Visibility "type" Ident "=" Type
 GlobalBinding <- Visibility ("let" / "var") Ident (":" Type)? "=" Expr
 StructDecl <- Visibility "struct" Ident (TypeParams)? StructBody

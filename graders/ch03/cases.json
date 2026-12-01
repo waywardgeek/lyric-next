@@ -262,7 +262,7 @@
   },
   {
     "id": "all-top-items",
-    "source": "import io from \"io\"\npub type Count = u64\npub struct Point<T> { pub x: T; y: T }\npub value class Box<T> { value: T\npub func get(self) -> T { return self.value }\n}\npub enum Result<T> { Ok(value: T), Err(status: Status), }\npub interface Readable<T> extends Collection<T> { func get(self) -> T }\nrelation DoublyLinked Graph:nodes owns [Node:graph]\nimpl Readable<Node> refs\npub func main() { print(\"hello\") }\npub let limit: Count = 1\nvar ready = true",
+    "source": "import \"io\"\npub type Count = u64\npub struct Point<T> { pub x: T; y: T }\npub value class Box<T> { value: T\npub func get(self) -> T { return self.value }\n}\npub enum Result<T> { Ok(value: T), Err(status: Status), }\npub interface Readable<T> extends Collection<T> { func get(self) -> T }\nrelation DoublyLinked Graph:nodes owns [Node:graph]\nimpl Readable<Node> refs\npub func main() { print(\"hello\") }\npub let limit: Count = 1\nvar ready = true",
     "accept": true,
     "expression": false
   },

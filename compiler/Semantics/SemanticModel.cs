@@ -66,6 +66,10 @@ internal sealed partial class SemanticAnalysis
         {
             Facts[Facts.Count - 1].Destroy();
         }
+        while (Packages.Count != 0)
+        {
+            Packages[^1].Destroy();
+        }
         while (Scopes.Count != 0)
         {
             Scopes[Scopes.Count - 1].Destroy();
@@ -181,6 +185,7 @@ internal sealed partial class SemanticScope
         {
             RemoveChild(Children[Children.Count - 1]);
         }
+        Package?.RemoveScope(this);
         while (Symbols.Count != 0)
         {
             Symbols[Symbols.Count - 1].Destroy();

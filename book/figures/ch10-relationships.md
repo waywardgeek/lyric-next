@@ -74,3 +74,14 @@ Historical view: [ch09-meaning](ch09-meaning.svg), Chapter 9.
 A tuple owns its occurrence links, not the shared component types. Component retirement retires dependent tuples; array-element retirement retires dependent array keys. Semantic type users are invalidated before their dependencies disappear. IR is retired first by semantic teardown; an editable IR type link can be detached without inventing another semantic owner.
 
 Initializer scopes are co-owned by their field and analysis. Their lexical parent is the enclosing declaration scope, not the struct member namespace. Generated initializer IR bodies remain program-owned and use the existing Declaration/IrBody link with FieldInitializer kind. Separate implementation syntax remains source-owned.
+
+### Chapter 17 evolution of the declaration relationship
+
+This figure depicts the earlier one-slot stage. Chapter 17 replaces the stored
+SemanticSymbol.Declaration slot with SemanticSymbol.Declarations, a weak reciprocal
+collection: an ordinary class may have several contributing SyntaxNodes, each with
+DeclaredSymbol pointing back. Non-class declarations still admit one node.
+Declaration remains an anchor accessor for operations that need one syntax origin;
+it is not the authority for contributed-class availability or complete membership.
+Destruction detaches every declaration. This changes the existing relationship's
+cardinality, not its ownership or the identity of the canonical symbol.

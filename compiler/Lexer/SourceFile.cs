@@ -115,7 +115,7 @@ internal sealed partial class SourceFile
 
         Diagnostic LiteralError(string message, int at, int atLine, int atColumn)
         {
-            return new Diagnostic("LYC104", message, at, atLine, atColumn);
+            return new Diagnostic(Path, "LYC104", message, at, atLine, atColumn);
         }
 
         // Escaped bytes are data, not source: never run them through delimiter or
@@ -419,7 +419,7 @@ internal sealed partial class SourceFile
                     // JSON escaping renders the suggestion without emitting raw
                     // direction-changing or other invisible display controls.
                     string suggestion = JsonSerializer.Serialize(normalized);
-                    return new Diagnostic("LYC101", $"Identifier is not NFC; use {suggestion}.",
+                    return new Diagnostic(Path, "LYC101", $"Identifier is not NFC; use {suggestion}.",
                         begin, beginLine, beginColumn);
                 }
 
@@ -486,7 +486,7 @@ internal sealed partial class SourceFile
 
                 if (malformed)
                 {
-                    return new Diagnostic("LYC102", "Malformed numeric literal.",
+                    return new Diagnostic(Path, "LYC102", "Malformed numeric literal.",
                         begin, beginLine, beginColumn);
                 }
 
@@ -526,7 +526,7 @@ internal sealed partial class SourceFile
 
                 if (punctuation is null)
                 {
-                    return new Diagnostic("LYC103", $"Unexpected source character U+{scalar:X4}.",
+                    return new Diagnostic(Path, "LYC103", $"Unexpected source character U+{scalar:X4}.",
                         begin, beginLine, beginColumn);
                 }
 

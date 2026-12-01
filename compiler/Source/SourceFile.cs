@@ -40,6 +40,7 @@ internal sealed partial class SourceFile
             {
                 // Never consume a replacement scalar or echo unsafe source bytes.
                 return new Diagnostic(
+                    Path,
                     "LYC001", "Malformed UTF-8 sequence.", offset, line, column);
             }
 
@@ -49,6 +50,7 @@ internal sealed partial class SourceFile
                 if (offset + 1 >= Bytes.Length || Bytes[offset + 1] != 10)
                 {
                     return new Diagnostic(
+                        Path,
                         "LYC003", "Lone U+000D; use LF or CRLF.", offset, line, column);
                 }
 
@@ -61,6 +63,7 @@ internal sealed partial class SourceFile
             if (property is not null)
             {
                 return new Diagnostic(
+                    Path,
                     "LYC002", $"Forbidden source character U+{scalar:X4} ({property}).",
                     offset, line, column);
             }

@@ -26,7 +26,7 @@ internal sealed partial class SourceFile
         {
             Token token = Current();
             int extra = secondClose ? 1 : 0;
-            return new SyntaxFailure(new Diagnostic(code, message,
+            return new SyntaxFailure(new Diagnostic(Path, code, message,
                 token.ByteOffset + extra, token.Line, token.Column + extra));
         }
 
@@ -1420,22 +1420,40 @@ internal sealed partial class SourceFile
             return implementation;
         }
 
+        // Preserve the components as syntax children; semantic analysis resolves
+        // package identity without treating dots as part of an identifier.
+        SyntaxNode PackageName(SyntaxKind kind)
+        {
+            SyntaxNode name = Node(kind);
+            name.AddChild(Node(SyntaxKind.Name, Name()));
+            while (At("."))
+            {
+                Take();
+                name.AddChild(Node(SyntaxKind.Name, Name()));
+            }
+            return name;
+        }
+
         SyntaxNode Declaration()
         {
             if (At("import"))
             {
                 Take();
-                SyntaxNode import = Node(SyntaxKind.Import, Name());
-                if (At("from"))
+                SyntaxNode import = Node(SyntaxKind.Import);
+                if (!Kind("string"))
                 {
-                    Take();
-                    if (!Kind("string") || Text().StartsWith("\"\"\"", StringComparison.Ordinal))
-                    {
-                        throw Failure("Expected an ordinary string.");
-                    }
-                    import.AddChild(Node(SyntaxKind.String, Take()));
+                    throw Failure("Expected a quoted module path.");
                 }
+                import.AddChild(Node(SyntaxKind.String, Take()));
                 return import;
+            }
+            if (At("alias"))
+            {
+                Take();
+                SyntaxNode alias = PackageName(SyntaxKind.PackageAlias);
+                Expect("as");
+                alias.AddChild(Node(SyntaxKind.Name, Name()));
+                return alias;
             }
             if (At("impl"))
             {
@@ -1496,6 +1514,18 @@ internal sealed partial class SourceFile
             }
             else
             {
+                // A package header is file-wide, never a declaration that can
+                // change the meaning of declarations already parsed.
+                if (At("package"))
+                {
+                    Take();
+                    root.AddChild(PackageName(SyntaxKind.Package));
+                    if (!Kind("end") && !Separator())
+                    {
+                        throw Failure("Expected a separator after the package header.");
+                    }
+                    SkipSeparators();
+                }
                 while (!Kind("end"))
                 {
                     root.AddChild(Declaration());

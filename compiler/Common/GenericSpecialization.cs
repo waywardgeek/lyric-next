@@ -10,6 +10,9 @@ internal sealed partial class GenericSpecialization
     internal SemanticAnalysis? Analysis;
     internal SemanticSymbol? Template;
     internal SemanticSymbol? Declaration;
+    // Nonowning role within Nodes: the separately cloned callable body, if any.
+    // Node retirement clears this role; Nodes remains the sole syntax owner.
+    internal SyntaxNode? ImplementationRoot;
     internal bool Destroyed;
     private readonly List<GenericBinding> Bindings = new();
     private readonly List<SyntaxNode> Nodes = new();

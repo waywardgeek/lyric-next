@@ -49,6 +49,9 @@ internal enum SyntaxKind
     If,
     Impl,
     Import,
+    // File-wide logical package and file-local package-name alias.
+    Package,
+    PackageAlias,
     Index,
     Integer,
     Interface,

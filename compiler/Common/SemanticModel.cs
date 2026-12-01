@@ -24,7 +24,18 @@ internal sealed partial class SemanticAnalysis
     internal bool Destroyed;
     // Checked-mode policy belongs to this analysis and is consumed by emission.
     internal readonly bool Unsafe;
+    // Value-like entry policy shared by checking and emission, not a second symbol identity.
+    internal string? EntryPackageName;
     private readonly List<SemanticScope> Scopes = new();
+    // Analysis owns package identities; packages do not own source files or scopes.
+    private readonly List<SemanticPackage> Packages = new();
+    /// <summary>Find the canonical package in this analysis, or return null.</summary>
+    internal partial SemanticPackage? FindPackage(string name);
+
+    /// <summary>Whether a loaded package uses this complete or leading qualifier.</summary>
+    internal partial bool HasPackageQualifier(string qualifier);
+    internal partial void AddPackage(SemanticPackage package);
+    internal partial void RemovePackage(SemanticPackage package);
 
     // Analysis owns scope lifetimes. Registration updates the scope backlink.
     internal partial void AddScope(SemanticScope scope);
@@ -40,6 +51,8 @@ internal sealed partial class SemanticScope
 {
     internal SemanticAnalysis? Analysis;
     internal SemanticScope? Parent;
+    // Weak reciprocal link, changed only through SemanticPackage operations.
+    internal SemanticPackage? Package;
     internal bool Destroyed;
     private readonly List<SemanticScope> Children = new();
 
@@ -106,6 +119,10 @@ internal sealed partial class SemanticScope
 
     // Lexical lookup skips qualified nominal members; siblings are never searched.
     internal partial SemanticSymbol? Lookup(string name);
+    // Source lookup preserves canonical identity but limits top-level availability
+    // to the referring file itself, its module, and its direct module imports.
+    // Structural duplicate checks must continue to use raw Lookup.
+    internal partial SemanticSymbol? LookupVisible(string name, SourceFile? source);
     // Searches only this scope, for explicitly qualified member selection.
     internal partial SemanticSymbol? LookupMember(string name);
     // Existing fields in member order, descending into contributed namespaces.
@@ -126,8 +143,21 @@ internal sealed partial class SemanticScope
 // syntax relationship. Builtins have no declaration node, not fabricated source.
 internal sealed partial class SemanticSymbol
 {
+    // Unqualified access requires package identity and direct module availability.
+    // This does not grant qualified cross-package access.
+    internal partial bool IsLexicallyVisible(SourceFile source);
+
+    // Member access follows the declaration contract, never the separate body.
+    // Other files need its module; other packages additionally need pub metadata.
+    internal partial bool IsDeclarationAccessible(SourceFile? source);
+
     internal SemanticScope? Scope;
-    internal SyntaxNode? Declaration;
+    // Weak reciprocal declaration relationships. Ordinary class contributions
+    // share one symbol; other symbol kinds have at most one declaration.
+    internal readonly List<SyntaxNode> Declarations = new();
+    // First syntax anchor for diagnostics and single-declaration operations.
+    // Class availability and member collection must consider all declarations.
+    internal partial SyntaxNode? Declaration { get; }
     // Optional out-of-line body syntax; the original declaration remains the
     // callable contract. Both syntax relationships are weak and reciprocal.
     internal SyntaxNode? Implementation;
@@ -256,7 +286,7 @@ internal sealed partial class Compilation
 {
     // Checks parsed sources; executable mode additionally requires main.
     // Failure retires incomplete analysis.
-    internal partial Diagnostic? Check(bool executable, bool unsafeMode = false);
+    internal partial Diagnostic? Check(bool executable, bool unsafeMode = false, string? entryPackageName = null);
 }
 
 internal sealed partial class SourceFile

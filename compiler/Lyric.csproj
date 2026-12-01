@@ -7,4 +7,12 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <!-- Keep the assembly protocol stable while naming the native command lyric. -->
+  <Target Name="NameLyricAppHost" AfterTargets="_ComputeNETCoreBuildOutputFiles">
+    <ItemGroup>
+      <None Update="$(AppHostIntermediatePath)" Condition="'$(AppHostIntermediatePath)' != ''">
+        <Link>lyric$(_NativeExecutableExtension)</Link>
+      </None>
+    </ItemGroup>
+  </Target>
 </Project>

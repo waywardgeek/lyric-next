@@ -115,11 +115,13 @@ CASES += [
 # Separate bodies retain distinct declaration and implementation name scopes.
 CASES += [
     ('typeof-separate-same-name', 'struct S { func f(x:i32)->typeof(x); }\nfunc S.f(x:i32)->typeof(x) { return x }\nfunc main() { assert(S.f(7)==7); print("ok") }\n', b'ok'),
-    ('typeof-separate-renamed-parameter', 'struct S { func f(x:i32)->typeof(x); }\nfunc S.f(y:i32)->typeof(y) { return y }\nfunc main() { assert(S.f(7)==7); print("ok") }\n', b'ok'),
+    ('typeof-separate-second-parameter', 'struct S { func f(flag:i32, x:i32)->typeof(x); }\nfunc S.f(flag:i32, x:i32)->typeof(x) { return x }\nfunc main() { assert(S.f(0,7)==7); print("ok") }\n', b'ok'),
     ('typeof-separate-discovers-generic', 'func id<T>(x:T)->T { return x }\nstruct S { func f()->i32; }\nfunc S.f()->typeof(id(7)) { return 9 }\nfunc main() { assert(S.f()==9); print("ok") }\n', b'ok'),
 ]
 NEGATIVE_CASES += [
-    ('typeof-separate-result-mismatch', 'struct S { func f(x:i32)->typeof(x); }\nfunc S.f(y:i32)->typeof(true) { return true }\nfunc main() {}\n', 'LYC342'),
+    # Name agreement is independent of an otherwise equivalent typeof result.
+    ('typeof-separate-renamed-parameter', 'struct S { func f(x:i32)->typeof(x); }\nfunc S.f(y:i32)->typeof(y) { return y }\nfunc main() {}\n', 'LYC342'),
+    ('typeof-separate-result-mismatch', 'struct S { func f(x:i32)->typeof(x); }\nfunc S.f(x:i32)->typeof(true) { return true }\nfunc main() {}\n', 'LYC342'),
 ]
 
 if __name__ == '__main__':

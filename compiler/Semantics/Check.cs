@@ -55,13 +55,13 @@ internal sealed partial class SourceFile
                 column += 1;
             }
         }
-        return new Diagnostic(code, message, offset, line, column);
+        return new Diagnostic(Path, code, message, offset, line, column);
     }
 }
 
 internal sealed partial class Compilation
 {
-    internal partial Diagnostic? Check(bool executable, bool unsafeMode)
+    internal partial Diagnostic? Check(bool executable, bool unsafeMode, string? entryPackageName)
     {
         ClearAnalysis();
         SemanticAnalysis analysis = new(this, unsafeMode);
@@ -211,7 +211,7 @@ internal sealed partial class Compilation
             }
             if (node.Kind == SyntaxKind.TypeName)
             {
-                return scope.Lookup(Text(node))?.ParticipantView;
+                return scope.LookupVisible(Text(node), node.Source)?.ParticipantView;
             }
             if (node.Kind == SyntaxKind.TypeOf)
             {
@@ -247,6 +247,47 @@ internal sealed partial class Compilation
                 Fail(function.Declaration!, "LYC306", "A generator requires exactly one syntactic yield.");
             }
         }
+        void AttachSeparateBody(SyntaxNode implementation, SemanticSymbol function)
+        {
+            // Raw binding lookup establishes identity; the body must still have
+            // direct access to the contract through its own file's imports.
+            if (!function.IsDeclarationAccessible(implementation.Source))
+            {
+                Fail(implementation, "LYC301", "Unknown or inaccessible callable declaration.");
+            }
+            if (function.Implementation is not null || HasBlock(function.Declaration!)
+                || !HasBlock(implementation))
+            {
+                Fail(implementation, "LYC342", "A callable declaration requires exactly one body.");
+            }
+            implementation.AddImplementedSymbol(function);
+        }
+
+        void ValidateSeparateResult(SemanticSymbol function)
+        {
+            if (function.Implementation is not SyntaxNode implementation)
+            {
+                return;
+            }
+            SemanticType result = analysis.ScalarType(ScalarKind.Unit);
+            for (int i = 1; i < implementation.ChildCount(); i += 1)
+            {
+                SyntaxNode child = implementation.ChildAt(i);
+                if (child.Kind == SyntaxKind.ResultType)
+                {
+                    result = ReadType(child.ChildAt(0), function.FunctionScope!, true);
+                }
+                else if (child.Kind is not (SyntaxKind.Parameters or SyntaxKind.Block or SyntaxKind.Visibility))
+                {
+                    Unsupported(child);
+                }
+            }
+            if (result != function.Type)
+            {
+                Fail(implementation, "LYC342", "Implementation result type does not match its declaration.");
+            }
+        }
+
         void CheckSignature(SemanticSymbol function)
         {
             if (function.Declaration is null || completedSignatures.Contains(function))
@@ -278,13 +319,18 @@ internal sealed partial class Compilation
             SyntaxNode? implementation = function.Implementation;
             SyntaxNode? implementationParameters = implementation is null
                 ? null : ParametersOf(implementation);
-            // Separate bodies have their own parameter spellings. Keep the
+            // Separate bodies have distinct parameter symbols with matching names. Keep the
             // declaration environment alive for its typeof facts, but never put
-            // those names in the implementation body's lexical scope.
+            // those declaration symbols in the implementation body's lexical scope.
+            // Specialized contracts need the concrete type bindings. Their own
+            // parameter symbols still shadow the body parameters for typeof.
+            SemanticScope declarationParent = function.Specialization is null
+                ? function.Scope!
+                : scope;
             SemanticScope declarationScope = implementation is null
-                ? scope : new SemanticScope(analysis, function.Scope!);
-            // Keep declaration names distinct even when the implementation uses
-            // different lexical names. The signature types still come from Common.
+                ? scope : new SemanticScope(analysis, declarationParent);
+            // Track duplicate declaration names independently of the body's symbols.
+            // The signature types still come from the declaration contract.
             HashSet<string> declaredNames = new();
             for (int i = 1; i < declaration.ChildCount(); i += 1)
             {
@@ -305,11 +351,15 @@ internal sealed partial class Compilation
                         {
                             Fail(contract, "LYC302", "Duplicate or shadowing declared parameter.");
                         }
-                        // Resolve types outside parameter-local names. A renamed
-                        // implementation parameter cannot change a declared type.
+                        // Resolve signature types outside parameter-local bindings.
+                        // Declaration and body retain distinct symbols, but identical names.
                         var signature = ParameterType(contract, function, j);
                         SyntaxNode parameter = implementationParameters?.ChildAt(j) ?? contract;
                         string name = Text(parameter);
+                        if (name != contractName)
+                        {
+                            Fail(parameter, "LYC342", "Separate body parameter names must match the declaration.");
+                        }
                         if (implementationParameters is not null)
                         {
                             var supplied = ParameterType(parameter, function, j);
@@ -443,17 +493,102 @@ internal sealed partial class Compilation
             }
             // Collect every top-level name before signatures and bodies: forward
             // calls and shadowing checks must not depend on declaration order.
+            // Package scopes share builtins, not each other's declarations.
+            // Establish file membership before collecting declaration identities.
             foreach (SourceFile source in Sources)
             {
                 SyntaxNode root = source.SyntaxRoot() ?? throw new InvalidOperationException("Parse before checking.");
+                string packageName = "main";
+                if (root.ChildCount() != 0 && root.ChildAt(0).Kind == SyntaxKind.Package)
+                {
+                    SyntaxNode header = root.ChildAt(0);
+                    List<string> components = new();
+                    for (int index = 0; index < header.ChildCount(); index += 1)
+                    {
+                        components.Add(Text(header.ChildAt(index)));
+                    }
+                    packageName = string.Join(".", components);
+                }
+                SemanticPackage? package = analysis.FindPackage(packageName);
+                if (package is null)
+                {
+                    package = new SemanticPackage(analysis, packageName);
+                    package.AddScope(new SemanticScope(analysis, global));
+                }
+                package.AddSource(source);
+            }
+            // Aliases rename packages only. Validate after package collection, before
+            // any signature can use them; an unused conflicting alias is still invalid.
+            foreach (SourceFile source in Sources)
+            {
+                SyntaxNode root = source.SyntaxRoot()!;
+                HashSet<string> aliases = new(StringComparer.Ordinal);
+                for (int index = 0; index < root.ChildCount(); index += 1)
+                {
+                    SyntaxNode alias = root.ChildAt(index);
+                    if (alias.Kind != SyntaxKind.PackageAlias)
+                    {
+                        continue;
+                    }
+                    string localName = Text(alias.ChildAt(alias.ChildCount() - 1));
+                    if (!aliases.Add(localName))
+                    {
+                        Fail(alias, "LYC302", "Duplicate package alias.");
+                    }
+                    if (analysis.HasPackageQualifier(localName))
+                    {
+                        Fail(alias, "LYC302", "Package alias conflicts with a package qualifier.");
+                    }
+                    if (analysis.FindPackage(AliasTarget(alias)) is null)
+                    {
+                        Fail(alias, "LYC301", "Unknown package in alias.");
+                    }
+                }
+            }
+
+            // Register bodyless top-level contracts first so file order cannot
+            // choose whether the declaration or the body owns the signature.
+            foreach (SourceFile source in Sources)
+            {
+                SyntaxNode root = source.SyntaxRoot()!;
+                SemanticScope declarationScope = source.Package!.Scope!;
                 for (int i = 0; i < root.ChildCount(); i += 1)
                 {
                     SyntaxNode declaration = root.ChildAt(i);
+                    if (declaration.Kind != SyntaxKind.Function || HasBlock(declaration))
+                    {
+                        continue;
+                    }
+                    SyntaxNode name = declaration.ChildAt(0);
+                    if (name.Kind != SyntaxKind.Name)
+                    {
+                        continue;
+                    }
+                    RefuseDuplicate(declarationScope, name, Text(name));
+                    SemanticSymbol function = new(
+                        declarationScope, declaration, Text(name), SymbolKind.Function,
+                        analysis.ScalarType(ScalarKind.Unit), false);
+                    functions.Add(function);
+                }
+            }
+
+            foreach (SourceFile source in Sources)
+            {
+                SyntaxNode root = source.SyntaxRoot() ?? throw new InvalidOperationException("Parse before checking.");
+                SemanticScope declarationScope = source.Package!.Scope!;
+                for (int i = 0; i < root.ChildCount(); i += 1)
+                {
+                    SyntaxNode declaration = root.ChildAt(i);
+                    if (declaration.Kind is SyntaxKind.Package or SyntaxKind.Import
+                        or SyntaxKind.PackageAlias)
+                    {
+                        continue;
+                    }
                     if (declaration.Kind == SyntaxKind.Interface)
                     {
                         string interfaceName = Text(declaration);
-                        RefuseDuplicate(global, declaration, interfaceName);
-                        SemanticSymbol template = new(global, declaration, interfaceName,
+                        RefuseDuplicate(declarationScope, declaration, interfaceName);
+                        SemanticSymbol template = new(declarationScope, declaration, interfaceName,
                             SymbolKind.Interface, null, false);
                         multiClassTemplates.Add(template);
                         continue;
@@ -466,8 +601,8 @@ internal sealed partial class Compilation
                     if (declaration.Kind == SyntaxKind.Enum)
                     {
                         string enumName = Text(declaration);
-                        RefuseDuplicate(global, declaration, enumName);
-                        SemanticSymbol enumeration = new(global, declaration, enumName,
+                        RefuseDuplicate(declarationScope, declaration, enumName);
+                        SemanticSymbol enumeration = new(declarationScope, declaration, enumName,
                             SymbolKind.Enum, null, false);
                         SemanticScope members = new(enumeration);
                         enumerations.Add(enumeration);
@@ -480,8 +615,8 @@ internal sealed partial class Compilation
                     if (declaration.Kind == SyntaxKind.Struct)
                     {
                         string structName = Text(declaration);
-                        RefuseDuplicate(global, declaration, structName);
-                        SemanticSymbol structure = new(global, declaration, structName,
+                        RefuseDuplicate(declarationScope, declaration, structName);
+                        SemanticSymbol structure = new(declarationScope, declaration, structName,
                             SymbolKind.Struct, null, false);
                         _ = new SemanticScope(structure);
                         structs.Add(structure);
@@ -490,26 +625,68 @@ internal sealed partial class Compilation
                     if (declaration.Kind == SyntaxKind.Class)
                     {
                         string className = Text(declaration);
-                        RefuseDuplicate(global, declaration, className);
-                        SemanticSymbol classSymbol = new(global, declaration, className,
-                            SymbolKind.Class, null, false);
-                        _ = new SemanticScope(classSymbol);
-                        classes.Add(classSymbol);
+                        SemanticSymbol? classSymbol = declarationScope.Lookup(className);
+                        if (classSymbol is not null)
+                        {
+                            if (classSymbol.Kind != SymbolKind.Class ||
+                                !ReferenceEquals(classSymbol.Scope, declarationScope))
+                            {
+                                RefuseDuplicate(declarationScope, declaration, className);
+                            }
+                            // Every contribution states the same ownership policy.
+                            // Validate before attachment so file order cannot choose
+                            // countedness or leave a conflicting declaration linked.
+                            bool countedContribution = false;
+                            for (int childIndex = 0; childIndex < declaration.ChildCount(); childIndex += 1)
+                            {
+                                SyntaxNode child = declaration.ChildAt(childIndex);
+                                if (child.Kind == SyntaxKind.Modifier && Text(child) == "value")
+                                {
+                                    countedContribution = true;
+                                }
+                            }
+                            if (classSymbol.IsCountedClass() != countedContribution)
+                            {
+                                Fail(declaration, "LYC302", "Class contributions must consistently declare value class or class.");
+                            }
+                            declaration.AddDeclaredSymbol(classSymbol);
+                        }
+                        else
+                        {
+                            classSymbol = new SemanticSymbol(declarationScope, declaration, className,
+                                SymbolKind.Class, null, false);
+                            _ = new SemanticScope(classSymbol);
+                            classes.Add(classSymbol);
+                        }
                         continue;
                     }
                     if (declaration.Kind != SyntaxKind.Function)
                     {
                         Unsupported(declaration);
                     }
+                    if (declaration.DeclaredSymbol is not null)
+                    {
+                        // The preceding pass already registered this contract.
+                        continue;
+                    }
                     SyntaxNode nameNode = declaration.ChildAt(0);
+                    SemanticSymbol? contract = nameNode.Kind == SyntaxKind.Name
+                        ? declarationScope.Lookup(Text(nameNode)) : null;
+                    if (contract is not null && ReferenceEquals(contract.Scope, declarationScope)
+                        && contract.Kind == SymbolKind.Function
+                        && contract.Declaration is not null && !HasBlock(contract.Declaration))
+                    {
+                        implementations.Add(declaration);
+                        continue;
+                    }
                     if (nameNode.Kind != SyntaxKind.Name)
                     {
                         implementations.Add(declaration);
                         continue;
                     }
                     string name = Text(nameNode);
-                    RefuseDuplicate(global, nameNode, name);
-                    SemanticSymbol function = new(global, declaration, name, SymbolKind.Function, analysis.ScalarType(ScalarKind.Unit), false);
+                    RefuseDuplicate(declarationScope, nameNode, name);
+                    SemanticSymbol function = new(declarationScope, declaration, name, SymbolKind.Function, analysis.ScalarType(ScalarKind.Unit), false);
                     functions.Add(function);
                 }
             }
@@ -560,8 +737,15 @@ internal sealed partial class Compilation
                         functions.Add(method);
                         continue;
                     }
+                    // Visibility is trailing metadata, not a default expression.
+                    int fieldContentCount = field.ChildCount();
+                    if (fieldContentCount > 0 &&
+                        field.ChildAt(fieldContentCount - 1).Kind == SyntaxKind.Visibility)
+                    {
+                        fieldContentCount -= 1;
+                    }
                     // Defaults have their own declaration-scoped execution context.
-                    if (field.Kind != SyntaxKind.Field || field.ChildCount() is < 1 or > 2)
+                    if (field.Kind != SyntaxKind.Field || fieldContentCount is < 1 or > 2)
                     {
                         Unsupported(field);
                     }
@@ -576,7 +760,7 @@ internal sealed partial class Compilation
                         members, allowStructs: true);
                     SemanticSymbol symbol = new(members, field, name,
                         SymbolKind.Field, type, true, isReference: reference);
-                    if (field.ChildCount() == 2)
+                    if (fieldContentCount == 2)
                     {
                         _ = new SemanticScope(symbol);
                     }
@@ -620,47 +804,58 @@ internal sealed partial class Compilation
             // of method bodies. Their declarations retain normal syntax backlinks.
             foreach (SemanticSymbol classSymbol in classes)
             {
-                SyntaxNode declaration = classSymbol.Declaration!;
                 SemanticScope members = classSymbol.MemberScope!;
-                for (int i = 0; i < declaration.ChildCount(); i += 1)
+                foreach (SyntaxNode declaration in classSymbol.Declarations)
                 {
-                    SyntaxNode member = declaration.ChildAt(i);
-                    if (member.Kind == SyntaxKind.Modifier && Text(member) == "value")
+                    for (int i = 0; i < declaration.ChildCount(); i += 1)
                     {
-                        continue;
-                    }
-                    if (member.Kind == SyntaxKind.Field)
-                    {
-                        if (member.ChildCount() != 1)
+                        SyntaxNode member = declaration.ChildAt(i);
+                        if (member.Kind == SyntaxKind.Visibility)
+                        {
+                            continue;
+                        }
+                        if (member.Kind == SyntaxKind.Modifier && Text(member) == "value")
+                        {
+                            continue;
+                        }
+                        if (member.Kind == SyntaxKind.Field)
+                        {
+                            int fieldContentCount = member.ChildCount();
+                            if (member.ChildAt(fieldContentCount - 1).Kind == SyntaxKind.Visibility)
+                            {
+                                fieldContentCount -= 1;
+                            }
+                            if (fieldContentCount != 1)
+                            {
+                                Unsupported(member);
+                            }
+                            string fieldName = Text(member);
+                            RefuseDuplicate(members, member, fieldName);
+                            SemanticType fieldType = ReadType(member.ChildAt(0), members);
+                            // Preserve the current representation admissions here.
+                            // Persistent handle safety is checked after all relationship
+                            // contributions exist, using their actual participant bindings.
+                            if ((fieldType.Class is not null && fieldType.ArrayDepth > 0)
+                                || fieldType == analysis.ScalarType(ScalarKind.Unit))
+                            {
+                                Unsupported(member);
+                            }
+                            _ = new SemanticSymbol(members, member, fieldName,
+                                SymbolKind.Field, fieldType, true);
+                            continue;
+                        }
+                        if (member.Kind != SyntaxKind.Function
+                            || member.ChildAt(0).Kind != SyntaxKind.Name)
                         {
                             Unsupported(member);
                         }
-                        string fieldName = Text(member);
-                        RefuseDuplicate(members, member, fieldName);
-                        SemanticType fieldType = ReadType(member.ChildAt(0), members);
-                        // Preserve the current representation admissions here.
-                        // Persistent handle safety is checked after all relationship
-                        // contributions exist, using their actual participant bindings.
-                        if ((fieldType.Class is not null && fieldType.ArrayDepth > 0)
-                            || fieldType == analysis.ScalarType(ScalarKind.Unit))
-                        {
-                            Unsupported(member);
-                        }
-                        _ = new SemanticSymbol(members, member, fieldName,
-                            SymbolKind.Field, fieldType, true);
-                        continue;
+                        SyntaxNode methodName = member.ChildAt(0);
+                        string name = Text(methodName);
+                        RefuseDuplicate(members, methodName, name);
+                        SemanticSymbol method = new(members, member, name,
+                            SymbolKind.Function, analysis.ScalarType(ScalarKind.Unit), false);
+                        functions.Add(method);
                     }
-                    if (member.Kind != SyntaxKind.Function
-                        || member.ChildAt(0).Kind != SyntaxKind.Name)
-                    {
-                        Unsupported(member);
-                    }
-                    SyntaxNode methodName = member.ChildAt(0);
-                    string name = Text(methodName);
-                    RefuseDuplicate(members, methodName, name);
-                    SemanticSymbol method = new(members, member, name,
-                        SymbolKind.Function, analysis.ScalarType(ScalarKind.Unit), false);
-                    functions.Add(method);
                 }
             }
             // Bindings are admitted after ordinary members, so contributions
@@ -742,24 +937,36 @@ internal sealed partial class Compilation
             foreach (SyntaxNode implementation in implementations)
             {
                 SyntaxNode name = implementation.ChildAt(0);
+                if (name.Kind == SyntaxKind.Name)
+                {
+                    SemanticSymbol function = implementation.Source!.Package!.Scope!.Lookup(Text(name))!;
+                    AttachSeparateBody(implementation, function);
+                    continue;
+                }
                 if (name.Kind != SyntaxKind.Member || name.ChildCount() != 1
                     || name.ChildAt(0).Kind != SyntaxKind.Name)
                 {
                     Unsupported(name);
                 }
-                SemanticSymbol? owner = global.Lookup(Text(name.ChildAt(0)));
+                SemanticSymbol? owner = implementation.Source!.Package!.Scope!.Lookup(Text(name.ChildAt(0)));
                 SemanticSymbol? method = owner?.MemberScope?.LookupMember(Text(name));
-                if (owner?.Kind != SymbolKind.Struct || method?.Kind != SymbolKind.Function)
+                if ((owner?.Kind != SymbolKind.Struct && owner?.Kind != SymbolKind.Class) ||
+                    method?.Kind != SymbolKind.Function)
                 {
-                    Fail(name, "LYC342", "A separate body must implement a declared struct method.");
+                    Fail(name, "LYC342", "A separate body must implement a declared struct or class method.");
                 }
-                if (method!.Implementation is not null || HasBlock(method.Declaration!)
-                    || !HasBlock(implementation))
-                {
-                    Fail(implementation, "LYC342", "A declared method requires exactly one body.");
-                }
-                implementation.AddImplementedSymbol(method);
+                AttachSeparateBody(implementation, method!);
             }
+            // Missing bodies are rejected even for uncalled ordinary functions.
+            foreach (SemanticSymbol function in functions)
+            {
+                SyntaxNode? bodySyntax = function.BodySyntax();
+                if (bodySyntax is null || !HasBlock(bodySyntax))
+                {
+                    Fail(function.Declaration!, "LYC342", "A callable declaration requires exactly one body.");
+                }
+            }
+
             // Templates retain one source-visible declaration. Only concrete
             // bodies enter the ordinary signature/checking queue.
             foreach (SemanticSymbol template in functions)
@@ -768,12 +975,62 @@ internal sealed partial class Compilation
                 {
                     continue;
                 }
-                if (template.Scope!.MemberOwner is not null || template.Implementation is not null)
+                if (template.Scope!.MemberOwner is not null)
                 {
                     Unsupported(template.Declaration!);
                 }
                 CheckGeneratorSyntax(template);
                 HashSet<string> names = ValidateGenericParameters(template);
+                if (template.Implementation is SyntaxNode implementation)
+                {
+                    SyntaxNode contractTypes = parameters;
+                    SyntaxNode? bodyTypes = null;
+                    for (int child = 0; child < implementation.ChildCount(); child += 1)
+                    {
+                        if (implementation.ChildAt(child).Kind == SyntaxKind.TypeParameters)
+                        {
+                            bodyTypes = implementation.ChildAt(child);
+                        }
+                    }
+                    if (bodyTypes is null || bodyTypes.ChildCount() != contractTypes.ChildCount())
+                    {
+                        Fail(implementation, "LYC342", "Separate body generic parameters do not match the declaration.");
+                    }
+                    for (int index = 0; index < contractTypes.ChildCount(); index += 1)
+                    {
+                        SyntaxNode bodyType = bodyTypes!.ChildAt(index);
+                        if (Text(contractTypes.ChildAt(index)) != Text(bodyType)
+                            || bodyType.ChildCount() != 0)
+                        {
+                            Fail(bodyType, "LYC342", "Separate body generic parameter does not match the declaration.");
+                        }
+                    }
+                    // Header obligations apply even to unused templates. Concrete
+                    // parameter/result types are checked when specialized.
+                    SyntaxNode contractParameters = ParametersOf(template.Declaration!);
+                    SyntaxNode bodyParameters = ParametersOf(implementation);
+                    if (contractParameters.ChildCount() != bodyParameters.ChildCount())
+                    {
+                        Fail(implementation, "LYC342", "Separate body parameter count does not match the declaration.");
+                    }
+                    for (int index = 0; index < contractParameters.ChildCount(); index += 1)
+                    {
+                        SyntaxNode contractParameter = contractParameters.ChildAt(index);
+                        SyntaxNode bodyParameter = bodyParameters.ChildAt(index);
+                        if (contractParameter.ChildCount() != 1 || bodyParameter.ChildCount() != 1)
+                        {
+                            Fail(bodyParameter, "LYC342", "Separate body parameter shape does not match the declaration.");
+                        }
+                        SyntaxNode contractType = contractParameter.ChildAt(0);
+                        SyntaxNode bodyType = bodyParameter.ChildAt(0);
+                        bool contractReference = contractType.Kind == SyntaxKind.TypePrefix && Text(contractType) == "ref";
+                        bool bodyReference = bodyType.Kind == SyntaxKind.TypePrefix && Text(bodyType) == "ref";
+                        if (Text(contractParameter) != Text(bodyParameter) || contractReference != bodyReference)
+                        {
+                            Fail(bodyParameter, "LYC342", "Separate body parameter name or reference mode does not match the declaration.");
+                        }
+                    }
+                }
                 for (int index = 0; index < ParametersOf(template.Declaration!).ChildCount(); index += 1)
                 {
                     SyntaxNode parameter = ParametersOf(template.Declaration!).ChildAt(index);
@@ -801,27 +1058,7 @@ internal sealed partial class Compilation
                 {
                     Fail(function.Declaration!, "LYC343", "Function results must not contain borrowed references.");
                 }
-                if (function.Implementation is not SyntaxNode implementation)
-                {
-                    continue;
-                }
-                SemanticType result = analysis.ScalarType(ScalarKind.Unit);
-                for (int i = 1; i < implementation.ChildCount(); i += 1)
-                {
-                    SyntaxNode child = implementation.ChildAt(i);
-                    if (child.Kind == SyntaxKind.ResultType)
-                    {
-                        result = ReadType(child.ChildAt(0), function.FunctionScope!, true);
-                    }
-                    else if (child.Kind is not (SyntaxKind.Parameters or SyntaxKind.Block or SyntaxKind.Visibility))
-                    {
-                        Unsupported(child);
-                    }
-                }
-                if (result != function.Type)
-                {
-                    Fail(implementation, "LYC342", "Implementation result type does not match its declaration.");
-                }
+                ValidateSeparateResult(function);
             }
             // Receiver identity comes from the actual member-scope parent.
             // Constructor bodies return unit; construction expressions will
@@ -879,11 +1116,21 @@ internal sealed partial class Compilation
                         "An infallible constructor body must return unit.");
                 }
             }
-            SemanticSymbol? main = global.Lookup("main");
-            SyntaxNode first = Sources[0].SyntaxRoot()!;
+            // The driver selects the default package for directory programs. Direct
+            // model callers and single-file programs retain the first file's package.
+            SyntaxNode? first = Sources.Count == 0 ? null : Sources[0].SyntaxRoot();
+            analysis.EntryPackageName = entryPackageName
+                ?? (Sources.Count == 0 ? "main" : Sources[0].Package!.Name);
+            SemanticSymbol? main = analysis.FindPackage(analysis.EntryPackageName)
+                ?.Scope?.LookupMember("main");
             if (executable && (main is null || main.Kind != SymbolKind.Function))
             {
-                Fail(first, "LYC305", "Executable requires a main function.");
+                if (Sources.Count == 0)
+                {
+                    throw new SemanticFailure(new Diagnostic(
+                        "<program>", "LYC305", "Executable requires a main function.", 0, 1, 1));
+                }
+                Fail(Sources[0].SyntaxRoot()!, "LYC305", "Executable requires a main function.");
             }
             if (executable && (main!.GenericParameters() is not null
                 || main.FunctionScope!.ParameterCount() != 0 || main.Type != analysis.ScalarType(ScalarKind.Unit)))
@@ -1001,7 +1248,8 @@ internal sealed partial class Compilation
                 if (type.Kind == SemanticTypeKind.Union
                     && !SemanticTypes.SupportsUnionStorage(type, out SemanticSymbol? field))
                 {
-                    Fail(field?.Declaration ?? first, "LYC306",
+                    Fail(field?.Declaration ?? first
+                        ?? throw new InvalidOperationException("A stored field requires source syntax."), "LYC306",
                         "Union payload storage cannot contain references or unsupported value fields.");
                 }
             }
@@ -4272,7 +4520,7 @@ internal sealed partial class Compilation
                 SyntaxNode iterable = node.ChildAt(1).ChildAt(0);
                 SyntaxNode? arrayCallee = iterable.Kind == SyntaxKind.Call ? iterable.ChildAt(0) : null;
                 SyntaxNode? arrayName = arrayCallee?.Kind == SyntaxKind.Generic ? arrayCallee.ChildAt(0) : arrayCallee;
-                SemanticSymbol? arrayProducer = arrayName?.Kind == SyntaxKind.Name ? scope.Lookup(Text(arrayName)) : null;
+                SemanticSymbol? arrayProducer = arrayName?.Kind == SyntaxKind.Name ? scope.LookupVisible(Text(arrayName), arrayName.Source) : null;
                 if (arrayProducer?.GeneratorYieldSyntax() is null)
                 {
                     CheckArrayFor(node, scope, caller);
@@ -4300,7 +4548,7 @@ internal sealed partial class Compilation
             {
                 Unsupported(callee);
             }
-            SemanticSymbol? producer = scope.Lookup(Text(name));
+            SemanticSymbol? producer = scope.LookupVisible(Text(name), name.Source);
             if (producer is null || producer.Kind != SymbolKind.Function
                 || producer.GeneratorYieldSyntax() is null)
             {
@@ -4764,7 +5012,7 @@ internal sealed partial class Compilation
                         {
                             continue;
                         }
-                        if (scope.Lookup(name) is null)
+                        if (scope.LookupVisible(name, pattern.Source) is null)
                         {
                             Fail(pattern, "LYC301", $"Unknown type '{name}'.");
                         }
@@ -4930,28 +5178,32 @@ internal sealed partial class Compilation
             void CheckPatternQualifier(SyntaxNode name, SemanticSymbol owner)
             {
                 SyntaxNode qualifier = name.ChildAt(0);
-                SemanticSymbol? selected = null;
-                if (qualifier.Kind == SyntaxKind.Name)
+                SyntaxNode enumName = qualifier.Kind == SyntaxKind.Generic
+                    ? qualifier.ChildAt(0) : qualifier;
+                bool packageQualifier = false;
+                SemanticSymbol? selected = enumName.Kind == SyntaxKind.Name
+                    ? scope.LookupVisible(Text(enumName), enumName.Source)
+                    : ResolveQualifiedDeclaration(enumName, scope, out packageQualifier);
+                if (packageQualifier && selected is null)
                 {
-                    selected = scope.Lookup(Text(qualifier));
-                    if (selected is not null
-                        && (selected == owner || selected == owner.Specialization?.Template))
-                    {
-                        return;
-                    }
+                    Fail(enumName, "LYC301", "Unknown or inaccessible qualified enumeration.");
                 }
-                else if (qualifier.Kind == SyntaxKind.Generic
-                    && qualifier.ChildCount() == 2 && qualifier.ChildAt(0).Kind == SyntaxKind.Name)
+                if (qualifier.Kind == SyntaxKind.Generic)
                 {
-                    SemanticSymbol? template = scope.Lookup(Text(qualifier.ChildAt(0)));
-                    if (template?.Kind == SymbolKind.Enum && template.GenericParameters() is not null)
+                    if (qualifier.ChildCount() == 2 && selected?.Kind == SymbolKind.Enum
+                        && selected.GenericParameters() is not null)
                     {
-                        selected = SpecializeEnum(template, qualifier, scope).Declaration;
+                        selected = SpecializeEnum(selected, qualifier, scope).Declaration;
                         if (selected == owner)
                         {
                             return;
                         }
                     }
+                }
+                else if (selected is not null
+                    && (selected == owner || selected == owner.Specialization?.Template))
+                {
+                    return;
                 }
                 Fail(name, "LYC304", "Pattern names a different enum type.");
             }
@@ -5601,7 +5853,8 @@ internal sealed partial class Compilation
                 Unsupported(implementation);
             }
             SyntaxNode name = implementation.ChildAt(0);
-            SemanticSymbol? template = global.Lookup(Text(name));
+            SemanticScope declarationScope = implementation.Source!.Package!.Scope!;
+            SemanticSymbol? template = declarationScope.LookupVisible(Text(name), name.Source);
             if (template?.Kind != SymbolKind.Interface)
             {
                 Fail(name, "LYC301", $"Unknown multi-class interface '{Text(name)}'.");
@@ -5634,7 +5887,7 @@ internal sealed partial class Compilation
                     label = Text(argument);
                     typeSyntax = argument.ChildAt(0);
                 }
-                SemanticType type = ReadType(typeSyntax, global);
+                SemanticType type = ReadType(typeSyntax, declarationScope);
                 // Class navigation follows nullable wrappers. Participant admission
                 // instead requires the concrete nominal identity itself.
                 if (type.Kind != SemanticTypeKind.Nominal || type.Class is null)
@@ -5839,7 +6092,7 @@ internal sealed partial class Compilation
                         children += 1;
                     }
                     string name = Text(parameter);
-                    if (participants.ContainsKey(name) || global.Lookup(name) is not null)
+                    if (participants.ContainsKey(name) || template.Scope!.Lookup(name) is not null)
                     {
                         Fail(parameter, "LYC302", "Duplicate or shadowing participant name.");
                     }
@@ -6213,7 +6466,7 @@ internal sealed partial class Compilation
                 path.Add(root);
                 root = root.ChildAt(0);
             }
-            SemanticSymbol? self = root.Kind == SyntaxKind.Name ? scope.Lookup(Text(root)) : null;
+            SemanticSymbol? self = root.Kind == SyntaxKind.Name ? scope.LookupVisible(Text(root), root.Source) : null;
             if (!IsConstructingSelf(self))
             {
                 return null;
@@ -6288,6 +6541,10 @@ internal sealed partial class Compilation
             {
                 Fail(node, "LYC329", $"No field '{Text(node)}' exists on {SemanticTypes.Name(receiverType)}.");
             }
+            if (!field!.IsDeclarationAccessible(node.Source))
+            {
+                Fail(node, "LYC301", "Unknown or inaccessible field.");
+            }
             if (!unevaluated && read && IsConstructingSelf(receiverSymbol) && !definitelyAssigned.Contains(field!))
             {
                 Fail(node, "LYC328", $"Field '{field!.Name}' is not definitely initialized.");
@@ -6322,7 +6579,7 @@ internal sealed partial class Compilation
             // Selection has already been checked: reuse its authoritative field
             // identity rather than checking the receiver again or looking up a name.
             SemanticSymbol? symbol = root.Kind == SyntaxKind.Member
-                ? root.Fact!.Symbol : scope.Lookup(Text(root));
+                ? root.Fact!.Symbol : scope.LookupVisible(Text(root), root.Source);
             if (symbol is null)
             {
                 Fail(root, "LYC301", $"Unknown name '{Text(root)}'.");
@@ -6388,7 +6645,7 @@ internal sealed partial class Compilation
             {
                 Unsupported(node);
             }
-            SemanticSymbol? symbol = scope.Lookup(Text(target));
+            SemanticSymbol? symbol = scope.LookupVisible(Text(target), target.Source);
             if (symbol is null)
             {
                 Fail(target, "LYC301", $"Unknown name '{Text(target)}'.");
@@ -6553,6 +6810,93 @@ internal sealed partial class Compilation
         // Value signatures, local annotations and struct fields admit structs.
         // Class fields remain separately gated. Recursive calls preserve the
         // caller's admission; this does not grant an array-growth default.
+        string AliasTarget(SyntaxNode alias)
+        {
+            List<string> components = new();
+            for (int index = 0; index < alias.ChildCount() - 1; index += 1)
+            {
+                components.Add(Text(alias.ChildAt(index)));
+            }
+            return string.Join(".", components);
+        }
+
+        // Resolve an existing canonical declaration, never a copied alias symbol.
+        // Qualification changes naming, not module availability or privacy.
+        SemanticSymbol? ResolveTypeDeclaration(SyntaxNode name, SemanticScope scope)
+        {
+            if (name.Kind == SyntaxKind.TypeName)
+            {
+                return scope.LookupVisible(Text(name), name.Source);
+            }
+            return ResolveQualifiedDeclaration(name, scope, out _);
+        }
+
+        // Type and expression qualification share canonical identity and access
+        // checks. Recognition is separate from permission: a denied package
+        // member must never fall back to runtime receiver dispatch.
+        SemanticSymbol? ResolveQualifiedDeclaration(SyntaxNode name, SemanticScope scope,
+            out bool packageQualifier)
+        {
+            packageQualifier = false;
+            if (name.Kind is not (SyntaxKind.TypeMember or SyntaxKind.Member))
+            {
+                return null;
+            }
+            List<string> components = new();
+            SyntaxNode component = name;
+            while (component.Kind is SyntaxKind.TypeMember or SyntaxKind.Member)
+            {
+                components.Add(Text(component));
+                component = component.ChildAt(0);
+            }
+            if (component.Kind is not (SyntaxKind.TypeName or SyntaxKind.Name))
+            {
+                return null;
+            }
+            components.Add(Text(component));
+            components.Reverse();
+            string memberName = components[^1];
+            components.RemoveAt(components.Count - 1);
+            string packageName = string.Join(".", components);
+            SourceFile source = name.Source!;
+            SyntaxNode root = source.SyntaxRoot()!;
+            // An alias names a complete package, not a prefix substitution rule.
+            if (components.Count == 1)
+            {
+                for (int index = 0; index < root.ChildCount(); index += 1)
+                {
+                    SyntaxNode alias = root.ChildAt(index);
+                    if (alias.Kind == SyntaxKind.PackageAlias &&
+                        Text(alias.ChildAt(alias.ChildCount() - 1)) == packageName)
+                    {
+                        packageName = AliasTarget(alias);
+                        break;
+                    }
+                }
+            }
+            SemanticPackage? package = analysis.FindPackage(packageName);
+            packageQualifier = package is not null;
+            if (packageQualifier && name.Kind == SyntaxKind.Member &&
+                scope.LookupVisible(components[0], source) is not null)
+            {
+                Fail(name, "LYC302", "Qualifier names both a package and a lexical declaration.");
+            }
+            SemanticSymbol? symbol = package?.Scope?.LookupMember(memberName);
+            if (symbol is null)
+            {
+                return null;
+            }
+            if (symbol.Declaration is null)
+            {
+                throw new InvalidOperationException("Qualified declaration has no syntax.");
+            }
+            if (!symbol.IsDeclarationAccessible(source))
+            {
+                return null;
+            }
+            return symbol;
+        }
+
         SemanticType ReadType(SyntaxNode node, SemanticScope scope, bool allowStructs = false)
         {
             if (node.Kind == SyntaxKind.UnionType)
@@ -6633,8 +6977,11 @@ internal sealed partial class Compilation
             if (node.Kind == SyntaxKind.TypeApplication)
             {
                 SyntaxNode name = node.ChildAt(0);
-                SemanticSymbol? template = name.Kind == SyntaxKind.TypeName
-                    ? scope.Lookup(Text(name)) : null;
+                SemanticSymbol? template = ResolveTypeDeclaration(name, scope);
+                if (template is null)
+                {
+                    Fail(name, "LYC301", "Unknown or inaccessible type.");
+                }
                 if (template?.Kind != SymbolKind.Enum)
                 {
                     Unsupported(node);
@@ -6645,9 +6992,9 @@ internal sealed partial class Compilation
                 }
                 return SpecializeEnum(template, node, scope);
             }
-            if (node.Kind == SyntaxKind.TypeName)
+            if (node.Kind is SyntaxKind.TypeName or SyntaxKind.TypeMember)
             {
-                SemanticSymbol? symbol = scope.Lookup(Text(node));
+                SemanticSymbol? symbol = ResolveTypeDeclaration(node, scope);
                 if (symbol is null)
                 {
                     Fail(node, "LYC301", $"Unknown type '{Text(node)}'.");
@@ -6662,7 +7009,7 @@ internal sealed partial class Compilation
                     {
                         return SpecializeEnum(symbol, node, scope);
                     }
-                    if (node.ChildCount() != 0)
+                    if (node.Kind == SyntaxKind.TypeName && node.ChildCount() != 0)
                     {
                         Fail(node, "LYC303", "A nongeneric enum takes no type arguments.");
                     }
@@ -6782,7 +7129,7 @@ internal sealed partial class Compilation
             for (int index = 0; index < declaration.ChildCount(); index += 1)
             {
                 SyntaxNode variant = declaration.ChildAt(index);
-                if (variant.Kind == SyntaxKind.TypeParameters)
+                if (variant.Kind is SyntaxKind.TypeParameters or SyntaxKind.Visibility)
                 {
                     continue;
                 }
@@ -6823,9 +7170,15 @@ internal sealed partial class Compilation
             SyntaxNode declaration = enumeration.Declaration!;
             SemanticScope members = enumeration.MemberScope!;
             SemanticType enumType = analysis.EnumType(enumeration);
+            int variantCount = 0;
             for (int variantIndex = 0; variantIndex < declaration.ChildCount(); variantIndex += 1)
             {
                 SyntaxNode variant = declaration.ChildAt(variantIndex);
+                if (variant.Kind == SyntaxKind.Visibility)
+                {
+                    continue;
+                }
+                variantCount += 1;
                 // Concrete clones omit the template type-parameter header.
                 if (variant.Kind != SyntaxKind.Variant
                     || variant.ChildCount() > 1
@@ -6838,7 +7191,7 @@ internal sealed partial class Compilation
                     SymbolKind.Variant, enumType, false);
                 _ = new SemanticScope(variantSymbol);
             }
-            if (declaration.ChildCount() == 0)
+            if (variantCount == 0)
             {
                 Fail(declaration, "LYC304", "An enum must declare at least one variant.");
             }
@@ -7106,7 +7459,7 @@ internal sealed partial class Compilation
                 }
                 if (node.Kind == SyntaxKind.Record)
                 {
-                    SemanticSymbol? declaration = scope.Lookup(Text(node.ChildAt(0)));
+                    SemanticSymbol? declaration = scope.LookupVisible(Text(node.ChildAt(0)), node.ChildAt(0).Source);
                     if (declaration?.Kind == SymbolKind.Struct)
                     {
                         hint = analysis.StructType(declaration);
@@ -7128,7 +7481,10 @@ internal sealed partial class Compilation
                             ? memberScope.LookupMember(Text(node))
                             : views[node.ChildAt(0)]?.FindMember(Text(node))
                                 ?? owner.Declaration?.MemberScope?.LookupMember(Text(node));
-                        if (field?.Kind == SymbolKind.Field)
+                        // Preview must not expose an inaccessible field. The
+                        // ordinary checker supplies the located diagnostic.
+                        if (field?.Kind == SymbolKind.Field &&
+                            field.IsDeclarationAccessible(node.Source))
                         {
                             hint = field.Type;
                             view = field.ParticipantView;
@@ -7248,7 +7604,7 @@ internal sealed partial class Compilation
                     // present unknown local must not fall back to an outer name.
                     if (locals is null || !locals.TryGetValue(Text(node), out hint))
                     {
-                        SemanticSymbol? symbol = scope.Lookup(Text(node));
+                        SemanticSymbol? symbol = scope.LookupVisible(Text(node), node.Source);
                         if (symbol?.Kind is SymbolKind.Local or SymbolKind.Parameter)
                         {
                             hint = symbol.Type;
@@ -7268,7 +7624,8 @@ internal sealed partial class Compilation
                             ? memberNamespace.LookupMember(Text(member))
                             : views[receiverNode]?.FindMember(Text(member))
                                 ?? owner.Declaration?.MemberScope?.LookupMember(Text(member));
-                        if (method?.Kind == SymbolKind.Function)
+                        if (method?.Kind == SymbolKind.Function &&
+                            method.IsDeclarationAccessible(member.Source))
                         {
                             hint = method.Type;
                             view = method.ParticipantView;
@@ -7277,7 +7634,7 @@ internal sealed partial class Compilation
                 }
                 else if (node.Kind == SyntaxKind.Call && node.ChildAt(0).Kind == SyntaxKind.Name)
                 {
-                    SemanticSymbol? function = scope.Lookup(Text(node.ChildAt(0)));
+                    SemanticSymbol? function = scope.LookupVisible(Text(node.ChildAt(0)), node.ChildAt(0).Source);
                     if (function?.Kind == SymbolKind.Function)
                     {
                         hint = function.Type;
@@ -7470,6 +7827,12 @@ internal sealed partial class Compilation
                 if (field?.Kind != SymbolKind.Field)
                 {
                     Fail(initializer, "LYC329", $"No field '{Text(initializer)}' exists on {SemanticTypes.Name(type)}.");
+                }
+                // Explicit initialization is a caller's member access. The
+                // completeness pass below still includes inaccessible fields.
+                if (!field!.IsDeclarationAccessible(initializer.Source))
+                {
+                    Fail(initializer, "LYC301", $"Unknown or inaccessible field '{field.Name}'.");
                 }
                 if (!supplied.Add(field!))
                 {
@@ -7689,7 +8052,10 @@ internal sealed partial class Compilation
                 {
                     // Nominal application inference follows the actual template
                     // relationship, never a coincidentally equal name or layout.
-                    SemanticSymbol? expectedTemplate = declarationScope.Lookup(Text(syntax.ChildAt(0)));
+                    // Resolve in the declaration's source context, including its
+                    // package aliases; the caller's imports confer no authority here.
+                    SemanticSymbol? expectedTemplate = ResolveTypeDeclaration(
+                        syntax.ChildAt(0), declarationScope);
                     GenericSpecialization? instance = type.Kind == SemanticTypeKind.Nominal
                         ? type.Declaration?.Specialization : null;
                     SyntaxNode arguments = syntax.ChildAt(1);
@@ -7826,6 +8192,10 @@ internal sealed partial class Compilation
             SemanticSymbol function = new(template.Scope!, specialization.Root(), template.Name,
                 SymbolKind.Function, analysis.ScalarType(ScalarKind.Unit), false,
                 specialization: specialization);
+            if (specialization.ImplementationRoot is SyntaxNode implementation)
+            {
+                implementation.AddImplementedSymbol(function);
+            }
             SemanticScope scope = new(function);
             for (int index = 0; index < parameters.ChildCount(); index += 1)
             {
@@ -7840,6 +8210,7 @@ internal sealed partial class Compilation
                     specialization.BindingAt(index), false);
             }
             CheckSignature(function);
+            ValidateSeparateResult(function);
             if (SemanticTypes.HasContainedBorrows(function.Type!))
             {
                 Fail(function.Declaration!, "LYC343", "Function results must not contain borrowed references.");
@@ -7914,11 +8285,21 @@ internal sealed partial class Compilation
             if (name.Kind == SyntaxKind.Member && name.ChildAt(0).Kind == SyntaxKind.Generic)
             {
                 SyntaxNode qualifier = name.ChildAt(0);
-                if (qualifier.ChildCount() != 2 || qualifier.ChildAt(0).Kind != SyntaxKind.Name)
+                if (qualifier.ChildCount() != 2
+                    || qualifier.ChildAt(0).Kind is not (SyntaxKind.Name or SyntaxKind.Member))
                 {
                     return null;
                 }
-                SemanticSymbol? template = scope.Lookup(Text(qualifier.ChildAt(0)));
+                SyntaxNode enumName = qualifier.ChildAt(0);
+                bool packageQualifier = false;
+                SemanticSymbol? template = enumName.Kind == SyntaxKind.Name
+                    ? scope.LookupVisible(Text(enumName), enumName.Source)
+                    : ResolveQualifiedDeclaration(enumName, scope, out packageQualifier);
+                if (packageQualifier && template == null)
+                {
+                    Fail(enumName, "LYC301", "Unknown or inaccessible qualified enumeration.");
+                    return null;
+                }
                 if (template?.Kind != SymbolKind.Enum)
                 {
                     return null;
@@ -7931,9 +8312,21 @@ internal sealed partial class Compilation
                 // context must not silently replace an explicit specialization.
                 selectedOwner = SpecializeEnum(template, qualifier, scope).Declaration!;
             }
-            else if (name.Kind == SyntaxKind.Member && name.ChildAt(0).Kind == SyntaxKind.Name)
+            else if (name.Kind == SyntaxKind.Member
+                && name.ChildAt(0).Kind is SyntaxKind.Name or SyntaxKind.Member)
             {
-                selectedOwner = scope.Lookup(Text(name.ChildAt(0)));
+                SyntaxNode enumName = name.ChildAt(0);
+                // Resolve the enum identity with the same package access rules
+                // as a qualified type; the final component is its variant.
+                bool packageQualifier = false;
+                selectedOwner = enumName.Kind == SyntaxKind.Name
+                    ? scope.LookupVisible(Text(enumName), enumName.Source)
+                    : ResolveQualifiedDeclaration(enumName, scope, out packageQualifier);
+                if (packageQualifier && selectedOwner == null)
+                {
+                    Fail(enumName, "LYC301", "Unknown or inaccessible qualified enumeration.");
+                    return null;
+                }
                 if (selectedOwner?.Kind != SymbolKind.Enum)
                 {
                     return null;
@@ -7947,7 +8340,7 @@ internal sealed partial class Compilation
             }
             else
             {
-                if (name.Kind != SyntaxKind.Name || scope.Lookup(variantName) is not null)
+                if (name.Kind != SyntaxKind.Name || scope.LookupVisible(variantName, name.Source) is not null)
                 {
                     return null;
                 }
@@ -7965,6 +8358,10 @@ internal sealed partial class Compilation
                 // Arity and payload types must never break a name ambiguity.
                 foreach (SemanticSymbol enumeration in enumerations)
                 {
+                    if (!enumeration.IsLexicallyVisible(name.Source!))
+                    {
+                        continue;
+                    }
                     if (FindEnumVariantSyntax(enumeration, variantName) is null)
                     {
                         continue;
@@ -8074,8 +8471,14 @@ internal sealed partial class Compilation
                     if (name.Kind == SyntaxKind.Member)
                     {
                         SyntaxNode qualifier = name.ChildAt(0);
+                        bool packageQualifier = false;
                         SemanticSymbol? selectedEnum = qualifier.Kind == SyntaxKind.Name
-                            ? scope.Lookup(Text(qualifier)) : null;
+                            ? scope.LookupVisible(Text(qualifier), qualifier.Source)
+                            : ResolveQualifiedDeclaration(qualifier, scope, out packageQualifier);
+                        if (packageQualifier && selectedEnum is null)
+                        {
+                            Fail(qualifier, "LYC301", "Unknown or inaccessible qualified enumeration.");
+                        }
                         if (selectedEnum is null
                             || (selectedEnum != owner && selectedEnum != owner!.Specialization?.Template))
                         {
@@ -8402,7 +8805,7 @@ internal sealed partial class Compilation
                     _ = CheckField(node, scope, true);
                     return node.Fact!.Type;
                 case SyntaxKind.Name:
-                    resolved = scope.Lookup(Text(node));
+                    resolved = scope.LookupVisible(Text(node), node.Source);
                     if (resolved is null)
                     {
                         Fail(node, "LYC301", $"Unknown name '{Text(node)}'.");
@@ -8425,8 +8828,14 @@ internal sealed partial class Compilation
                     break;
                 case SyntaxKind.Call:
                     SyntaxNode callee = node.ChildAt(0);
-                    SemanticSymbol? variantConstructor = ResolveVariant(callee, scope, expectedType,
-                        out List<SemanticType>? inferredPayloadArguments, node);
+                    SyntaxNode qualifiedCallable = callee.Kind == SyntaxKind.Generic
+                        ? callee.ChildAt(0) : callee;
+                    SemanticSymbol? packageTarget = ResolveQualifiedDeclaration(
+                        qualifiedCallable, scope, out bool packageCall);
+                    List<SemanticType>? inferredPayloadArguments = null;
+                    SemanticSymbol? variantConstructor = packageCall ? null
+                        : ResolveVariant(callee, scope, expectedType,
+                            out inferredPayloadArguments, node);
                     if (variantConstructor is not null)
                     {
                         List<SemanticSymbol> payload = new(variantConstructor.MemberScope!.Fields());
@@ -8447,19 +8856,27 @@ internal sealed partial class Compilation
                         type = variantConstructor.Type!;
                         break;
                     }
-                    if (callee.Kind == SyntaxKind.Member)
+                    if (!packageCall && callee.Kind == SyntaxKind.Member)
                     {
                         SyntaxNode receiverNode = callee.ChildAt(0);
                         // A struct namespace is not a runtime receiver. Resolve its
                         // static function directly and retain the actual declaration.
                         SemanticSymbol? namespaceOwner = receiverNode.Kind == SyntaxKind.Name
-                            ? scope.Lookup(Text(receiverNode)) : null;
+                            ? scope.LookupVisible(Text(receiverNode), receiverNode.Source) : null;
+                        if (receiverNode.Kind == SyntaxKind.Name && namespaceOwner is null)
+                        {
+                            Fail(receiverNode, "LYC301", $"Unknown name '{Text(receiverNode)}'.");
+                        }
                         if (namespaceOwner?.Kind == SymbolKind.Struct)
                         {
                             SemanticSymbol? method = namespaceOwner.MemberScope!.LookupMember(Text(callee));
                             if (method?.Kind != SymbolKind.Function)
                             {
                                 Fail(callee, "LYC329", $"No static method '{Text(callee)}' exists on {namespaceOwner.Name}.");
+                            }
+                            if (!method!.IsDeclarationAccessible(callee.Source))
+                            {
+                                Fail(callee, "LYC301", $"Unknown or inaccessible method: {Text(callee)}");
                             }
                             if (method!.FunctionScope!.ParameterCount() > 0
                                 && method.FunctionScope.ParameterAt(0).Name == "self")
@@ -8492,6 +8909,10 @@ internal sealed partial class Compilation
                                 || method.FunctionScope.ParameterAt(0).Name != "self")
                             {
                                 Fail(callee, "LYC329", $"No instance method '{Text(callee)}' exists on {receiverOwner.Name}.");
+                            }
+                            if (!method!.IsDeclarationAccessible(callee.Source))
+                            {
+                                Fail(callee, "LYC301", $"Unknown or inaccessible method: {Text(callee)}");
                             }
                             SemanticSymbol self = method!.FunctionScope!.ParameterAt(0);
                             if (self.IsReference != referenceReceiver)
@@ -8551,6 +8972,10 @@ internal sealed partial class Compilation
                             {
                                 Fail(callee, "LYC332", "A final hook may only be invoked by generated destruction.");
                             }
+                            if (!method!.IsDeclarationAccessible(callee.Source))
+                            {
+                                Fail(callee, "LYC301", $"Unknown or inaccessible method: {Text(callee)}");
+                            }
                             CheckArguments(node, method!, scope, 1);
                             SemanticFact callFact = new(analysis, node, method!.Type!, method);
                             method.ParticipantView?.AddViewFact(callFact);
@@ -8597,11 +9022,12 @@ internal sealed partial class Compilation
                         return analysis.ScalarType(ScalarKind.Unit);
                     }
                     SyntaxNode callableName = callee.Kind == SyntaxKind.Generic ? callee.ChildAt(0) : callee;
-                    if (callableName.Kind != SyntaxKind.Name)
+                    if (!packageCall && callableName.Kind != SyntaxKind.Name)
                     {
                         Unsupported(callee);
                     }
-                    SemanticSymbol? target = scope.Lookup(Text(callableName));
+                    SemanticSymbol? target = packageCall ? packageTarget
+                        : scope.LookupVisible(Text(callableName), callableName.Source);
                     if (target is null)
                     {
                         Fail(callableName, "LYC301", $"Unknown name '{Text(callableName)}'.");
@@ -8613,6 +9039,12 @@ internal sealed partial class Compilation
                         if (target?.Kind != SymbolKind.Function)
                         {
                             Fail(callee, "LYC329", $"Class '{constructedClass.Name}' has no constructor.");
+                        }
+                        // Resolve access before specialization can inspect
+                        // arguments; the declaration, not its body, grants it.
+                        if (!target!.IsDeclarationAccessible(callee.Source))
+                        {
+                            Fail(callee, "LYC301", $"Unknown or inaccessible constructor '{target.Name}'.");
                         }
                     }
                     if (target!.Kind != SymbolKind.Function)

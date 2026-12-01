@@ -73,6 +73,17 @@ internal sealed partial class SemanticScope
         }
     }
 
+    internal partial SemanticSymbol? LookupVisible(string name, SourceFile? source)
+    {
+        if (source is null)
+        {
+            throw new InvalidOperationException("Source lookup requires live syntax.");
+        }
+
+        var symbol = Lookup(name);
+        return symbol is not null && symbol.IsLexicallyVisible(source) ? symbol : null;
+    }
+
     internal partial SemanticSymbol? LookupMember(string name)
     {
         foreach (SemanticSymbol symbol in Symbols)
@@ -123,6 +134,10 @@ internal sealed partial class SemanticScope
 
 internal sealed partial class SemanticSymbol
 {
+    internal partial SyntaxNode? Declaration
+    {
+        get { return Declarations.Count == 0 ? null : Declarations[0]; }
+    }
     internal partial SyntaxNode? BodySyntax()
     {
         return Implementation ?? Declaration;
@@ -326,10 +341,10 @@ internal sealed partial class SemanticSymbol
         {
             return null;
         }
-        for (int i = 0; i < Declaration.ChildCount(); i += 1)
+        // Later contributions are part of the same class, including its hook.
+        foreach (SemanticSymbol member in MemberScope!.Methods())
         {
-            SemanticSymbol? member = Declaration.ChildAt(i).DeclaredSymbol;
-            if (member is not null && member.IsFinalHook())
+            if (member.IsFinalHook())
             {
                 return member;
             }
@@ -484,7 +499,10 @@ internal sealed partial class SemanticSymbol
         NominalType?.Destroy();
         SetType(null);
         Implementation?.RemoveImplementedSymbol(this);
-        Declaration?.RemoveDeclaredSymbol(this);
+        while (Declarations.Count != 0)
+        {
+            Declarations[Declarations.Count - 1].RemoveDeclaredSymbol(this);
+        }
         // Removing a declaration invalidates its checked uses. Destroy facts,
         // not their syntax nodes, so no resolved reference survives this symbol.
         while (Uses.Count != 0)
@@ -532,24 +550,93 @@ internal sealed partial class SyntaxNode
     internal partial void AddDeclaredSymbol(SemanticSymbol symbol)
     {
         SemanticAnalysis? analysis = symbol.Scope?.Analysis;
-        if (Destroyed || Source is null || Source.Destroyed || ImplementedSymbol is not null || DeclaredSymbol is not null
-            || symbol.Destroyed || symbol.Declaration is not null || analysis is null
-            || analysis.Destroyed || analysis.Compilation is null
-            || analysis.Compilation != Source.Parent)
+        if (Destroyed || Source is null || Source.Destroyed ||
+            ImplementedSymbol is not null || DeclaredSymbol is not null ||
+            symbol.Destroyed || symbol.Declarations.Contains(this) ||
+            (symbol.Kind != SymbolKind.Class && symbol.Declarations.Count != 0) ||
+            analysis is null || analysis.Destroyed || analysis.Compilation is null ||
+            analysis.Compilation != Source.Parent)
         {
             throw new InvalidOperationException("Cannot attach declaration from another analysis.");
         }
+        symbol.Declarations.Add(this);
         DeclaredSymbol = symbol;
-        symbol.Declaration = this;
     }
 
     internal partial void RemoveDeclaredSymbol(SemanticSymbol symbol)
     {
-        if (DeclaredSymbol != symbol || symbol.Declaration != this)
+        if (!ReferenceEquals(DeclaredSymbol, symbol) || !symbol.Declarations.Contains(this))
         {
-            throw new InvalidOperationException("Declaration has a different symbol.");
+            throw new InvalidOperationException("Declaration is not attached to this symbol.");
         }
+        symbol.Declarations.Remove(this);
         DeclaredSymbol = null;
-        symbol.Declaration = null;
     }
+}
+
+internal sealed partial class SemanticSymbol
+{
+    internal partial bool IsLexicallyVisible(SourceFile source)
+    {
+        var declaringScope = Scope
+            ?? throw new InvalidOperationException("Source lookup resolved a detached symbol.");
+        if (declaringScope.Package is null || Declaration is null)
+        {
+            return true;
+        }
+
+        // Scans need the package isolation normally supplied by lexical scopes.
+        if (!ReferenceEquals(source.Package, declaringScope.Package))
+        {
+            return false;
+        }
+
+        return IsDeclarationAccessible(source);
+    }
+
+    internal partial bool IsDeclarationAccessible(SourceFile? source)
+    {
+        if (source is null)
+        {
+            throw new InvalidOperationException("Member access requires live referring syntax.");
+        }
+
+        // Compiler-provided symbols have no user declaration to import.
+        if (Declaration is null)
+        {
+            return true;
+        }
+
+        foreach (SyntaxNode declaration in Declarations)
+        {
+            var declaringSource = declaration.Source
+                ?? throw new InvalidOperationException("Member access resolved detached declaration syntax.");
+            if (ReferenceEquals(source, declaringSource))
+            {
+                return true;
+            }
+
+            var declaringModule = declaringSource.Module;
+            if (declaringModule is null ||
+                (!ReferenceEquals(source.Module, declaringModule) && !source.Imports.Contains(declaringModule)))
+            {
+                continue;
+            }
+            if (ReferenceEquals(source.Package, declaringSource.Package))
+            {
+                return true;
+            }
+            for (var index = 0; index < declaration.ChildCount(); index += 1)
+            {
+                var child = declaration.ChildAt(index);
+                if (child.Kind == SyntaxKind.Visibility &&
+                    child.Source!.SourceText(child.TextOffset, child.TextLength) == "pub")
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
 }

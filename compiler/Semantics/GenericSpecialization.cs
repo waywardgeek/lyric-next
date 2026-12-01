@@ -34,30 +34,42 @@ internal sealed partial class GenericSpecialization
             {
                 _ = new GenericBinding(this, type);
             }
-            SyntaxNode sourceRoot = template.BodySyntax()!;
-            SyntaxNode root = new(sourceRoot.Source!, sourceRoot.Kind,
-                sourceRoot.TextOffset, sourceRoot.TextLength, this);
-            // Explicit frames preserve source order without recursive stack use.
-            Stack<(SyntaxNode Original, SyntaxNode Copy, int Next)> pending = new();
-            pending.Push((sourceRoot, root, 0));
-            while (pending.Count != 0)
+            // Keep the contract first: Root() is the concrete declaration, not
+            // an implementation whose signature could silently replace it.
+            CloneRoot(template.Declaration!);
+            if (template.Implementation is SyntaxNode implementation)
             {
-                var frame = pending.Pop();
-                if (frame.Next == frame.Original.ChildCount())
+                ImplementationRoot = CloneRoot(implementation);
+            }
+
+            SyntaxNode CloneRoot(SyntaxNode sourceRoot)
+            {
+                SyntaxNode root = new(sourceRoot.Source!, sourceRoot.Kind,
+                    sourceRoot.TextOffset, sourceRoot.TextLength, this);
+                // Explicit frames preserve source order without recursive stack use.
+                Stack<(SyntaxNode Original, SyntaxNode Copy, int Next)> pending = new();
+                pending.Push((sourceRoot, root, 0));
+                while (pending.Count != 0)
                 {
-                    continue;
+                    var frame = pending.Pop();
+                    if (frame.Next == frame.Original.ChildCount())
+                    {
+                        continue;
+                    }
+                    pending.Push((frame.Original, frame.Copy, frame.Next + 1));
+                    SyntaxNode original = frame.Original.ChildAt(frame.Next);
+                    // Both headers use the same concrete bindings, not a second
+                    // set of template parameter declarations.
+                    if (frame.Original == sourceRoot && original.Kind == SyntaxKind.TypeParameters)
+                    {
+                        continue;
+                    }
+                    SyntaxNode copy = new(original.Source!, original.Kind,
+                        original.TextOffset, original.TextLength, this);
+                    frame.Copy.AddChild(copy);
+                    pending.Push((original, copy, 0));
                 }
-                pending.Push((frame.Original, frame.Copy, frame.Next + 1));
-                SyntaxNode original = frame.Original.ChildAt(frame.Next);
-                // Concrete bindings live in the declaration's private scope.
-                if (frame.Original == sourceRoot && original.Kind == SyntaxKind.TypeParameters)
-                {
-                    continue;
-                }
-                SyntaxNode copy = new(original.Source!, original.Kind,
-                    original.TextOffset, original.TextLength, this);
-                frame.Copy.AddChild(copy);
-                pending.Push((original, copy, 0));
+                return root;
             }
         }
         catch
@@ -136,6 +148,10 @@ internal sealed partial class GenericSpecialization
             throw new InvalidOperationException("Different derived syntax owner.");
         }
         node.Specialization = null;
+        if (ImplementationRoot == node)
+        {
+            ImplementationRoot = null;
+        }
     }
 
     internal partial void AddScope(SemanticScope scope)

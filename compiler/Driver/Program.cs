@@ -1,5 +1,9 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Text.Json;
 
 namespace Lyric;
@@ -10,6 +14,42 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        // Native compilation is the ordinary command. Inspection flags keep their
+        // existing interface; normalization lets both paths share checking/emission.
+        bool native = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal);
+        string outputPath = "a.out";
+        if (native)
+        {
+            string input = args[0];
+            List<string> emissionArguments = new() { "--emit-c" };
+            bool hasOutput = false;
+            for (int i = 1; i < args.Length; i += 1)
+            {
+                if (args[i] == "-o" && !hasOutput && i + 1 < args.Length)
+                {
+                    outputPath = args[++i];
+                    hasOutput = true;
+                }
+                else if (args[i] is "--soa" or "--unsafe" or "--debug")
+                {
+                    emissionArguments.Add(args[i]);
+                }
+                else
+                {
+                    Console.Error.WriteLine("usage: lyric INPUT [-o OUTPUT] [--soa] [--unsafe] [--debug]");
+                    return 2;
+                }
+            }
+            if (!hasOutput && !Directory.Exists(input))
+            {
+                // Keep the source directory and strip only its final suffix.
+                // Explicit -o always wins; directory programs retain a.out.
+                outputPath = Path.ChangeExtension(input, null);
+            }
+            emissionArguments.Add(input);
+            args = emissionArguments.ToArray();
+        }
+
         // Options precede the filename. Unsafe changes numeric checking as well
         // as emission; layout remains a representation-only backend choice.
         bool structureOfArrays = false;
@@ -61,10 +101,35 @@ internal static class Program
         Compilation compilation = new();
         try
         {
-            byte[] bytes;
+            SourceFile? source = null;
+            bool inspectTokens = args[0] == "--inspect-tokens";
+            bool inspectSyntax = args[0] == "--inspect-syntax" || args[0] == "--inspect-expression";
+            bool emitC = args[0] == "--emit-c";
+            bool inspectIr = args[0] == "--inspect-ir";
+            bool check = inspectIr || emitC || args[0] == "--check" || args[0] == "--check-library";
+            bool loadModules = check;
+            Diagnostic? diagnostic;
             try
             {
-                bytes = File.ReadAllBytes(args[1]);
+                if (loadModules)
+                {
+                    // Discovery parses the selected module closure. File input
+                    // deliberately excludes adjacent, unimported scratch files.
+                    diagnostic = compilation.LoadProgram(args[1]);
+                }
+                else
+                {
+                    byte[] bytes = File.ReadAllBytes(args[1]);
+                    source = new SourceFile(compilation, args[1], bytes);
+                    if (inspectSyntax || check)
+                    {
+                        diagnostic = source.Parse(args[0] == "--inspect-expression");
+                    }
+                    else
+                    {
+                        diagnostic = inspectTokens ? source.Lex() : source.Scan(null);
+                    }
+                }
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException
                 || error is ArgumentException)
@@ -73,25 +138,11 @@ internal static class Program
                 Console.Error.WriteLine("error LYC004: Cannot read source file.");
                 return 1;
             }
-
-            SourceFile source = new(compilation, args[1], bytes);
-            bool inspectTokens = args[0] == "--inspect-tokens";
-            bool inspectSyntax = args[0] == "--inspect-syntax" || args[0] == "--inspect-expression";
-            Diagnostic? diagnostic;
-            bool emitC = args[0] == "--emit-c";
-            bool inspectIr = args[0] == "--inspect-ir";
-            bool check = inspectIr || emitC || args[0] == "--check" || args[0] == "--check-library";
-            if (inspectSyntax || check)
-            {
-                diagnostic = source.Parse(args[0] == "--inspect-expression");
-            }
-            else
-            {
-                diagnostic = inspectTokens ? source.Lex() : source.Scan(null);
-            }
             if (diagnostic is null && check)
             {
-                diagnostic = compilation.Check(emitC || args[0] == "--check", unsafeMode);
+                diagnostic = compilation.Check(
+                    emitC || args[0] == "--check", unsafeMode,
+                    entryPackageName: Directory.Exists(args[1]) ? "main" : null);
             }
             if (diagnostic is null && inspectIr)
             {
@@ -101,23 +152,34 @@ internal static class Program
                     compilation.WriteIr(Console.Out);
                 }
             }
+            using StringWriter nativeSource = new();
             if (diagnostic is null && emitC)
             {
-                diagnostic = compilation.EmitC(Console.Out, structureOfArrays, debugChecks);
+                TextWriter destination = native ? nativeSource : Console.Out;
+                diagnostic = compilation.EmitC(destination, structureOfArrays, debugChecks);
             }
             if (diagnostic is not null)
             {
                 // JSON quoting makes even an unusual filename safe to display.
-                string path = JsonSerializer.Serialize(source.Path);
+                string path = JsonSerializer.Serialize(diagnostic.SourcePath);
                 Console.Error.WriteLine(
                     $"{path}:{diagnostic.Line}:{diagnostic.Column}: error {diagnostic.Code}: " +
                     $"{diagnostic.Message} (byte {diagnostic.ByteOffset})");
                 return 1;
             }
 
+            if (native)
+            {
+                return BuildExecutable(nativeSource.ToString(), outputPath);
+            }
             if (check)
             {
                 return 0;
+            }
+            // Check modes return above; only single-file inspection remains.
+            if (source is null)
+            {
+                throw new InvalidOperationException("Source inspection requires a file.");
             }
             if (inspectSyntax)
             {
@@ -210,4 +272,77 @@ internal static class Program
         return 0;
     }
 
+
+    // The driver owns the external process and disposable files. Never launch the
+    // result: building a user's program must not perform that program's effects.
+    private static int BuildExecutable(string source, string outputPath)
+    {
+        string? temporaryDirectory = null;
+        int result = 1;
+        try
+        {
+            string destination = Path.GetFullPath(outputPath);
+            string parent = Path.GetDirectoryName(destination)!;
+            // Same-filesystem output staging leaves an existing executable intact
+            // if generation or the external compiler fails.
+            temporaryDirectory = Path.Combine(parent, ".lyric-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temporaryDirectory);
+            string cPath = Path.Combine(temporaryDirectory, "program.c");
+            string executablePath = Path.Combine(temporaryDirectory, "program");
+            File.WriteAllText(cPath, source);
+            ProcessStartInfo start = new("cc")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            start.ArgumentList.Add(cPath);
+            start.ArgumentList.Add("-o");
+            start.ArgumentList.Add(executablePath);
+            start.ArgumentList.Add("-lm");
+            using Process process = Process.Start(start)
+                ?? throw new InvalidOperationException("C compiler did not start.");
+            // Drain both pipes concurrently; reading one to EOF first can deadlock
+            // a compiler blocked on a full pipe for the other stream.
+            Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+            Task<string> stderr = process.StandardError.ReadToEndAsync();
+            process.WaitForExit();
+            string output = stdout.GetAwaiter().GetResult();
+            string errors = stderr.GetAwaiter().GetResult();
+            if (process.ExitCode != 0)
+            {
+                Console.Error.WriteLine("error LYC006: C compilation failed.");
+                Console.Error.Write(output);
+                Console.Error.Write(errors);
+            }
+            else
+            {
+                Console.Error.Write(output);
+                Console.Error.Write(errors);
+                File.Move(executablePath, destination, overwrite: true);
+                result = 0;
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException
+            or ArgumentException or Win32Exception)
+        {
+            Console.Error.WriteLine("error LYC006: Cannot produce executable.");
+        }
+        finally
+        {
+            if (temporaryDirectory is not null && Directory.Exists(temporaryDirectory))
+            {
+                try
+                {
+                    Directory.Delete(temporaryDirectory, recursive: true);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    Console.Error.WriteLine("error LYC006: Cannot remove temporary compiler files.");
+                    result = 1;
+                }
+            }
+        }
+        return result;
+    }
 }

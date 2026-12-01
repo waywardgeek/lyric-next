@@ -266,14 +266,14 @@ func main() { var p=P { x:1 }; assert(p.before(change(ref p))==1); assert(p.x==9
 # Out-of-line bodies implement the original callable, independent of source order.
 CASES.extend([
     ('struct-separate-value', """struct P { x:i32; func sum(self, amount:i32)->i32; }
-func P.sum(self, delta:i32)->i32 { return self.x+delta }
+func P.sum(self, amount:i32)->i32 { return self.x+amount }
 func main() { let p=P { x:4 }; assert(p.sum(3)==7); print("ok") }
 """, b'ok'),
     ('struct-separate-ref', """struct P { x:i32; func set(self:ref P, n:i32); }
-func P.set(self:ref P, value:i32) { self.x=value }
+func P.set(self:ref P, n:i32) { self.x=n }
 func main() { var p=P { x:1 }; (ref p).set(8); assert(p.x==8); print("ok") }
 """, b'ok'),
-    ('struct-separate-static-before', """func P.make(n:i32)->P { return P { x:n } }
+    ('struct-separate-static-before', """func P.make(value:i32)->P { return P { x:value } }
 struct P { x:i32; func make(value:i32)->P; }
 func main() { let p=P.make(6); assert(p.x==6); print("ok") }
 """, b'ok'),
@@ -298,8 +298,11 @@ NEGATIVE_CASES.extend([
 ])
 
 NEGATIVE_CASES.extend([
+    ('struct-body-renamed-value', 'struct P { func f(self, n:i32); }\nfunc P.f(self, other:i32) {}\nfunc main() {}', 'LYC342'),
+    ('struct-body-renamed-ref', 'struct P { func f(self:ref P, n:i32); }\nfunc P.f(self:ref P, other:i32) {}\nfunc main() {}', 'LYC342'),
+    ('struct-body-renamed-static', 'struct P { func f(n:i32); }\nfunc P.f(other:i32) {}\nfunc main() {}', 'LYC342'),
     ('struct-body-declaration-shadow', 'func taken() {}\nstruct P { func f(taken:i32); }\nfunc P.f(value:i32) {}\nfunc main() {}', 'LYC302'),
-    ('struct-body-parameter-duplicate', 'struct P { func f(a:i32,b:i32); }\nfunc P.f(value:i32,value:i32) {}\nfunc main() {}', 'LYC302'),
+    ('struct-body-parameter-duplicate', 'struct P { func f(value:i32,value:i32); }\nfunc P.f(value:i32,value:i32) {}\nfunc main() {}', 'LYC302'),
     ('struct-body-return-checked', 'struct P { func f()->i32; }\nfunc P.f()->i32 { return true }\nfunc main() {}', 'LYC304'),
 ])
 

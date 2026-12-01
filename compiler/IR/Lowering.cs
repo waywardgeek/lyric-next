@@ -25,6 +25,10 @@ internal sealed partial class Compilation
                     if (declaration.Kind == SyntaxKind.Class)
                     {
                         SemanticSymbol nominal = declaration.DeclaredSymbol!;
+                        if (!ReferenceEquals(nominal.Declaration, declaration))
+                        {
+                            continue;
+                        }
                         _ = new IrFunction(program, nominal, IrFunctionKind.Destruction);
                         // Contributions belong to semantic scopes, not the parsed
                         // class tree. Discover the actual concrete members once.
@@ -61,6 +65,12 @@ internal sealed partial class Compilation
                                 _ = new IrFunction(program, field, IrFunctionKind.FieldInitializer);
                             }
                         }
+                        continue;
+                    }
+                    if (declaration.Kind is SyntaxKind.Package or SyntaxKind.PackageAlias or SyntaxKind.Import)
+                    {
+                        // Discovery and checking consumed these file-level names.
+                        // They introduce no runtime operation or storage.
                         continue;
                     }
                     if (declaration.Kind is SyntaxKind.Interface or SyntaxKind.Impl or SyntaxKind.Enum)
@@ -1442,7 +1452,11 @@ internal sealed partial class Compilation
                                 || (node.ChildAt(0).Kind != SyntaxKind.Name
                                     && !(node.ChildAt(0).Kind == SyntaxKind.Generic
                                         && fact.Symbol.Specialization is not null)
-                                    && fact.Symbol.Scope?.MemberOwner?.Kind != SymbolKind.Struct))
+                                    && fact.Symbol.Scope?.MemberOwner?.Kind != SymbolKind.Struct
+                                    // Package qualification has no runtime receiver;
+                                    // checking already bound this canonical function.
+                                    && !(node.ChildAt(0).Kind == SyntaxKind.Member
+                                        && fact.Symbol.Scope?.Package is not null)))
                             {
                                 Unsupported(node);
                             }

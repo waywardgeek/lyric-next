@@ -443,7 +443,11 @@ def cases():
                         n('string',
                             '"a"'),
                         integer('1'))))))
-    yield ('import-tree', False, 'import io from "io"', file(n('import', 'io', n('string', '"io"'))))
+    yield ('import-tree', False, 'import "io"', file(n('import', None, n('string', '"io"'))))
+    yield ('package-tree', False, 'package lyric.compiler',
+           file(n('package', None, n('name', 'lyric'), n('name', 'compiler'))))
+    yield ('package-alias-tree', False, 'alias lyric.logical as l',
+           file(n('package-alias', None, n('name', 'lyric'), n('name', 'logical'), n('name', 'l'))))
     yield('global-tree',
         False,
         'pub let x: i32 = 1',

@@ -1,0 +1,12 @@
+digraph Packages {
+  graph [rankdir=LR, bgcolor="white", pad=0.15, nodesep=0.5, ranksep=0.6, outputorder=edgesfirst];
+  node [shape=box, style="rounded,filled", fillcolor="white", fontname="Helvetica", fontsize=17, margin="0.12,0.08", color="#415466"];
+  edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
+  analysis [label="SemanticAnalysis"];
+  package [label="SemanticPackage", fillcolor="#edf4fb"];
+  source [label="SourceFile"];
+  scope [label="SemanticScope"];
+  analysis -> package [id="analysis-packages", color="#164f86", penwidth=2, arrowhead=normal];
+  package -> source [id="package-sources", style=dashed, penwidth=1.2, arrowhead=normal, label="package membership"];
+  package -> scope [id="package-scope", style=dashed, penwidth=1.2, arrowhead=onormal, label="declarations"];
+}

@@ -14,3 +14,14 @@ Heavy solid arrows: strong ownership; deleting the parent destroys its children.
 - `SemanticFact.Node` → `SyntaxNode`: weak, one slot; reverse `SyntaxNode.Fact`.
 - `SemanticFact.Symbol` → `SemanticSymbol`: weak, one slot; reverse `SemanticSymbol.Uses`.
 - `SemanticFailure.Diagnostic` → `Diagnostic`: data, one slot.
+
+### Chapter 17 evolution of the declaration relationship
+
+This figure depicts the earlier one-slot stage. Chapter 17 replaces the stored
+SemanticSymbol.Declaration slot with SemanticSymbol.Declarations, a weak reciprocal
+collection: an ordinary class may have several contributing SyntaxNodes, each with
+DeclaredSymbol pointing back. Non-class declarations still admit one node.
+Declaration remains an anchor accessor for operations that need one syntax origin;
+it is not the authority for contributed-class availability or complete membership.
+Destruction detaches every declaration. This changes the existing relationship's
+cardinality, not its ownership or the identity of the canonical symbol.
