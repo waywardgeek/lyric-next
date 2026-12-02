@@ -64,6 +64,7 @@ selects class layout independently. These options precede the filename.
 - [PEG grammar](lyric-grammar.peg): the authoritative syntax grammar, executed through the [Peggy token adapter](tools/peg/README.md).
 - [Grammar review](grammar-review.md): adopted D1–D5 decisions, remaining questions, and 60 authored example expectations.
 - [Review index](reviews/README.md): source comparisons, standard-library decisions, and their historical limits.
+- [Library ecosystem design](docs/library-ecosystem.md): owners, knowledge patches, funding, releases, and the proposed role of lyriclang.org.
 
 `.ly` is the sole Lyric source extension. Shared declarations and functional bodies may occupy different `.ly` files. Separate design-artifact and annotation functionality belongs to Lyre, not an extension-specific Lyric mode.
 
