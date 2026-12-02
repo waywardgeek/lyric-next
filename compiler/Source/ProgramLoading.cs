@@ -7,7 +7,7 @@ namespace Lyric;
 
 internal sealed partial class Compilation
 {
-    internal partial Diagnostic? LoadProgram(string inputPath)
+    internal partial Diagnostic? LoadProgram(string inputPath, string? standardLibraryDirectory)
     {
         if (Destroyed || Sources.Count != 0 || Modules.Count != 0)
         {
@@ -18,19 +18,26 @@ internal sealed partial class Compilation
         // loaded object and its complete reciprocal memberships after we return.
         Dictionary<string, SourceModule> discovered = new(StringComparer.Ordinal);
         Queue<SourceModule> pending = new();
+        string? libraryRoot = standardLibraryDirectory is null
+            ? null
+            : Path.GetFullPath(standardLibraryDirectory);
         string fullInput = Path.GetFullPath(inputPath);
         bool directoryInput = Directory.Exists(fullInput);
         string programRoot = directoryInput ? fullInput : Path.GetDirectoryName(fullInput)!;
         bool completed = false;
 
-        SourceModule Admit(string directory)
+        SourceModule Admit(string directory, bool standardLibrary = false)
         {
             string canonical = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
             if (discovered.TryGetValue(canonical, out SourceModule? existing))
             {
+                if (existing.IsStandardLibrary != standardLibrary)
+                {
+                    throw new IOException("A module cannot be both program and standard-library source.");
+                }
                 return existing;
             }
-            SourceModule module = new(this, canonical);
+            SourceModule module = new(this, canonical, standardLibrary);
             discovered.Add(canonical, module);
             pending.Enqueue(module);
             return module;
@@ -38,6 +45,15 @@ internal sealed partial class Compilation
 
         try
         {
+            if (libraryRoot is not null)
+            {
+                if (!Directory.Exists(libraryRoot))
+                {
+                    throw new DirectoryNotFoundException(
+                        $"Standard library directory not found: {libraryRoot}");
+                }
+                Admit(libraryRoot, standardLibrary: true);
+            }
             SourceModule root = Admit(programRoot);
             while (pending.Count != 0)
             {
@@ -79,7 +95,9 @@ internal sealed partial class Compilation
                         SyntaxNode literal = declaration.ChildAt(0);
                         string importPath = Encoding.UTF8.GetString(
                             source.LiteralBytes(literal.TextOffset, literal.TextLength));
-                        SourceModule imported = Admit(Path.Combine(programRoot, importPath));
+                        string importRoot = module.IsStandardLibrary ? libraryRoot! : programRoot;
+                        SourceModule imported = Admit(
+                            Path.Combine(importRoot, importPath), module.IsStandardLibrary);
                         // Repeated imports express the same availability relationship.
                         if (!source.Imports.Contains(imported))
                         {

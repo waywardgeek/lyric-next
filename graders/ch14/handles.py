@@ -46,9 +46,15 @@ def main():
                 emitted = run(compiler + ["--emit-c"] + (["--soa"] if soa else []) + [str(source)])
                 assert emitted.returncode == 0 and not emitted.stderr, emitted.stderr
                 text = emitted.stdout.decode()
-                # One nominal class: locate its actual allocator, not a source-name
-                # guess or a parallel implementation provided by the grader.
+                # Ambient library classes also allocate. Identify the fixture
+                # owner through destruction metadata, retaining its real allocator.
+                bodies = list(re.finditer(
+                    r'static ly_unit (\w+)_destroy_body\([^\n]*\)\n\{', text))
+                owners = [match.group(1) for match in bodies
+                          if r'"\"Box.destroy\""' in text[match.end():match.end() + 220]]
+                assert len(owners) == 1, owners
                 allocators = re.findall(r"static\s+([^\n]+?)\s+(\w+)_allocate\(const char \*file", text)
+                allocators = [(result, name) for result, name in allocators if name == owners[0]]
                 assert len(allocators) == 1, allocators
                 result_type, name = allocators[0]
                 if soa:

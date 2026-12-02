@@ -126,6 +126,12 @@ internal static partial class SemanticTypes
     // arrays and class handles bound storage and do not expand their targets.
     // This checks layout only, not borrow safety or runtime ownership balance.
     internal static partial bool HasFiniteLayout(SemanticType type);
+    // Recognize only the live canonical declaration exported by the admitted
+    // standard library, never a user type with the same name or field shape.
+    internal static partial bool IsStatus(SemanticType type);
+    // Returns the success type of canonical Result<T>, or null for other types.
+    // Follows the specialization's real template and binding relationships.
+    internal static partial SemanticType? ResultValueType(SemanticType type);
     internal static partial bool IsInteger(SemanticType type);
     internal static partial bool IsFloat(SemanticType type);
     internal static partial bool IsSigned(SemanticType type);

@@ -51,20 +51,25 @@ def run():
             print('FAIL generator-inline: emission failed', result.stderr.decode(errors='replace'))
             return 1
         text = result.stdout.decode('utf-8')
-        # Generated runtime helpers precede source functions. Inspect definitions,
-        # not prototypes; the runtime wrapper main calls the sole source main.
+        # The standard library contributes ordinary source definitions. Select
+        # this fixture's main by activation identity, not emission order/count.
         definitions = list(re.finditer(
             r'^static [^\n;{}]+ (ly_s\d+)\([^\n]*\)\n\{', text, re.MULTILINE,
         ))
-        if len(definitions) != 1:
-            print('FAIL generator-inline: expected only the source main definition')
+        mains = [definition for definition in definitions
+                 if r'"\"main\""' in text[definition.end():definition.end() + 220]]
+        if len(mains) != 1:
+            print('FAIL generator-inline: expected one identified source main')
             return 1
-        start = definitions[0].end()
+        start = mains[0].end()
         wrapper = text.find('\nint main(void)', start)
         if wrapper < 0:
             print('FAIL generator-inline: missing runtime main wrapper')
             return 1
-        body = text[start:wrapper]
+        following = [definition.start() for definition in definitions
+                     if definition.start() > start]
+        end = min(following + [wrapper])
+        body = text[start:end]
         calls = re.findall(r'\b([A-Za-z_]\w*)\s*\(', body)
         # Only checked numeric arithmetic is needed by this body. No source
         # function, allocation, callback, or runtime generator operation is needed.
@@ -76,7 +81,7 @@ def run():
         if not re.search(r'\buint32_t\b', body) or not re.search(r'goto ly_ir\d+_condition;', body):
             print('FAIL generator-inline: numeric storage or inline loop missing')
             return 1
-        print('PASS generator-inline: one source function, inline loop, no producer call/frame/allocation')
+        print('PASS generator-inline: identified source main, inline loop, no producer call/frame/allocation')
     return main(
         [('generator-inline-numeric', SOURCE, b'')], [],
         label='generator-inline', emission_options=tuple(options),

@@ -444,7 +444,7 @@ summaries were asserted against /tmp/ch15-enum-union-field-verification.log.
 No commit, review, student, installation or restart was performed.
 
 Tuple-valued enum payloads are supported recursively over the existing admitted
-leaf types. `enum-tuple-payload-*` covers generic `Result<(i32,bool)>`, independent
+leaf types. `enum-tuple-payload-*` covers generic `PayloadBox<(i32,bool)>`, independent
 array copying and false guards, returned counted ownership, deeper nested
 selection, finalizer effects before/after last borrow use, infinite inline layout,
 and nested ordinary-handle rejection. Campaign 1861 passes clean Debug/Release

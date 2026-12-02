@@ -253,7 +253,7 @@ The concrete recommendations in D1–D5 below are adopted. Explicitly open detai
 - **D2 — literal edges.** Numeric underscores occur singly between digits, never leading, trailing, or consecutive. Ordinary strings exclude raw newlines. Triple strings contain raw text through the first closing triple quote, with no escape processing; trim only leading/trailing ASCII whitespace (U+0009–U+000D and U+0020), not internal indentation. Source-wide character validation precedes trimming, so prohibited controls cannot be hidden in trimmed text. Backtick symbols contain raw text without escapes or boundary trimming; empty symbols denote the canonical interned empty byte string. Unknown punctuation is a lexical diagnostic. Triple f-strings are not included. Ordinary-string Unicode escapes and source-character exclusions remain as specified above.
 - **D3 — generic priority and header/body braces.** Generic-first parsing is adopted. Direct record/dictionary literals are excluded from unparenthesized `if`, `while`, `for ... in`, `match`, and guard headers. Parentheses and call arguments restore ordinary expressions: `match (Point { x: 1, y: 2 }) { ... }`. A body brace cannot be consumed as a direct header literal.
 - **D4 — cast boundaries.** `x as u32 | y` means `(x as u32) | y`; a union target is grouped as `x as (A | B)`. `x as T?` names optional T, while `(x as T)?` applies propagation to a result-producing expression if its type permits it. A dotted target is a qualified type name; use `(x as T).member` for member access after conversion. These parse forms do not authorize arbitrary class/union casts.
-- **D5 — separators and block values.** the nearest unmatched delimiter controls newline handling, so a block within a call has statement newlines. A trailing newline preserves an if/match branch's final expression value; an explicit trailing semicolon discards it. Ordinary function bodies still require explicit non-unit returns. Opening function braces stay on the signature's logical line. `else` may follow newlines but not a separating semicolon. Where requirements use commas; trailing commas are admitted in ordinary lists but not angle lists. CRLF is one logical newline; lone CR is rejected.
+- **D5 — separators and block values.** the nearest unmatched delimiter controls newline handling, so a block within a call has statement newlines. A trailing newline preserves an if/match branch's final expression value; an explicit trailing semicolon discards it. Ordinary function bodies still require explicit non-unit returns, except for the specified success fallthrough of Status and Result<unit> functions. Opening function braces stay on the signature's logical line. `else` may follow newlines but not a separating semicolon. Where requirements use commas; trailing commas are admitted in ordinary lists but not angle lists. CRLF is one logical newline; lone CR is rejected.
 - **D6 — references and patterns.** Proposed: prefix `ref` has unary precedence, so `ref a[i]` references indexed storage and `ref a + b` parses as `(ref a) + b`, subject to checking. Bare enum-pattern names resolve by the matched type, with variant precedence over introducing a binding, without capitalization; see Patterns and optionals. They do not perform ordinary value-expression lookup. Explicit borrowed payload patterns are deferred beyond Chapter 15; that chapter implements immutable copied payload bindings. Their syntax remains unspecified; the payload-borrow safety requirements below remain the contract for future support.
 
 Generic-first priority selects a syntactically complete generic angle list followed by a call or member continuation before comparison parsing: `a<b>(c)` is generic syntax; `(a < b) > c` requests comparisons. Later type failure does not trigger reinterpretation. `>>` can supply two generic closing brackets; speculative parsing must restore split tokens and source offsets on failure. The review draft does not split `>=` into a generic close and assignment: use separation in that case. Longest applicable punctuation tokens distinguish wrapping assignment, wrapping negation/subtraction, and contiguous `!as` with a word boundary; `!assert` is not a wrapping cast.
@@ -1332,7 +1332,7 @@ A `T` can wrap implicitly into `T?`. `let x = null` without a determinable targe
 
 ### Fallible returns and propagation
 
-Fallible value-producing functions return the ordinary tagged type `Result<T>`:
+Fallible functions without a success payload return `Status`; fallible value-producing functions return the ordinary tagged type `Result<T>`:
 
 ```lyric
 enum Result<T> {
@@ -1350,11 +1350,22 @@ func divide(a: i32, b: i32) -> Result<i32> {
 
 Explicit `Ok(value)` and `Err(problem)` remain available. The implicit returns above use Section 4's general expected-type tagged wrapping rule, not Result-specific conversion magic. Only the active alternative has a payload; failure contains no dummy success value. `Result<unit>` represents success without additional information or failure with an error. `return ()` wraps as `Ok(())`; bare `return` and reaching the end also supply unit success for functions declared to return `Result<unit>`. Functions returning other Result success types must supply a success value or return/propagate an error; falling through is a diagnostic.
 
-The postfix `?` operator evaluates its operand once. Its operand must have type `Result<T>`: `Ok(value)` yields T, while `Err(status)` returns `Err(status)` from the enclosing function, performing required cleanup. That enclosing function must return `Result<U>` for some U; success types may differ, but the propagated Status is unchanged. Propagation explicitly selects Err even for `Result<Status>`, where implicit wrapping would be ambiguous. Ordinary tuples, optional values, and bare Status values are not operands for this propagation rule. Early returns and propagated failures perform the required generated cleanup.
+The postfix `?` operator evaluates its operand exactly once and accepts either canonical library type:
+
+- On `Status`, OK yields unit and execution continues; a non-OK status propagates failure.
+- On `Result<T>`, `Ok(value)` yields T; `Err(status)` propagates failure.
+
+The enclosing function must return `Status` or `Result<U>`. A propagated failure returns the same non-OK status directly from a Status-returning function, or explicitly constructs `Err(status)` for a Result-returning function. All four operand/return-type combinations are supported; Result success types may differ. Propagation explicitly selects Err even for `Result<Status>`, where implicit wrapping would be ambiguous. Neither propagation nor cleanup copies the diagnostic string merely to transfer the failure. The status must remain valid through required cleanup, and other owned values are cleaned up exactly once according to the ordinary return rules.
+
+The successful operand of `Status?` has type unit, not a status to be silently ignored. Ordinary tuples, optional values, and unrelated types named Status or Result do not acquire propagation behavior. These rules identify the canonical library declarations and their specializations, not spelling or structural resemblance. A function with any other return type, including a final hook returning unit, cannot use `?`.
+
+For a function declared to return `Status`, bare `return` and reaching the end mean OK. `Result<unit>` remains legal, with the unit-success behavior described above, but Status is preferred when no success payload is needed. Ordinary non-unit return types retain their explicit-return requirements.
+
+Conformance checks must exercise all four Status/Result operand and enclosing-return combinations, once-only evaluation, different Result success types, preserved failure identity and message, success fallthrough, and required cleanup on propagation. They must reject propagation from ordinary-returning functions and final hooks. Representation checks distinguish production SoA, production AoS, and runtime-debug; no test may impose the production SoA 32-bit layout on every mode.
 
 ### Concrete Status values
 
-Failures use one concrete `Status` value type, not an open-ended `error` interface or a separate error hierarchy for each subsystem. Status carries exactly a standard code and a human-readable diagnostic string. Code-specific error factories take a string; ordinary string formatting includes additional diagnostic context, for example `not_found(f"symbol '{name}' was not found in {filename}:{line}")`.
+Failures use one concrete `Status` value type, not an open-ended `error` interface or a separate error hierarchy for each subsystem. An OK Status has no error details. A failing Status refers to immutable, counted error details containing exactly a non-OK standard code and a human-readable diagnostic string; the details contain no OK error case. Code-specific error factories take a string; ordinary string formatting includes additional diagnostic context, for example `not_found(f"symbol '{name}' was not found in {filename}:{line}")`.
 
 Status has no structured-payload or attachment API. Callers make recovery decisions from the standard code, never by parsing message text. Rare operations needing additional machine-readable information return it separately through an explicitly declared function result contract, using ordinary types. That contract must define when the additional information is available, including failure cases; it is not smuggled through a diagnostic string. This keeps ordinary errors small and uniform without forbidding richer results where genuinely needed.
 
@@ -1386,28 +1397,32 @@ The source names above are normative; numeric serialization values and foreign-c
 
 ### Status representation and Result invariants
 
-Status has safe value semantics. Failure details may use shared reference-counted backing storage internally; copying a Status does not require copying its diagnostic message. Success requires no error allocation. No exact byte size, allocation count for failures, or backend ABI is promised here. Shared backing must preserve logical value independence and ordinary lifetime/thread-safety guarantees; it is not mutable application state shared without protection.
+Status has safe value semantics and is represented by a nullable counted handle to immutable error details: absence means OK. Copying a failing Status shares and retains those details rather than deep-copying the diagnostic string; release follows ordinary counted ownership. User code cannot mutate a shared code or message through a Status. Success requires no error allocation or retain/release of error details.
 
-`Result<T>` contains either a T or a non-OK Status. Every entry into Err, including implicit tagged wrapping, enforces this invariant. If the supplied status is statically known to be OK, compilation fails. Otherwise Err construction checks the code and produces a checked programming failure if it is OK; it never creates an invalid Result, silently supplies a missing T, or substitutes an Internal status. This check follows the runtime's checked-failure contract, not ordinary Result error propagation.
+In production SoA, Status occupies one 32-bit handle, with zero meaning OK. Production AoS uses the existing nullable pointer representation; runtime-debug retains its existing diagnostic identity width and null sentinel. The 32-bit size and zero representation are therefore not universal ABI or debug-mode promises. Testing Status success compares the handle with its mode's null value without dereferencing error details.
+
+Result retains ordinary tagged-enum representation, with `Ok` ordinal zero and `Err` ordinal one. Testing success examines the tag without accessing error details. Its total size depends on T, the selected handle representation, and alignment; it is not universally 64 bits. This contract does not introduce general enum-layout compression or promise a measured execution speed.
+
+`Result<T>` contains either a T or a non-OK Status. Every entry into Err, including implicit tagged wrapping, enforces this invariant. If the supplied status is statically known to be OK, compilation fails. Otherwise Err construction checks whether the status is OK and produces a checked programming failure if it is; it never creates an invalid Result, silently supplies a missing T, or substitutes an Internal status. This check follows the runtime's checked-failure contract, not ordinary Result error propagation.
 
 A factory guaranteed to return a non-OK status, such as `invalid_argument(message)`, permits elimination of the check when that guarantee is proved. Success construction needs no invalid-OK check. The small validation cost belongs on the failure-construction path; exact performance remains an implementation measurement, not a specification claim.
 
 Explicit `Ok(status)` remains valid for a function successfully returning a Status as data, including an OK status. It does not enter the failure alternative.
 
-Fallible operations without a success value use `Result<unit>`. Bare Status is not a second propagation protocol: `?` accepts Result only and propagates its failure status unchanged with required cleanup. This deliberately adopts the efficient concrete-status design direction associated with Abseil Status/StatusOr without claiming API or ABI compatibility. There is no additional open-ended runtime error-interface mechanism.
+Fallible operations without a success value normally use `Status`; `Result<unit>` remains supported. Both use the same propagation and cleanup contract, with operand-specific success extraction and return-type-specific failure construction. This deliberately adopts the efficient concrete-status design direction associated with Abseil Status/StatusOr without claiming API or ABI compatibility. There is no additional open-ended runtime error-interface mechanism.
 
-### Result handling and explicit discard
+### Status and Result handling and explicit discard
 
-Silently discarding a Result<T> is a compile-time error. An expression statement whose value is Result must propagate it with ?, return it, retain it for use, handle it, or explicitly discard it. A Result bound to a local but never used is also a diagnostic; merely introducing a name does not acknowledge the outcome.
+Silently discarding a Status or Result<T> is a compile-time error. An expression statement whose value is either type must propagate it with ?, return it, retain it for use, handle it, or explicitly discard it. A Status or Result bound to a local but never used is also a diagnostic; merely introducing a name does not acknowledge the outcome. These obligations apply to both success and failure values.
 
 ```lyric
-// save_file(path, data)             // rejected: Result ignored
+// save_file(path, data)             // rejected: Status or Result ignored
 save_file(path, data)?              // propagate failure
 let result = save_file(path, data)  // must subsequently be used
 let _ = try_optional_cleanup()      // intentional discard
 ```
 
-The existing `let _ = expression` syntax explicitly discards a result and performs the ordinary cleanup of its value. Returning, storing, or passing a Result can transfer responsibility for handling it; it does not assert that the operation succeeded. No new discard keyword or per-function annotation is required for Result-returning operations.
+The existing `let _ = expression` syntax explicitly discards a result and performs the ordinary cleanup of its value. Returning, storing, or passing a Status or Result can transfer responsibility for handling it; it does not assert that the operation succeeded. No new discard keyword or per-function annotation is required for Status- or Result-returning operations.
 
 Explicit discard is not proof of success and does not waive other checks. In particular, discarding a relation-attachment result cannot establish a constructor's required-parent postcondition. Generated structural destruction may not use explicit discard to bypass its invariant that memberships are removed before storage is reclaimed. The compiler diagnoses implicit omission, not the wisdom of every deliberate discard.
 
@@ -1419,7 +1434,7 @@ The diagnostic includes the failure kind, a useful message, the source location 
 
 Reporting must not depend on successfully allocating large diagnostic objects or acquiring application class locks. If resource exhaustion or diagnostic-output failure prevents a complete trace, emit whatever minimal diagnostic is possible and terminate anyway. Failure to report must not authorize continuation. Exact backend unwinding/symbolization machinery is an implementation choice; source-level trace quality requires conformance checks, not just a native address dump called a complete trace.
 
-There is no application cleanup guarantee on this abnormal path: no promised final hooks, lock-release sequence, or stack unwinding. Expected recoverable failures use Result<T> and ordinary cleanup instead. A failure in any thread terminates the process, not merely that thread while leaving damaged shared state running. Future recoverable-panic support would require an explicit new safety contract; C longjmp is not a substitute.
+There is no application cleanup guarantee on this abnormal path: no promised final hooks, lock-release sequence, or stack unwinding. Expected recoverable failures use Status or Result<T> and ordinary cleanup instead. A failure in any thread terminates the process, not merely that thread while leaving damaged shared state running. Future recoverable-panic support would require an explicit new safety contract; C longjmp is not a substitute.
 
 An assertion failure therefore terminates its test process. A test runner that continues after failure must isolate tests in separate processes and collect their diagnostics and exit statuses. It cannot skip cleanup and run another test in the same process.
 
@@ -1623,7 +1638,7 @@ Multiple parents, self-relations, and cyclic ownership must use these complete t
 
 A final hook returns `unit`; a declared Result or other return type is rejected. Bare return or normal completion ends the hook and continues generated structural destruction. The hook cannot veto destruction or return a recoverable failure to a cascade caller or counted-release site.
 
-Fallible resource operations whose failures require caller decisions, such as flush or close, should be explicit ordinary methods returning `Result<unit>`. Callers invoke and handle them while the object is live. A final hook performs remaining cleanup under the resource's documented state contract; it does not retroactively turn an unsuccessful explicit operation into success.
+Fallible resource operations whose failures require caller decisions, such as flush or close, should be explicit ordinary methods returning `Status` (or `Result<unit>` where that form is useful). Callers invoke and handle them while the object is live. A final hook performs remaining cleanup under the resource's documented state contract; it does not retroactively turn an unsuccessful explicit operation into success.
 
 A final hook may call fallible functions, but must handle their results locally. `?` cannot propagate from the hook because its return type is unit. Handling may report an operational failure as appropriate for the resource contract; an invariant violation invokes the checked-failure behavior. No generic promise of successful external I/O follows from finalization. Every normally returning hook proceeds to structural teardown, and checked process termination has the previously specified lack of cleanup guarantees.
 
@@ -2668,7 +2683,7 @@ A specification must state both accepted and rejected behavior. Useful conforman
 25. A C final hook calling a helper that may destroy C is rejected at compile time, including indirect cascades, callbacks, and counted releases; claiming a different C instance does not bypass the rule.
 26. A final hook may perform checked operations on other classes whose transitive effects do not destroy its own class. Generated same-class child cascades after the hook remain possible under the normal detachment and lifetime rules.
 27. A final hook declaring Result or another non-unit return type is rejected, as is using ? to propagate a fallible call from the hook. A locally handled failure may permit normal hook completion, after which structural destruction continues.
-28. An implicitly discarded Result or a local Result that is never used is rejected. Explicit let _ discard is accepted but does not satisfy a required-success postcondition or permit generated teardown to ignore failed detachment.
+28. An implicitly discarded Status or Result, or a local of either type that is never used, is rejected. Explicit let _ discard is accepted but does not satisfy a required-success postcondition or permit generated teardown to ignore failed detachment.
 29. Growing a class population preserves existing object indices but may relocate SoA property backing. A field borrow used after potentially invalidating class allocation is rejected in either layout; an ordinary object handle remains usable if its object has not been destroyed. AoS chunks remain nonmoving. Slot reuse never revives destroyed references. Object-owned dynamic arrays retain their separate resize and stable-borrow rules.
 
 30. Creation or deletion with only shared class access is rejected. Exclusive access excludes all other class users and permits allocator/free-list updates without an additional per-class allocator mutex.

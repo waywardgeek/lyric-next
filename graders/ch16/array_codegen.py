@@ -46,9 +46,16 @@ def run():
                 raise AssertionError(result.stderr.decode(errors='replace'))
             generated = result.stdout.decode()
             definitions = list(re.finditer(r'^static [^\n]+ ly_s\d+\([^\n]*\)\n\{', generated, re.M))
-            if len(definitions) != 1:
-                raise AssertionError('Array loops must remain inside the sole source function.')
-            body = generated[definitions[0].start():generated.index('\nint main(void)')]
+            # Library bodies are unrelated to this fixture's copy obligations.
+            mains = [definition for definition in definitions
+                     if r'"\"main\""' in generated[definition.end():definition.end() + 220]]
+            if len(mains) != 1:
+                raise AssertionError('Expected one identified source main.')
+            start = mains[0].start()
+            wrapper = generated.index('\nint main(void)', start)
+            following = [definition.start() for definition in definitions
+                         if definition.start() > start]
+            body = generated[start:min(following + [wrapper])]
             # Setup moves freshly constructed arrays. Only the copied row needs
             # a deep copy; copying the outer depth-two array would be a defect.
             copies = [line for line in body.splitlines() if '= ly_array_copy(' in line]

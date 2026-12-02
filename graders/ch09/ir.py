@@ -26,7 +26,12 @@ CASES = [
 def verify(doc, kind, name):
     assert doc['format'] == 'lyric-ir-1'
     functions = doc['functions']
-    f = next((f for f in functions if f['name'] == 'use'), functions[0])
+    # Library loading may add functions before the fixture's declarations.
+    # Select the function under test by its declared name, never emission order.
+    target_name = 'value' if kind == 'constant' else 'use'
+    targets = [function for function in functions if function['name'] == target_name]
+    assert len(targets) == 1, f'expected one fixture function {target_name}'
+    f = targets[0]
     nodes = {n['id']: n for n in f['nodes']}
     def children(n): return [nodes[i] for i in n['children']]
     def subtree(n):

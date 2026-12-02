@@ -2499,8 +2499,8 @@ for original_name, new_name, collection in (
 
 # Tuple payload admission must recurse through leaves, never bless arbitrary handles.
 CASES += [
-    ('enum-tuple-payload-generic', """enum Result<T> { Ok(value:T); Error }
-func make()->Result<(i32,bool)> { return Result<(i32,bool)>.Ok((7,true)) }
+    ('enum-tuple-payload-generic', """enum PayloadBox<T> { Ok(value:T); Error }
+func make()->PayloadBox<(i32,bool)> { return PayloadBox<(i32,bool)>.Ok((7,true)) }
 func main() {
     match make() { Ok((7,true)) => { print("yes") }; Ok(_) => { print("wrong") }; Error => { print("wrong") } }
 }
@@ -2576,10 +2576,10 @@ for original_name, new_name, collection in (
 
 # Completed forward fields, not provisional empty declarations, determine safety.
 CASES.append(('enum-struct-payload-forward-generic', """
-enum Result<T> { Value(value:T); Empty }
+enum PayloadBox<T> { Value(value:T); Empty }
 struct Pair { number:i32; flag:bool }
 func main() {
-    let result:Result<Pair> = Result.Value(Pair { number:7, flag:true })
+    let result:PayloadBox<Pair> = PayloadBox.Value(Pair { number:7, flag:true })
     match result { Value(pair)=>{ assert(pair.number==7); assert(pair.flag); print("ok") }; Empty=>{} }
 }
 """, b'ok'))
@@ -2637,9 +2637,9 @@ struct Packet { event:Event }
 func main() {}
 """, 'LYC341'),
     ('enum-struct-payload-generic-borrow', """
-enum Result<T> { Value(value:T); Empty }
+enum PayloadBox<T> { Value(value:T); Empty }
 struct Packet { target:ref i32 }
-func main() { let value:Result<Packet> = Result.Empty }
+func main() { let value:PayloadBox<Packet> = PayloadBox.Empty }
 """, 'LYC306'),
 ]
 for original_name, new_name, collection in (
@@ -2752,9 +2752,9 @@ class Node {}
 func main() {}
 """, "LYC306"),
     ("union-struct-payload-generic-reference", r"""
-enum Result<T> { Value(value:T); Empty }
+enum PayloadBox<T> { Value(value:T); Empty }
 struct Hidden { value:ref i32 }
-func main() { let value:Result<Hidden | bool> = Empty }
+func main() { let value:PayloadBox<Hidden | bool> = Empty }
 """, "LYC306"),
 ]
 # The previous tuple-contained struct gate is deliberately superseded.

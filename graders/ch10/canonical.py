@@ -36,10 +36,15 @@ def verify(document):
             assert element is None and declaration is None and isinstance(scalar, str)
             key = (kind, scalar)
             assert record['name'] == scalar.lower()
-        elif kind == 'Array':
+        elif kind in ('Array', 'Nullable'):
+            # Ambient library types include nullable handles. Their canonical
+            # element link follows the same rules, but kind distinguishes arrays.
             assert element in types and declaration is None and scalar is None
             key = (kind, element)
-            assert record['name'] == '[' + types[element]['name'] + ']'
+            if kind == 'Array':
+                assert record['name'] == '[' + types[element]['name'] + ']'
+            else:
+                assert record['name'] == types[element]['name'] + '?'
         elif kind == 'Tuple':
             components = record['componentTypeIds']
             assert components and all(component in types for component in components)
@@ -74,7 +79,7 @@ def verify(document):
             active.add(current)
             pending.append((current, True))
             record = types[current]
-            children = ([record['elementTypeId']] if record['kind'] == 'Array'
+            children = ([record['elementTypeId']] if record['kind'] in ('Array', 'Nullable')
                         else record['componentTypeIds'])
             pending.extend((child, False) for child in reversed(children))
     used = set()
@@ -101,9 +106,15 @@ def verify(document):
                     pending.append(component['elementTypeId'])
                 else:
                     pending.extend(component['componentTypeIds'])
-            while record['kind'] == 'Array':
+            while record['kind'] in ('Array', 'Nullable'):
                 record = types[record['elementTypeId']]
-            assert node['classId'] == record['classId']
+            # Library value aggregates have nominal declaration IDs in the
+            # type table, but are not object classes. Keep fixture class checks
+            # strict; this is the explicit ambient-library vocabulary here.
+            expected_class = record['classId']
+            if record['kind'] == 'Nominal' and record['name'] in ('Status', 'StatusCode'):
+                expected_class = None
+            assert node['classId'] == expected_class
     assert used == set(types), 'unreferenced inspection records'
     return types
 
@@ -144,6 +155,26 @@ def selfcheck():
          'elementTypeId': None, 'classId': 8, 'componentTypeIds': []}],
         'functions': [{'nodes': [{'typeId': 4, 'type': 'Point', 'classId': 8}]}]}
     verify(nominal)
+    nullable = copy.deepcopy(nominal)
+    nullable['types'].append({
+        'id': 9, 'kind': 'Nullable', 'scalar': None, 'name': 'Point?',
+        'elementTypeId': 4, 'classId': None, 'componentTypeIds': []})
+    nullable['functions'][0]['nodes'].append(
+        {'typeId': 9, 'type': 'Point?', 'classId': 8})
+    verify(nullable)
+    wrong_nullable = copy.deepcopy(nullable)
+    wrong_nullable['types'][-1]['elementTypeId'] = 77
+    broken.append(wrong_nullable)
+    wrong_nullable_class = copy.deepcopy(nullable)
+    wrong_nullable_class['functions'][0]['nodes'][-1]['classId'] = None
+    broken.append(wrong_nullable_class)
+    aggregate = copy.deepcopy(nominal)
+    aggregate['types'][0]['name'] = 'Status'
+    aggregate['functions'][0]['nodes'][0].update(type='Status', classId=None)
+    verify(aggregate)
+    wrong_aggregate = copy.deepcopy(aggregate)
+    wrong_aggregate['functions'][0]['nodes'][0]['classId'] = 8
+    broken.append(wrong_aggregate)
     missing_components = copy.deepcopy(good)
     del missing_components['types'][0]['componentTypeIds']
     broken.append(missing_components)

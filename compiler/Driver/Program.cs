@@ -115,7 +115,14 @@ internal static class Program
                 {
                     // Discovery parses the selected module closure. File input
                     // deliberately excludes adjacent, unimported scratch files.
-                    diagnostic = compilation.LoadProgram(args[1]);
+                    string standardLibrary = Path.Combine(AppContext.BaseDirectory, "stdlib");
+                    if (!Directory.Exists(standardLibrary))
+                    {
+                        Console.Error.WriteLine(
+                            "error LYC007: Standard library directory is missing beside the compiler.");
+                        return 1;
+                    }
+                    diagnostic = compilation.LoadProgram(args[1], standardLibrary);
                 }
                 else
                 {

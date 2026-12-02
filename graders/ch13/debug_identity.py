@@ -52,7 +52,16 @@ def main():
             emitted = run(compiler + ['--emit-c', '--debug', *layout, str(source)])
             assert emitted.returncode == 0 and not emitted.stderr, emitted.stderr
             text = emitted.stdout.decode()
-            owner = one(r'static uint64_t (\w+)_allocate\(', text)
+            # Library classes also allocate. Select the fixture's runtime class
+            # through its destruction metadata, then require its allocator.
+            destruction_bodies = re.findall(
+                r'static ly_unit (\w+)_destroy_body\(uint64_t index\)\n\{(.*?)\n\}',
+                text, re.S)
+            owners = [name for name, body in destruction_bodies
+                      if r'{"\"Box.destroy\"", ly_current_frame}' in body]
+            assert len(owners) == 1, owners
+            owner = owners[0]
+            assert one(r'static uint64_t (' + re.escape(owner) + r')_allocate\(', text) == owner
             read = one(r'static uint32_t (\w+)\(uint64_t \w+\)\n\{', text)
             candidates = re.findall(r'static ly_unit (\w+)\(uint64_t ly_s\d+\)\n\{(.*?)\n\}', text, re.S)
             constructors = [name for name, body in candidates if r'{"\"Box\"",' in body]

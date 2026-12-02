@@ -8,6 +8,13 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <!-- Keep the assembly protocol stable while naming the native command lyric. -->
+  <ItemGroup>
+    <!-- Library source travels with the compiler; discovery never depends on cwd. -->
+    <Content Include="../stdlib/**/*.ly"
+             Link="stdlib/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <Target Name="NameLyricAppHost" AfterTargets="_ComputeNETCoreBuildOutputFiles">
     <ItemGroup>
       <None Update="$(AppHostIntermediatePath)" Condition="'$(AppHostIntermediatePath)' != ''">

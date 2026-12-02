@@ -583,7 +583,8 @@ def main():
                 if name == 'class-final':
                     for defect in ('omit', 'duplicate', 'early-reclaim'):
                         broken = copy.deepcopy(document)
-                        body = next(f for f in broken['functions'] if f['kind'] == 'Destruction')
+                        body = next(f for f in broken['functions']
+                                    if f['kind'] == 'Destruction' and f['name'] == 'C')
                         nodes = {n['id']: n for n in body['nodes']}
                         ordered = nodes[body['body']]['children']
                         hook = next(n['id'] for n in nodes.values() if n['kind'] == 'Call')

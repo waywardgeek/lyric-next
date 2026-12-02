@@ -31,9 +31,10 @@ internal sealed partial class Compilation
 
 internal sealed partial class SourceModule
 {
-    internal partial SourceModule(Compilation parent, string directoryPath)
+    internal partial SourceModule(Compilation parent, string directoryPath, bool isStandardLibrary)
     {
         DirectoryPath = directoryPath;
+        IsStandardLibrary = isStandardLibrary;
         parent.AddModule(this);
     }
 

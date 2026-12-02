@@ -5,6 +5,43 @@ namespace Lyric;
 
 internal static partial class SemanticTypes
 {
+    internal static partial bool IsStatus(SemanticType type)
+    {
+        if (type.Destroyed || type.Analysis is null
+            || type.Kind != SemanticTypeKind.Nominal || type.Declaration is null)
+        {
+            return false;
+        }
+        SemanticSymbol? declaration = type.Analysis.FindPackage("std")?.Scope
+            ?.LookupMember("Status");
+        return declaration is not null
+            && declaration.IsStandardLibraryExport()
+            && ReferenceEquals(type.Declaration, declaration);
+    }
+
+    internal static partial SemanticType? ResultValueType(SemanticType type)
+    {
+        if (type.Destroyed || type.Analysis is null
+            || type.Kind != SemanticTypeKind.Nominal)
+        {
+            return null;
+        }
+        GenericSpecialization? specialization = type.Declaration?.Specialization;
+        if (specialization is null || specialization.Destroyed
+            || specialization.BindingCount() != 1)
+        {
+            return null;
+        }
+        SemanticSymbol? declaration = type.Analysis.FindPackage("std")?.Scope
+            ?.LookupMember("Result");
+        if (declaration is null || !declaration.IsStandardLibraryExport()
+            || !ReferenceEquals(specialization.Template, declaration))
+        {
+            return null;
+        }
+        return specialization.BindingAt(0);
+    }
+
     internal static partial bool CanCompareHandleIdentity(SemanticType left, SemanticType right)
     {
         if (left.Destroyed || right.Destroyed)

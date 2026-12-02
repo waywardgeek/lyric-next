@@ -70,6 +70,8 @@ internal sealed partial class Compilation
         List<SemanticSymbol> functions = new();
         // Temporary admission order; package scopes own the canonical bindings.
         List<SemanticSymbol> globals = new();
+        // Complete facts make this shallow proof independent of declaration order.
+        List<(SyntaxNode Site, SyntaxNode Status)> errorConstructions = new();
         // Discovery depth bounds growing monomorphization, not the number of
         // independent roots. This is temporary checking work, not type identity
         // or a persistent ownership relationship. Existing keys are reused first.
@@ -511,6 +513,12 @@ internal sealed partial class Compilation
                     }
                     packageName = string.Join(".", components);
                 }
+                bool standardName = packageName == "std"
+                    || packageName.StartsWith("std.", StringComparison.Ordinal);
+                if (standardName && source.Module?.IsStandardLibrary != true)
+                {
+                    Fail(root, "LYC302", "The std package family is reserved for the standard library.");
+                }
                 SemanticPackage? package = analysis.FindPackage(packageName);
                 if (package is null)
                 {
@@ -727,6 +735,31 @@ internal sealed partial class Compilation
                     ResolveEnumFields(enumeration);
                 }
             }
+            // The bodyless-contract pass can precede ordinary library functions.
+            // Check top-level collisions again now that all canonical names exist.
+            foreach (SourceFile source in Sources)
+            {
+                if (source.Module?.IsStandardLibrary == true)
+                {
+                    continue;
+                }
+                SyntaxNode? sourceRoot = source.SyntaxRoot();
+                if (sourceRoot is null)
+                {
+                    continue;
+                }
+                for (int index = 0; index < sourceRoot.ChildCount(); index += 1)
+                {
+                    SyntaxNode declaration = sourceRoot.ChildAt(index);
+                    SemanticSymbol? symbol = declaration.DeclaredSymbol;
+                    if (symbol is not null
+                        && global.Lookup(symbol.Name)?.IsStandardLibraryExport() == true)
+                    {
+                        Fail(declaration, "LYC302", "Declaration shadows a public standard-library name.");
+                    }
+                }
+            }
+
             foreach (SemanticSymbol structure in structs)
             {
                 SyntaxNode declaration = structure.Declaration!;
@@ -1052,6 +1085,29 @@ internal sealed partial class Compilation
                     }
                 }
             }
+            // The library supplies ordinary declarations, but propagation relies
+            // on this compact representation. Refuse malformed library sources
+            // before lowering can select a nonexistent or incorrectly typed field.
+            SemanticSymbol? statusContract = analysis.FindPackage("std")?.Scope
+                ?.LookupMember("Status");
+            if (statusContract is not null && statusContract.IsStandardLibraryExport())
+            {
+                SemanticSymbol[] fields = statusContract.MemberScope is SemanticScope memberScope
+                    ? new List<SemanticSymbol>(memberScope.Fields()).ToArray()
+                    : Array.Empty<SemanticSymbol>();
+                bool validStatus = statusContract.Kind == SymbolKind.Struct
+                    && statusContract.GenericParameters() is null
+                    && fields.Length == 1
+                    && !fields[0].IsReference
+                    && fields[0].Type?.Kind == SemanticTypeKind.Nullable
+                    && fields[0].Type?.Element?.Declaration?.IsCountedClass() == true;
+                if (!validStatus)
+                {
+                    Fail(statusContract.Declaration!, "LYC304",
+                        "Standard-library Status requires one nullable counted-class field.");
+                }
+            }
+
             // Resolve after all aggregate members exist: an empty member scope
             // must not make an otherwise nondefaultable struct appear valid.
             foreach (SemanticSymbol globalSymbol in globals)
@@ -1142,19 +1198,31 @@ internal sealed partial class Compilation
             }
             // The driver selects the default package for directory programs. Direct
             // model callers and single-file programs retain the first file's package.
-            SyntaxNode? first = Sources.Count == 0 ? null : Sources[0].SyntaxRoot();
+            // Library admission precedes user declarations, but never chooses
+            // the executable's entry package. Single-file entry follows the user.
+            SourceFile? entrySource = null;
+            SyntaxNode? first = null;
+            foreach (SourceFile candidate in Sources)
+            {
+                if (candidate.Module?.IsStandardLibrary != true)
+                {
+                    entrySource = candidate;
+                    first = candidate.SyntaxRoot();
+                    break;
+                }
+            }
             analysis.EntryPackageName = entryPackageName
-                ?? (Sources.Count == 0 ? "main" : Sources[0].Package!.Name);
+                ?? entrySource?.Package?.Name ?? "main";
             SemanticSymbol? main = analysis.FindPackage(analysis.EntryPackageName)
                 ?.Scope?.LookupMember("main");
             if (executable && (main is null || main.Kind != SymbolKind.Function))
             {
-                if (Sources.Count == 0)
+                if (first is null)
                 {
                     throw new SemanticFailure(new Diagnostic(
                         "<program>", "LYC305", "Executable requires a main function.", 0, 1, 1));
                 }
-                Fail(Sources[0].SyntaxRoot()!, "LYC305", "Executable requires a main function.");
+                Fail(first!, "LYC305", "Executable requires a main function.");
             }
             if (executable && (main!.GenericParameters() is not null
                 || main.FunctionScope!.ParameterCount() != 0 || main.Type != analysis.ScalarType(ScalarKind.Unit)))
@@ -1242,12 +1310,50 @@ internal sealed partial class Compilation
                     }
                 }
                 bool continues = CheckBlock(body!, scope, function);
+                // Derive usage from checked facts; writing a binding is not reading it.
+                Dictionary<SemanticSymbol, SyntaxNode> unhandled = new();
+                HashSet<SemanticSymbol> reads = new();
+                Stack<(SyntaxNode Node, bool WriteOnly)> pendingUses = new();
+                pendingUses.Push((body!, false));
+                while (pendingUses.Count != 0)
+                {
+                    var (use, writeOnly) = pendingUses.Pop();
+                    SemanticSymbol? declared = use.DeclaredSymbol;
+                    if (declared?.Kind == SymbolKind.Local
+                        && declared.Type is SemanticType declaredType
+                        && (SemanticTypes.IsStatus(declaredType)
+                            || SemanticTypes.ResultValueType(declaredType) is not null))
+                    {
+                        unhandled[declared] = use;
+                    }
+                    if (!writeOnly && use.Fact?.Symbol is SemanticSymbol read)
+                    {
+                        reads.Add(read);
+                    }
+                    for (int child = 0; child < use.ChildCount(); child++)
+                    {
+                        bool destination = use.Kind == SyntaxKind.Assignment
+                            && Text(use) == "=" && child == 0;
+                        pendingUses.Push((use.ChildAt(child), destination));
+                    }
+                }
+                foreach (var binding in unhandled)
+                {
+                    if (!reads.Contains(binding.Key))
+                    {
+                        Fail(binding.Value, "LYC304",
+                            "Fallible value must be used or explicitly discarded with let _.");
+                    }
+                }
                 if (continues)
                 {
                     RequireInitializedReceiver(declaration);
                 }
                 bodies.Add(function, body!);
-                if (continues && function.Type != analysis.ScalarType(ScalarKind.Unit))
+                // Only no-payload fallible results have an implicit successful return.
+                if (continues && function.Type != analysis.ScalarType(ScalarKind.Unit)
+                    && !SemanticTypes.IsStatus(function.Type!)
+                    && SemanticTypes.ResultValueType(function.Type!) != analysis.ScalarType(ScalarKind.Unit))
                 {
                     Fail(declaration, "LYC309", $"Function '{function.Name}' may finish without returning {SemanticTypes.Name(function.Type!)}.");
                 }
@@ -1275,6 +1381,13 @@ internal sealed partial class Compilation
                     Fail(field?.Declaration ?? first
                         ?? throw new InvalidOperationException("A stored field requires source syntax."), "LYC306",
                         "Union payload storage cannot contain references or unsupported value fields.");
+                }
+            }
+            foreach ((SyntaxNode site, SyntaxNode status) in errorConstructions)
+            {
+                if (IsKnownOk(status, bodies))
+                {
+                    Fail(site, "LYC304", "Result.Err requires a non-OK status.");
                 }
             }
             // Effects and ordered overlap obligations are monotone, finite sets
@@ -3815,6 +3928,21 @@ internal sealed partial class Compilation
                         }
                         return;
                     }
+                    if (node.Kind == SyntaxKind.Postfix && Text(node) == "?")
+                    {
+                        BuildExpression(node.ChildAt(0));
+                        UseObject(node.ChildAt(0));
+                        List<int> success = new(frontier);
+
+                        // Failure returns a copied Status, not the operand holder.
+                        // Retain the holder in cleanup: dropping its value and
+                        // enclosing locals can invoke final hooks. These effects
+                        // belong to the failure exit, never the success path.
+                        Cleanup(node, 0);
+                        Event(node, 14, -1);
+                        frontier = success;
+                        return;
+                    }
                     if (node.Kind == SyntaxKind.Binary && Text(node) is "&&" or "||")
                     {
                         BuildExpression(node.ChildAt(0));
@@ -4792,6 +4920,14 @@ internal sealed partial class Compilation
                         {
                             CheckExpression(expression, scope);
                         }
+                        if (!(valueBlock && i == block.ChildCount() - 1)
+                            && expression.Fact?.Type is SemanticType discarded
+                            && (SemanticTypes.IsStatus(discarded)
+                                || SemanticTypes.ResultValueType(discarded) is not null))
+                        {
+                            Fail(expression, "LYC304",
+                                "Fallible value must be used or explicitly discarded with let _.");
+                        }
                         break;
                     case SyntaxKind.For:
                         CheckGeneratorFor(statement, scope, function);
@@ -4829,8 +4965,10 @@ internal sealed partial class Compilation
                             continues = false;
                             break;
                         }
+                        bool implicitSuccess = SemanticTypes.IsStatus(function.Type!)
+                            || SemanticTypes.ResultValueType(function.Type!) == analysis.ScalarType(ScalarKind.Unit);
                         SemanticType actual = statement.ChildCount() == 0
-                            ? analysis.ScalarType(ScalarKind.Unit)
+                            ? (implicitSuccess ? function.Type! : analysis.ScalarType(ScalarKind.Unit))
                             : CheckExpression(statement.ChildAt(0), scope, function.Type);
                         // A value copy does not extend any contained target's lifetime.
                         // Reject wrappers too; the canonical query follows their fields.
@@ -6266,6 +6404,49 @@ internal sealed partial class Compilation
             definitelyAssigned.Add(symbol);
             possiblyAssigned.Add(symbol);
         }
+        // Deliberately not an interpreter: a checked null-backed record proves
+        // OK. One direct-return factory can expose that proof, without recursive
+        // evaluation or granting privileges to a function's spelling.
+        bool IsNullStatusRecord(SyntaxNode node)
+        {
+            if (node.Kind != SyntaxKind.Record || node.ChildCount() != 2
+                || node.Fact?.Type is not SemanticType type
+                || !SemanticTypes.IsStatus(type))
+            {
+                return false;
+            }
+            SyntaxNode initializer = node.ChildAt(1);
+            if (initializer.ChildCount() != 1)
+            {
+                return false;
+            }
+            SyntaxNode value = initializer.ChildAt(0);
+            return value.Kind == SyntaxKind.Literal && Text(value) == "null";
+        }
+
+        bool IsKnownOk(SyntaxNode node, Dictionary<SemanticSymbol, SyntaxNode> bodies)
+        {
+            while (node.Kind == SyntaxKind.Group)
+            {
+                node = node.ChildAt(0);
+            }
+            if (IsNullStatusRecord(node))
+            {
+                return true;
+            }
+            if (node.Kind != SyntaxKind.Call || node.ChildCount() != 1
+                || node.Fact?.Symbol is not SemanticSymbol function
+                || !bodies.TryGetValue(function, out SyntaxNode? body)
+                || body.ChildCount() != 1)
+            {
+                return false;
+            }
+            SyntaxNode statement = body.ChildAt(0);
+            return statement.Kind == SyntaxKind.Return
+                && statement.ChildCount() == 1
+                && IsNullStatusRecord(statement.ChildAt(0));
+        }
+
         void RequireType(SyntaxNode node, SemanticType actual, SemanticType expected)
         {
             if (!SemanticTypes.CanWiden(actual, expected)
@@ -6274,6 +6455,12 @@ internal sealed partial class Compilation
                 && !SemanticTypes.CanWidenUnion(actual, expected))
             {
                 Fail(node, "LYC304", $"Expected {SemanticTypes.Name(expected)}, got {SemanticTypes.Name(actual)}.");
+            }
+            if (!SemanticTypes.CanWiden(actual, expected)
+                && SemanticTypes.ResultValueType(expected) is not null
+                && SemanticTypes.WrappingVariant(actual, expected)?.Name == "Err")
+            {
+                errorConstructions.Add((node, node));
             }
         }
         // Local references select existing writable storage. A separate control-
@@ -7155,6 +7342,7 @@ internal sealed partial class Compilation
             {
                 DeclareEnumVariants(enumeration);
                 ResolveEnumFields(enumeration);
+                ValidateResultContract(enumeration, result);
             }
             finally
             {
@@ -7267,9 +7455,8 @@ internal sealed partial class Compilation
                     continue;
                 }
                 // Unions retain their independently checked alternative policy.
-                // Applying enum leaf restrictions inside them would reject valid
-                // union scalars such as unit. Borrow classification still traverses
-                // unions; that is a separate question from payload admission.
+                // Borrow classification still traverses unions; that is a separate
+                // question from payload admission.
                 if (payload.Kind == SemanticTypeKind.Tuple)
                 {
                     for (int index = 0; index < payload.ComponentCount(); index += 1)
@@ -7311,6 +7498,7 @@ internal sealed partial class Compilation
                 }
                 if (!SemanticTypes.IsInteger(payload)
                     && payload != analysis.ScalarType(ScalarKind.Bool)
+                    && payload != analysis.ScalarType(ScalarKind.Unit)
                     && payload.Kind != SemanticTypeKind.Union
                     && !((payload.Kind == SemanticTypeKind.Nominal
                             || payload.Kind == SemanticTypeKind.Nullable)
@@ -7341,6 +7529,35 @@ internal sealed partial class Compilation
                     RefuseDuplicate(variant.MemberScope!, field, Text(field));
                     _ = new SemanticSymbol(variant.MemberScope!, field, Text(field),
                         SymbolKind.Field, fieldType, false);
+                }
+            }
+        }
+
+        // A generic enum symbol has no Type field. Its canonical nominal type
+        // is supplied by the specialization that has just resolved its payloads.
+        void ValidateResultContract(SemanticSymbol enumeration, SemanticType type)
+        {
+            SemanticType? successType = SemanticTypes.ResultValueType(type);
+            if (successType is not null)
+            {
+                SemanticSymbol[] variants = new List<SemanticSymbol>(enumeration.Variants()).ToArray();
+                SemanticSymbol[] successFields = variants.Length > 0
+                    ? new List<SemanticSymbol>(variants[0].MemberScope!.Fields()).ToArray()
+                    : Array.Empty<SemanticSymbol>();
+                SemanticSymbol[] errorFields = variants.Length > 1
+                    ? new List<SemanticSymbol>(variants[1].MemberScope!.Fields()).ToArray()
+                    : Array.Empty<SemanticSymbol>();
+                bool validResult = variants.Length == 2
+                    && variants[0].Name == "Ok"
+                    && variants[1].Name == "Err"
+                    && successFields.Length == 1
+                    && errorFields.Length == 1
+                    && ReferenceEquals(successFields[0].Type, successType)
+                    && SemanticTypes.IsStatus(errorFields[0].Type!);
+                if (!validResult)
+                {
+                    Fail(enumeration.Declaration!, "LYC304",
+                        "Standard-library Result requires ordered Ok(T) and Err(Status) payloads.");
                 }
             }
         }
@@ -8036,7 +8253,7 @@ internal sealed partial class Compilation
                     work.Push((node, item.Expected, 2));
                     work.Push((node.ChildAt(0), analysis.ScalarType(ScalarKind.Bool), 0));
                 }
-                else if (item.Stage == 0 && node.Kind == SyntaxKind.Postfix && Text(node) == "!")
+                else if (item.Stage == 0 && node.Kind == SyntaxKind.Postfix && Text(node) is "!" or "?")
                 {
                     work.Push((node, item.Expected, 2));
                     work.Push((node.ChildAt(0), null, 0));
@@ -8798,6 +9015,31 @@ internal sealed partial class Compilation
                     RequireType(node.ChildAt(0), node.ChildAt(0).Fact!.Type, analysis.ScalarType(ScalarKind.Bool));
                     type = analysis.ScalarType(ScalarKind.Bool);
                     break;
+                case SyntaxKind.Postfix when Text(node) == "?":
+                    SemanticType fallibleOperand = node.ChildAt(0).Fact!.Type;
+                    SemanticType? successType = SemanticTypes.ResultValueType(fallibleOperand);
+                    if (!SemanticTypes.IsStatus(fallibleOperand) && successType is null)
+                    {
+                        Fail(node, "LYC304", "Propagation requires Status or Result<T>.");
+                    }
+                    SemanticScope propagationScope = scope;
+                    while (propagationScope.Function is null
+                        && propagationScope.InitializerField is null
+                        && propagationScope.Parent is not null)
+                    {
+                        propagationScope = propagationScope.Parent;
+                    }
+                    SemanticType? enclosingResult = propagationScope.Function?.Type;
+                    if (enclosingResult is null
+                        || (!SemanticTypes.IsStatus(enclosingResult)
+                            && SemanticTypes.ResultValueType(enclosingResult) is null))
+                    {
+                        Fail(node, "LYC304", "Propagation requires a Status or Result<T> function result.");
+                    }
+                    // This is the continuing edge only. The failure edge returns
+                    // the original status through the ordinary return cleanup.
+                    type = successType ?? analysis.ScalarType(ScalarKind.Unit);
+                    break;
                 case SyntaxKind.Postfix when Text(node) == "!":
                     SemanticType nullableOperand = node.ChildAt(0).Fact!.Type;
                     if (nullableOperand.Kind != SemanticTypeKind.Nullable)
@@ -8909,6 +9151,11 @@ internal sealed partial class Compilation
                         }
                         resolved = variantConstructor;
                         type = variantConstructor.Type!;
+                        if (SemanticTypes.ResultValueType(type) is not null
+                            && variantConstructor.Name == "Err")
+                        {
+                            errorConstructions.Add((node, node.ChildAt(1)));
+                        }
                         break;
                     }
                     if (!packageCall && callee.Kind == SyntaxKind.Member)

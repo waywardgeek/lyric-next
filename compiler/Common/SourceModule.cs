@@ -9,13 +9,16 @@ internal sealed partial class SourceModule
 {
     internal Compilation? Parent;
     internal readonly string DirectoryPath;
+
+    // Admitted by the explicit library root, never inferred from package spelling.
+    internal readonly bool IsStandardLibrary;
     internal readonly List<SourceFile> Sources = new();
     internal readonly List<SourceFile> Importers = new();
     internal bool Destroyed;
 
     // The loader supplies a normalized directory path. Construction attaches this
     // module to its compilation only after all local state is initialized.
-    internal partial SourceModule(Compilation parent, string directoryPath);
+    internal partial SourceModule(Compilation parent, string directoryPath, bool isStandardLibrary = false);
 
     // Attach/detach a source's module membership at both ends. The source remains
     // owned by Compilation. Wrong membership or cross-compilation attachment is

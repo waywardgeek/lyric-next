@@ -460,6 +460,36 @@ internal sealed partial class Compilation
             {
                 return Add(region, IrKind.Constant, origin, Analysis!.ScalarType(ScalarKind.Unit), IrResult.Value);
             }
+            // Observable implicit success must not use cleanup-empty aggregate holders.
+            // NullHandle preserves the diagnostic layout's nonzero null sentinel.
+            IrNode SuccessfulReturn(IrNode region, SyntaxNode origin)
+            {
+                SemanticType type = declaration.Type!;
+                if (SemanticTypes.IsStatus(type))
+                {
+                    // Layout validation guarantees one field; its private spelling
+                    // is not a compiler contract. Keep the actual field identity.
+                    var fields = new List<SemanticSymbol>(type.Declaration!.MemberScope!.Fields());
+                    SemanticSymbol details = fields[0];
+                    IrNode absent = Add(region, IrKind.NullHandle, origin,
+                        details.Type, IrResult.Value);
+                    IrNode transferred = Transfer(region, origin, absent);
+                    IrNode status = Add(region, IrKind.NewStruct, origin,
+                        type, IrResult.Value, symbol: type.Declaration);
+                    Input(status, transferred);
+                    return status;
+                }
+                IrNode unit = Unit(region, origin);
+                if (SemanticTypes.ResultValueType(type) == unit.Type)
+                {
+                    SemanticSymbol variant = type.Declaration!.MemberScope!.LookupMember("Ok")!;
+                    IrNode result = Add(region, IrKind.EnumValue, origin,
+                        type, IrResult.Value, symbol: variant);
+                    Input(result, unit);
+                    return result;
+                }
+                return unit;
+            }
             IrNode Widen(IrNode region, SyntaxNode origin, IrNode value, SemanticType type)
             {
                 if (value.Type == type)
@@ -751,6 +781,90 @@ internal sealed partial class Compilation
                     {
                         case SyntaxKind.Unit:
                             done(Unit(region, node));
+                            return;
+                        case SyntaxKind.Postfix when Text(node) == "?":
+                            Expression(node.ChildAt(0), region, loop, operand =>
+                            {
+                                SemanticType operandType = operand.Type!;
+                                SemanticType? payloadType = SemanticTypes.ResultValueType(operandType);
+                                SemanticType boolean = Analysis!.ScalarType(ScalarKind.Bool);
+                                IrNode success;
+                                SemanticSymbol? okVariant = null;
+                                SemanticSymbol? errorVariant = null;
+                                if (payloadType is not null)
+                                {
+                                    okVariant = operandType.Declaration!.MemberScope!.LookupMember("Ok")!;
+                                    errorVariant = operandType.Declaration.MemberScope.LookupMember("Err")!;
+                                    success = Add(region, IrKind.EnumIs, node, boolean,
+                                        IrResult.Value, symbol: okVariant);
+                                    Input(success, operand);
+                                }
+                                else
+                                {
+                                    // Status success is a local nullable-handle test. Do not
+                                    // call the by-value library helper or dereference details.
+                                    var fields = new List<SemanticSymbol>(
+                                        operandType.Declaration!.MemberScope!.Fields());
+                                    SemanticSymbol details = fields[0];
+                                    IrNode selected = Add(region, IrKind.SelectStruct, node,
+                                        details.Type, IrResult.Address, symbol: details);
+                                    Input(selected, operand);
+                                    IrNode handle = Add(region, IrKind.Load, node,
+                                        details.Type, IrResult.Value);
+                                    Input(handle, selected);
+                                    IrNode absent = Add(region, IrKind.NullHandle, node,
+                                        details.Type, IrResult.Value);
+                                    success = Add(region, IrKind.Binary, node, boolean,
+                                        IrResult.Value, operation: "==");
+                                    Input(success, handle);
+                                    Input(success, absent);
+                                }
+                                IrNode choice = Add(region, IrKind.If, node, fact.Type, IrResult.Value);
+                                Input(choice, success);
+                                IrNode yes = Region(choice, IrRole.Then, node);
+                                IrNode no = Region(choice, IrRole.Else, node);
+                                IrNode value;
+                                IrNode error;
+                                if (payloadType is not null)
+                                {
+                                    // Each validated variant has one payload; private field names may vary.
+                                    var valueFields = new List<SemanticSymbol>(okVariant!.MemberScope!.Fields());
+                                    SemanticSymbol valueField = valueFields[0];
+                                    value = Add(yes, IrKind.EnumPayload, node, payloadType,
+                                        IrResult.Value, symbol: valueField);
+                                    Input(value, operand);
+                                    var errorFields = new List<SemanticSymbol>(errorVariant!.MemberScope!.Fields());
+                                    SemanticSymbol errorField = errorFields[0];
+                                    error = Add(no, IrKind.EnumPayload, node, errorField.Type,
+                                        IrResult.Value, symbol: errorField);
+                                    Input(error, operand);
+                                }
+                                else
+                                {
+                                    value = Unit(yes, node);
+                                    error = Add(no, ReadKind(operandType), node,
+                                        operandType, IrResult.Value);
+                                    Input(error, operand);
+                                }
+                                SemanticType resultType = declaration.Type!;
+                                if (SemanticTypes.ResultValueType(resultType) is not null)
+                                {
+                                    SemanticSymbol variant = resultType.Declaration!.MemberScope!
+                                        .LookupMember("Err")!;
+                                    IrNode transferredError = Transfer(no, node, error);
+                                    IrNode wrapped = Add(no, IrKind.EnumValue, node,
+                                        resultType, IrResult.Value, symbol: variant);
+                                    Input(wrapped, transferredError);
+                                    error = wrapped;
+                                }
+                                End(no, IrKind.Return, node, error, resultType);
+                                End(yes, IrKind.Yield, node, value, fact.Type);
+                                if (Owned(fact.Type))
+                                {
+                                    Own(region, choice);
+                                }
+                                done(choice);
+                            });
                             return;
                         case SyntaxKind.Postfix when Text(node) == "!":
                             Expression(node.ChildAt(0), region, loop, nullable =>
@@ -1894,7 +2008,13 @@ internal sealed partial class Compilation
                     && syntax.ChildAt(syntax.ChildCount() - 1).Kind == SyntaxKind.ExpressionStatement;
                 if (!tail && syntax.Fact!.CanContinue)
                 {
-                    work.Push(() => End(region, ending, syntax, Unit(region, syntax), type));
+                    work.Push(() =>
+                    {
+                        IrNode result = ending == IrKind.Return
+                            ? SuccessfulReturn(region, syntax)
+                            : Unit(region, syntax);
+                        End(region, ending, syntax, result, type);
+                    });
                     if (syntax == block)
                     {
                         // LIFO scheduling runs this after the structural statements
@@ -2049,7 +2169,7 @@ internal sealed partial class Compilation
                         }
                         if (node.ChildCount() == 0)
                         {
-                            End(region, IrKind.Return, node, Unit(region, node), declaration.Type!);
+                            End(region, IrKind.Return, node, SuccessfulReturn(region, node), declaration.Type!);
                         }
                         else
                         {

@@ -19,7 +19,10 @@ internal sealed partial class Compilation
     // Imports establish file-local availability, not transitive visibility.
     // Returns the original parse diagnostic; I/O failures propagate. Either failure
     // removes all newly loaded sources/modules so the compilation can be retried.
-    internal partial Diagnostic? LoadProgram(string inputPath);
+    // An optional explicit library root is admitted first into the same graph.
+    // Its imports use that root; ordinary imports retain the program root.
+    internal partial Diagnostic? LoadProgram(
+        string inputPath, string? standardLibraryDirectory = null);
 
     // Modules are strongly owned; their source memberships are non-owning.
     internal partial void AddModule(SourceModule module);

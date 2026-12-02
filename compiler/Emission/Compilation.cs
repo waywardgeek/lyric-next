@@ -835,6 +835,14 @@ internal sealed partial class Compilation
                 else if (node.Kind == IrKind.EnumValue)
                 {
                     int tag = node.Symbol!.VariantOrdinal();
+                    // Explicit constructors and implicit wrapping share this path.
+                    // Check before publishing the error, including in unsafe mode;
+                    // an OK Status remains valid data inside the Ok alternative.
+                    if (SemanticTypes.ResultValueType(node.Type!) is not null && node.Symbol.Name == "Err")
+                    {
+                        string status = Operand(0);
+                        Line($"if (({status}).item0 == {EmptyHandle()}) ly_array_failure({Location(node.Origin!)}, \"LYR015: Result.Err requires a non-OK status\");");
+                    }
                     Line($"{values[node]} = {aggregateNames[node.Type!]}_empty();");
                     for (int fieldIndex = 0; fieldIndex < node.OperandCount(); fieldIndex += 1)
                     {

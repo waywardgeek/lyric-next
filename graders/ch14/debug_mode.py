@@ -96,7 +96,10 @@ def main():
                     # effect restrictions and mandatory IR ownership simplification.
                     # This is runtime instrumentation, not a source-language pass.
                     pattern = r"static ly_unit (\w+)_destroy_body\(([^)\n]+) index\)\n\{"
-                    matches = list(re.finditer(pattern, text))
+                    # Library destructors are ambient; target the fixture by
+                    # its emitted activation metadata, not emission order.
+                    matches = [candidate for candidate in re.finditer(pattern, text)
+                               if 'Box.destroy' in text[candidate.end():candidate.end() + 220]]
                     assert len(matches) == 1, "expected one Box destruction body"
                     match = matches[0]
                     name = match.group(1)
@@ -128,8 +131,15 @@ def main():
                             # A deliberate defect must be detected before retain;
                             # never execute an uncontrolled recursive destruction.
                             restoration = "slot->references = 1;" if debug else "*references = 1;"
-                            assert checked.count(restoration) == 1
-                            checked = checked.replace(restoration, "/* missing hold */")
+                            release = re.search(
+                                r"static inline void " + re.escape(name) +
+                                r"_release\([^\n]+\)\n\{.*?\n\}", checked, re.S)
+                            assert release is not None, "missing Box release body"
+                            body = release.group(0)
+                            assert body.count(restoration) == 1
+                            broken_body = body.replace(restoration, "/* missing hold */")
+                            checked = (checked[:release.start()] + broken_body +
+                                       checked[release.end():])
                         c_source.write_text(checked)
                         for optimization in ("-O0", "-O2"):
                             built = run(shlex.split(os.environ.get("CC", "clang")) +

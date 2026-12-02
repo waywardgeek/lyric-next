@@ -149,6 +149,10 @@ internal sealed partial class SemanticSymbol
     // This does not grant qualified cross-package access.
     internal partial bool IsLexicallyVisible(SourceFile source);
 
+    // True only for public root-std declarations from explicitly admitted library
+    // modules. Canonical symbols remain in their original package scope.
+    internal partial bool IsStandardLibraryExport();
+
     // Member access follows the declaration contract, never the separate body.
     // Other files need its module; other packages additionally need pub metadata.
     internal partial bool IsDeclarationAccessible(SourceFile? source);

@@ -32,6 +32,14 @@ internal sealed partial class SemanticScope
                 return symbol;
             }
         }
+        // The root library scope is a fallback, not copied bindings in every
+        // package. Private library names are never candidates here.
+        SemanticPackage? standard = Analysis?.FindPackage("std");
+        SemanticSymbol? exported = standard?.Scope?.LookupMember(name);
+        if (exported?.IsStandardLibraryExport() == true)
+        {
+            return exported;
+        }
         return null;
     }
 
@@ -576,6 +584,32 @@ internal sealed partial class SyntaxNode
 
 internal sealed partial class SemanticSymbol
 {
+    internal partial bool IsStandardLibraryExport()
+    {
+        if (Scope?.Package?.Name != "std" || Scope.MemberOwner is not null)
+        {
+            return false;
+        }
+        foreach (SyntaxNode declaration in Declarations)
+        {
+            SourceFile? source = declaration.Source;
+            if (source is null || source.Module?.IsStandardLibrary != true)
+            {
+                continue;
+            }
+            for (int index = 0; index < declaration.ChildCount(); index += 1)
+            {
+                SyntaxNode child = declaration.ChildAt(index);
+                if (child.Kind == SyntaxKind.Visibility
+                    && source.SourceText(child.TextOffset, child.TextLength) == "pub")
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     internal partial bool IsLexicallyVisible(SourceFile source)
     {
         var declaringScope = Scope
@@ -586,7 +620,7 @@ internal sealed partial class SemanticSymbol
         }
 
         // Scans need the package isolation normally supplied by lexical scopes.
-        if (!ReferenceEquals(source.Package, declaringScope.Package))
+        if (!ReferenceEquals(source.Package, declaringScope.Package) && !IsStandardLibraryExport())
         {
             return false;
         }
@@ -618,7 +652,7 @@ internal sealed partial class SemanticSymbol
 
             var declaringModule = declaringSource.Module;
             if (declaringModule is null ||
-                (!ReferenceEquals(source.Module, declaringModule) && !source.Imports.Contains(declaringModule)))
+                (!declaringModule.IsStandardLibrary && !ReferenceEquals(source.Module, declaringModule) && !source.Imports.Contains(declaringModule)))
             {
                 continue;
             }

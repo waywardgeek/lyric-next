@@ -8,6 +8,7 @@ Negative cases require exit 1, empty stdout, their specified runtime diagnostic,
 and both source function trace names.
 Body-marker checks are chapter-only migration checks; runtime behavior is retained.
 """
+import json
 import os
 import shlex
 import subprocess
@@ -67,6 +68,16 @@ def main():
     passed = 0
     with tempfile.TemporaryDirectory(prefix='lyric-ir-c-') as directory:
         root = Path(directory)
+        # Automatic libraries contribute real bodies too. Enumerate them through
+        # the independent IR view of a minimal program, rather than assuming a
+        # library size or weakening each fixture's exact migration count.
+        control = root / 'control.ly'
+        control.write_text('func main() {}\n', encoding='utf-8')
+        inspected = run(command + ['--inspect-ir', str(control)])
+        assert inspected.returncode == 0 and not inspected.stderr, inspected.stderr
+        functions = json.loads(inspected.stdout)['functions']
+        assert sum(function['name'] == 'main' for function in functions) == 1
+        library_bodies = len(functions) - 1
         for name, source, bodies, negative in CASES:
             try:
                 lyric = root / (name + '.ly')
@@ -74,7 +85,7 @@ def main():
                 emitted = run(command + ['--emit-c', str(lyric)])
                 assert emitted.returncode == 0, emitted.stderr
                 assert not emitted.stderr, emitted.stderr
-                assert emitted.stdout.count('/* Body emitted from validated structured IR. */') == bodies, 'wrong IR-emitted body count'
+                assert emitted.stdout.count('/* Body emitted from validated structured IR. */') == bodies + library_bodies, 'wrong IR-emitted body count'
                 c_source = root / (name + '.c')
                 c_source.write_text(emitted.stdout, encoding='utf-8')
                 for optimization in ('-O0', '-O2'):
