@@ -2376,6 +2376,8 @@ Overflow checks have a real potential cost, especially for signed arithmetic; no
 
 ### Floating-point values and arithmetic
 
+The floating-point type names are `f32` and `f64`; there is no built-in `float` alias. `float` remains an ordinary identifier. Unsuffixed floating literals default to `f64`.
+
 `f32` and `f64` use IEEE 754 binary32 and binary64 behavior respectively. Ordinary floating-point arithmetic does not use the integer-overflow failure rule: overflow produces appropriately signed infinity, invalid operations such as 0.0/0.0 produce NaN, and underflow follows IEEE rounding with subnormal values rather than silently flushing them to zero. Positive and negative zero compare equal.
 
 NaN compares unequal to every value, including itself. Equality with NaN is false, inequality is true, and ordered comparisons involving NaN are false. These rules apply in safe and unsafe modes; disabling integer/bounds checks does not authorize different floating-point values.
@@ -2400,11 +2402,11 @@ These examples specify when conversion must be explicit; the rounding and failur
 
 An explicit integer-to-float `as` conversion rounds to the destination floating-point precision. Low-order precision loss is permitted; exact representation is not required. Explicit f64-to-f32 conversion likewise rounds to f32, allowing sufficiently large finite magnitudes to become signed infinity and sufficiently small magnitudes to become subnormal or zero. Existing infinities and NaN classification are preserved where applicable; no particular NaN payload-bit mapping is promised. Detailed rounding-mode policy follows the floating-point environment contract rather than introducing a separate per-cast mode here.
 
-A float-to-integer `as` conversion truncates toward zero, then requires that the resulting mathematical integer be representable in the destination type. For example, `3.9 as i32` is 3 and `-3.9 as i32` is -3. NaN, infinity, or an unrepresentable truncated result produces checked failure. A statically known invalid conversion is a compile-time diagnostic.
+A float-to-integer `as` conversion truncates toward zero, then requires that the resulting mathematical integer be representable in the destination type. For example, `3.9 as i32` is 3 and `(-3.9) as i32` is -3. NaN, infinity, or an unrepresentable truncated result produces checked failure. A statically known invalid conversion is a compile-time diagnostic.
 
-Unsafe mode may omit these float-to-integer checks and use an unchecked C cast for inputs that safe mode rejects. Finite representable values still truncate toward zero; NaN, infinity, and out-of-range inputs inherit backend behavior. This does not authorize fast-math changes to valid floating-point arithmetic. `!as` is restricted to integer-to-integer conversion; it does not define floating-point wrapping, saturation, or reinterpretation.
+Unsafe mode omits these float-to-integer runtime checks and uses an unchecked C cast for inputs that safe mode rejects. Statically invalid conversions are admitted in unsafe mode without the safe-mode conversion diagnostic. Finite representable values still truncate toward zero; NaN, infinity, and out-of-range inputs inherit backend behavior. This does not authorize fast-math changes to valid floating-point arithmetic. `!as` is restricted to integer-to-integer conversion; it does not define floating-point wrapping, saturation, or reinterpretation.
 
-The C backend must establish finiteness and the representable range of the truncated value before executing a float-to-integer cast. It may not cast first and inspect the result afterward, or rely on an out-of-range C conversion. Boundary tests must include destination extrema, nearby fractional values, NaN, infinities, and the fact that converting a large integer bound to a float can round that bound outward. A naive comparison against a rounded integer maximum is not sufficient. These are required lowering/conformance cases, not a claim that a float-cast probe has been run.
+In safe mode, the C backend must establish finiteness and the representable range of the truncated value before executing a float-to-integer cast. It may not cast first and inspect the result afterward, or rely on an out-of-range C conversion. Boundary tests must include destination extrema, nearby fractional values, NaN, infinities, and the fact that converting a large integer bound to a float can round that bound outward. A naive comparison against a rounded integer maximum is not sufficient. These are required lowering/conformance cases. The focused Chapter 21 graders exercise implemented casts and their diagnostics; their scope and remaining limits are recorded in [the development evidence](book/notes/ch21-development.md).
 
 ### Initial C behavior and preferred contraction implementation
 
@@ -2412,7 +2414,7 @@ Initially, Lyric may use the selected C compiler's ordinary floating-point contr
 
 The preferred later implementation is controlled contraction: preserve separately written operations by disabling implicit multiply-add contraction, and expose explicit `fma(a, b, c)` for one-rounding fused semantics. A C backend can map binary32/binary64 operations to C's `fmaf`/`fma` facilities and use compiler options such as `-ffp-contract=off` for ordinary expressions. Hardware acceleration is target-dependent; a library implementation may provide the semantics. This is a preferred implementation direction, not a tested or required initial intrinsic/API.
 
-The initial allowance does not authorize general fast-math assumptions that violate the NaN, infinity, signed-zero, or subnormal requirements above. Detailed rounding-mode exposure and excess-precision policy remain to be specified. No initial cross-target bit-identical evaluation or local floating-point lowering verification is claimed. Explicit floating-point/integer casts, implicit conversions, and mixed operations follow the preceding conversion rules.
+The initial allowance does not authorize general fast-math assumptions that violate the NaN, infinity, signed-zero, or subnormal requirements above. Detailed rounding-mode exposure and excess-precision policy remain to be specified. No initial cross-target bit-identical evaluation is promised. Local floating-point lowering and target checks are recorded in [Chapter 21 development evidence](book/notes/ch21-development.md); those bounded results are not an exhaustive IEEE-754 or cross-target proof. Explicit floating-point/integer casts, implicit conversions, and mixed operations follow the preceding conversion rules.
 
 ## 15. Concurrency, class access, and storage
 
@@ -2872,9 +2874,11 @@ Self-hosting, fixed-point compilation, and benchmarks supplement these checks. T
 
 ### Evidence boundaries
 
-The new Lyric compiler and concurrent runtime have not been implemented. No PEG engine has executed the grammar examples. Historical grammar receipts record checks of rule references and, for some revisions, recursion/repetition hazards; they do not establish accepted-language behavior, semantic safety, or performance.
+The following probe descriptions preserve the pre-construction evidence boundary, not the current compiler status. Subsequent compiler, parser, and execution results are recorded by chapter in the [construction book](book/README.md), including [floating-point evidence](book/notes/ch21-development.md). The concurrent runtime and whole-language guarantees are not established by those focused results.
 
-The standalone guarded 64-bit division/remainder C probe is the bounded executable evidence described in Section 14: 271 checks at each of -O0, -O3, and -O3 with undefined-behavior sanitization under Apple Clang 21 on ARM64. It classified failures rather than running Lyric's fatal diagnostic. The local `gcc` command was also Apple Clang; GNU GCC, other targets, shifts, floating-point conversions, and the complete compiler remain unverified.
+At the pre-construction boundary, the new Lyric compiler and concurrent runtime had not been implemented. At that boundary no PEG engine had executed the grammar examples. Historical grammar receipts record checks of rule references and, for some revisions, recursion/repetition hazards; they do not establish accepted-language behavior, semantic safety, or performance.
+
+The standalone guarded 64-bit division/remainder C probe is the bounded executable evidence described in Section 14: 271 checks at each of -O0, -O3, and -O3 with undefined-behavior sanitization under Apple Clang 21 on ARM64. It classified failures rather than running Lyric's fatal diagnostic. The local `gcc` command was also Apple Clang; that standalone probe did not verify GNU GCC, other targets, shifts, floating-point conversions, or a complete compiler.
 
 Full-index-space virtual reservations were an earlier design. A bounded ARM64 macOS probe reserved 52 GiB and touched nine pages under ordinary and sanitizer builds successfully; this is historical feasibility evidence, not the selected growable-array SoA implementation or an allocator benchmark. Document readback, cross-reference checks, source preservation hashes, and this rewrite's coverage review do not establish memory safety, race freedom, deadlock freedom, or runtime efficiency.
 

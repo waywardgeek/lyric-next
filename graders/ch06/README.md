@@ -85,7 +85,7 @@ The named fixtures in `run.py` are retained behavioral checks. Each success requ
 
 Each rejection requires `--emit-c` exit 1, empty stdout, and the exact located diagnostic in the fixture. Locations are authored single-line ASCII positions: one-based column and zero-based byte offset. Temporary filename is JSON encoded using the same Chapter 5 comparison contract. Existing LYC301/304/307/308 diagnostics retain their meanings. New diagnostics:
 
-- `LYC313: Integer comparison requires integer operands.` at the comparison operator.
+- `LYC313: Comparison requires compatible numeric operands.` at the comparison operator.
 - `LYC314: Loop may assign immutable binding 'NAME' again.` at the assignment target.
 - `LYC315: break requires an enclosing loop.` or the corresponding continue message, at the containing function name. The parser's bare transfer nodes do not retain keyword anchors.
 

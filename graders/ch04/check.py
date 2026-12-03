@@ -49,7 +49,7 @@ CASES = [
     ("arithmetic-nested-overflow", 'func main() { let x = (100i8 + 20i8) * 2i8 }', ("LYC311", "Integer constant operation is outside i8 range.")),
     ("arithmetic-incompatible", 'func value(a: i32, b: u32) { let x = a + b }\nfunc main() {}', ("LYC312", "No integer arithmetic type contains both i32 and u32.")),
     ("arithmetic-neighbor-overflow", 'func value(x: u8) { let y = x + 256 }\nfunc main() {}', ("LYC310", "Integer literal is outside u8 range.")),
-    ("arithmetic-noninteger", 'func main() { let x = true + false }', ("LYC312", "Integer arithmetic requires integer operands.")),
+    ("arithmetic-noninteger", 'func main() { let x = true + false }', ("LYC312", "Arithmetic requires compatible numeric operands; wrapping and remainder require integers.")),
     ("local-inferred", 'func main() { let message = "Hi"; println(message) }', None),
     ("local-late-let", 'func main() { let message: string; message = "Hi"; println(message) }', None),
     ("local-var", 'func main() { var message = "A"; message = "B"; println(message) }', None),

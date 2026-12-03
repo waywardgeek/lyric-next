@@ -136,9 +136,22 @@ internal sealed partial class Compilation
         {
             code.WriteLine("""
                 #include <stdint.h>
+                #include <math.h>
                 #include <limits.h>
                 /* sizeof(char) is always one; CHAR_BIT establishes byte width. */
                 _Static_assert(CHAR_BIT == 8, "Lyric requires eight-bit bytes");
+                #include <float.h>
+                /* Format checks do not establish the process rounding mode.
+                   Trusted native code must preserve the floating environment. */
+                _Static_assert(sizeof(float) == 4 && FLT_RADIX == 2 && FLT_MANT_DIG == 24
+                    && FLT_MIN_EXP == -125 && FLT_MAX_EXP == 128 && FLT_HAS_SUBNORM == 1,
+                    "Lyric requires binary32 float with subnormal support");
+                _Static_assert(sizeof(double) == 8 && DBL_MANT_DIG == 53
+                    && DBL_MIN_EXP == -1021 && DBL_MAX_EXP == 1024 && DBL_HAS_SUBNORM == 1,
+                    "Lyric requires binary64 double with subnormal support");
+                #if defined(__FAST_MATH__) || (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ != 0)
+                #error "Lyric requires IEEE floating behavior; fast-math and finite-math-only are unsupported"
+                #endif
                 #include <stddef.h>
                 #include <stdbool.h>
                 #include <stdio.h>
@@ -829,6 +842,11 @@ internal sealed partial class Compilation
                     expression = node.Literal?.Kind switch
                     {
                         IrLiteralKind.Integer => Integer(node.Literal.Integer),
+                        // Scientific notation remains a C floating literal even
+                        // for whole values; round-trip digits preserve the payload.
+                        IrLiteralKind.Floating => node.Type!.Scalar == ScalarKind.F32
+                            ? ((float)node.Literal.Floating).ToString("E9", System.Globalization.CultureInfo.InvariantCulture) + "f"
+                            : node.Literal.Floating.ToString("E17", System.Globalization.CultureInfo.InvariantCulture),
                         IrLiteralKind.Boolean => node.Literal.Boolean ? "true" : "false",
                         _ => "(ly_unit){0}",
                     };
@@ -1001,6 +1019,30 @@ internal sealed partial class Compilation
             string location = Location(node.Origin!);
             if (node.Kind == IrKind.Convert)
             {
+                if (SemanticTypes.IsFloat(leftType) && SemanticTypes.IsInteger(type))
+                {
+                    if (unsafeMode)
+                    {
+                        // C truncates valid inputs toward zero. Unsafe mode assumes
+                        // validity; invalid inputs may inherit C undefined behavior.
+                        return $"({CType(type)})({left})";
+                    }
+                    // Safe mode truncates before testing exact half-open bounds.
+                    int bits = SemanticTypes.IntegerWidth(type);
+                    bool signed = SemanticTypes.IsSigned(type);
+                    string upper = "0x1p" + (signed ? bits - 1 : bits).ToString(CultureInfo.InvariantCulture);
+                    string lower = signed ? "-" + upper : "0.0";
+                    string truncated = $"trunc((double)({left}))";
+                    Line($"if (!({truncated} >= {lower} && {truncated} < {upper}))");
+                    Line("{");
+                    Line($"    ly_conversion({location}, {CString(typeName)});");
+                    Line("}");
+                    return $"({CType(type)})({truncated})";
+                }
+                if (SemanticTypes.IsFloat(type))
+                {
+                    return $"({CType(type)})({left})";
+                }
                 if (operation == "!as")
                 {
                     return $"ly_{typeName}_bits((uint64_t){left})";
@@ -1023,6 +1065,10 @@ internal sealed partial class Compilation
             }
             if (node.Kind == IrKind.Unary)
             {
+                if (operation == "-" && SemanticTypes.IsFloat(type))
+                {
+                    return $"(-{left})";
+                }
                 return operation switch
                 {
                     "!" => $"!{left}",
@@ -1035,7 +1081,10 @@ internal sealed partial class Compilation
             SemanticType rightType = node.OperandAt(1).Definition!.Type!;
             if (operation is "==" or "!=" or "<" or "<=" or ">" or ">=")
             {
-                if (leftType == Analysis!.ScalarType(ScalarKind.Bool)
+                // Floating operands use IEEE comparison, including unordered
+                // NaNs; integer sign/magnitude conversion would lose that meaning.
+                if (SemanticTypes.IsFloat(leftType)
+                    || leftType == Analysis!.ScalarType(ScalarKind.Bool)
                     || SemanticTypes.CanCompareHandleIdentity(leftType, rightType)
                     || (leftType.Kind == SemanticTypeKind.NativePointer
                         && ReferenceEquals(leftType, rightType)
@@ -1087,6 +1136,11 @@ internal sealed partial class Compilation
             if (operation is "&" or "|" or "^")
             {
                 return $"ly_{typeName}_bits((uint64_t){left} {operation} (uint64_t){right})";
+            }
+            // IEEE floating division must not use integer zero/overflow traps.
+            if (SemanticTypes.IsFloat(type))
+            {
+                return $"({left} {operation} {right})";
             }
             bool wrapping = operation is "!+" or "!-" or "!*";
             string helper = operation switch

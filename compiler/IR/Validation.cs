@@ -336,6 +336,11 @@ internal sealed partial class IrProgram
                         Require(node.Literal?.Kind == IrLiteralKind.Boolean,
                             "boolean constant requires a boolean payload");
                     }
+                    else if (SemanticTypes.IsFloat(type))
+                    {
+                        Require(node.Literal?.Kind == IrLiteralKind.Floating,
+                            "floating constant requires a floating payload");
+                    }
                     else if (SemanticTypes.IsInteger(type))
                     {
                         Require(node.Literal?.Kind == IrLiteralKind.Integer,
@@ -513,8 +518,10 @@ internal sealed partial class IrProgram
                         }
                         else
                         {
-                            Require(SemanticTypes.IsInteger(source) && result == source,
-                                "integer negation must preserve type");
+                            bool numericNegation = SemanticTypes.IsInteger(source)
+                                || (node.Operator == "-" && SemanticTypes.IsFloat(source));
+                            Require(numericNegation && result == source,
+                                "numeric negation must preserve type");
                         }
                     }
                     else if (node.Operator == "widen")
@@ -524,8 +531,11 @@ internal sealed partial class IrProgram
                     else
                     {
                         Require(node.Operator is "as" or "!as", "unknown conversion operator");
-                        Require(SemanticTypes.IsInteger(source) && SemanticTypes.IsInteger(result),
-                            "explicit conversion requires integer types");
+                        bool integerCast = SemanticTypes.IsInteger(source) && SemanticTypes.IsInteger(result);
+                        bool numericCast = (SemanticTypes.IsInteger(source) || SemanticTypes.IsFloat(source))
+                            && (SemanticTypes.IsInteger(result) || SemanticTypes.IsFloat(result));
+                        Require(numericCast && (node.Operator != "!as" || integerCast),
+                            "explicit conversion requires numeric types; wrapping requires integers");
                     }
                 }
 
@@ -544,7 +554,11 @@ internal sealed partial class IrProgram
                     {
                         case "+" or "-" or "*" or "/" or "%" or "!+" or "!-" or "!*"
                             or "&" or "|" or "^":
-                            Require(integers, "arithmetic requires integers");
+                            bool floatArithmetic = SemanticTypes.IsFloat(leftType)
+                                && SemanticTypes.IsFloat(rightType)
+                                && node.Operator is "+" or "-" or "*" or "/";
+                            Require(integers || floatArithmetic,
+                                "arithmetic requires compatible numeric operands");
                             SemanticType? common = SemanticTypes.ArithmeticType(leftType, rightType);
                             Require(common is not null && node.Type == common,
                                 "arithmetic result must use selected operand type");
@@ -563,7 +577,8 @@ internal sealed partial class IrProgram
                             bool pointerEquality = node.Operator is "==" or "!="
                                 && leftType.Kind == SemanticTypeKind.NativePointer
                                 && ReferenceEquals(leftType, rightType);
-                            Require((integers || booleanEquality || handleEquality || pointerEquality)
+                            bool floats = SemanticTypes.IsFloat(leftType) && SemanticTypes.IsFloat(rightType);
+                            Require((integers || floats || booleanEquality || handleEquality || pointerEquality)
                                 && node.Type == Analysis!.ScalarType(ScalarKind.Bool),
                                 "comparison operand or result type mismatch");
                             break;

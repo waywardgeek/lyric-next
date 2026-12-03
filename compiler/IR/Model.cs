@@ -12,6 +12,15 @@ internal sealed partial class IrLiteral
         Integer = value;
         Bytes = Array.Empty<byte>();
     }
+    internal partial IrLiteral(int value) : this(new BigInteger(value))
+    {
+    }
+    internal partial IrLiteral(double value)
+    {
+        Kind = IrLiteralKind.Floating;
+        Floating = value;
+        Bytes = Array.Empty<byte>();
+    }
     internal partial IrLiteral(bool value)
     {
         Kind = IrLiteralKind.Boolean;

@@ -32,13 +32,8 @@ internal sealed partial class Compilation
                         _ = new IrFunction(program, nominal, IrFunctionKind.Destruction);
                         // Contributions belong to semantic scopes, not the parsed
                         // class tree. Discover the actual concrete members once.
-                        foreach (SemanticSymbol field in nominal.MemberScope!.Fields())
+                        foreach (SemanticSymbol method in nominal.MemberScope!.Methods())
                         {
-                            SupportedType(field.Type!, field.Declaration!);
-                        }
-                        foreach (SemanticSymbol method in nominal.MemberScope.Methods())
-                        {
-                            SupportedType(method.Type!, method.Declaration!);
                             _ = new IrFunction(program, method);
                         }
                         continue;
@@ -53,7 +48,6 @@ internal sealed partial class Compilation
                             if (member.DeclaredSymbol is SemanticSymbol method
                                 && method.Kind == SymbolKind.Function)
                             {
-                                SupportedType(method.Type!, member);
                                 _ = new IrFunction(program, method);
                             }
                         }
@@ -99,7 +93,6 @@ internal sealed partial class Compilation
                     {
                         continue;
                     }
-                    SupportedType(symbol.Type!, declaration);
                     _ = new IrFunction(program, symbol);
                 }
             }
@@ -110,7 +103,6 @@ internal sealed partial class Compilation
                 {
                     continue;
                 }
-                SupportedType(function.Type!, function.Declaration!);
                 _ = new IrFunction(program, function);
             }
             for (int i = 0; i < program.FunctionCount(); i += 1)
@@ -149,13 +141,6 @@ internal sealed partial class Compilation
         {
             throw new SemanticFailure(node.Source!.SemanticDiagnostic(node, "LYC340",
                 "This construct is not supported by the current IR lowering slice."));
-        }
-        void SupportedType(SemanticType type, SyntaxNode node)
-        {
-            if (SemanticTypes.IsFloat(type))
-            {
-                Unsupported(node);
-            }
         }
         void LowerDestruction(IrFunction function)
         {
@@ -289,7 +274,6 @@ internal sealed partial class Compilation
             for (int p = 0; p < parameters.ParameterCount(); p += 1)
             {
                 SemanticSymbol parameter = parameters.ParameterAt(p);
-                SupportedType(parameter.Type!, parameter.Declaration!);
                 IrNode local = Add(body, parameter.IsReference ? IrKind.Borrow : IrKind.Local,
                     parameter.Declaration!,
                     parameter.Type, IrResult.Address, symbol: parameter);
@@ -781,7 +765,6 @@ internal sealed partial class Compilation
                 work.Push(() =>
                 {
                     SemanticFact fact = node.Fact!;
-                    SupportedType(fact.Type, node);
                     if (node.Kind is SyntaxKind.Name or SyntaxKind.Member
                         && fact.Symbol?.Kind == SymbolKind.Variant)
                     {
@@ -789,6 +772,15 @@ internal sealed partial class Compilation
                         // Keep the ordinary enum result ownership and cleanup path.
                         done(Add(region, IrKind.EnumValue, node, fact.Type,
                             IrResult.Value, symbol: fact.Symbol));
+                        return;
+                    }
+                    // Computed floating facts support static cast diagnostics.
+                    // Only source literals take this shortcut: preserve runtime
+                    // operations and their target-width rounding for expressions.
+                    if (node.Kind == SyntaxKind.Float && fact.FloatingConstant is not null)
+                    {
+                        done(Add(region, IrKind.Constant, node, fact.Type, IrResult.Value,
+                            literal: new IrLiteral(fact.FloatingConstant.Value)));
                         return;
                     }
                     if (fact.IntegerConstant is not null)
@@ -2132,7 +2124,6 @@ internal sealed partial class Compilation
                             return;
                         }
                         SemanticSymbol symbol = node.DeclaredSymbol!;
-                        SupportedType(symbol.Type!, node);
                         int next = 1;
                         if (next < node.ChildCount() && node.ChildAt(next).Kind == SyntaxKind.Annotation)
                         {

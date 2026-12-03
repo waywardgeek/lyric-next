@@ -147,7 +147,7 @@ reject("bad-logical-right", 'func main() { let b = false && 1 }', '1 }',
 reject("bad-negation", 'func main() { let b = !1 }', '1 }',
        'LYC304: Expected bool, got i32.')
 reject("bad-comparison", 'func main() { let b = "x" < 1 }', '<',
-       'LYC313: Integer comparison requires integer operands.')
+       'LYC313: Comparison requires compatible numeric operands.')
 reject("bad-condition", 'func main() { while 1 { print("bad") } }', '1 {',
        'LYC304: Expected bool, got i32.')
 reject("zero-path-unassigned", 'func main() { var x: i32; while false { x = 1 }; let y = x }', 'x }',
@@ -310,9 +310,9 @@ CASES += [
     ("boolean-equality-effects", 'func first() -> bool { print("A"); return false }; func second() -> bool { print("B"); return true }; func main() { if first() != second() { print("C") } }', b"ABC"),
 ]
 reject("boolean-integer-equality", 'func main() { let x = true == 1 }', '==',
-       'LYC313: Integer comparison requires integer operands.')
+       'LYC313: Comparison requires compatible numeric operands.')
 reject("boolean-ordering", 'func main() { let x = false < true }', '<',
-       'LYC313: Integer comparison requires integer operands.')
+       'LYC313: Comparison requires compatible numeric operands.')
 
 # Compound assignment reads initialized storage and uses ordinary arithmetic widths.
 for width in [8, 16, 32, 64]:
@@ -326,7 +326,7 @@ CASES.append(("compound-wrap-boundary", 'func main() { var x = 127i8; x !+= 1; i
 reject("compound-uninitialized", 'func main() { var x: i32; x += 1 }', 'x +=', "LYC307: Local 'x' is not definitely assigned.")
 reject("compound-immutable", 'func main() { let x = 1; x += 1 }', 'x +=', "LYC308: Cannot assign immutable binding 'x' again.")
 reject("compound-narrowing", 'func main() { var x = 1i8; x += 2i16 }', '2i16', 'LYC304: Expected i8, got i16.')
-reject("compound-bool", 'func main() { var x = true; x += false }', '+=', 'LYC312: Integer arithmetic requires integer operands.')
+reject("compound-bool", 'func main() { var x = true; x += false }', '+=', 'LYC312: Compound arithmetic requires compatible numeric operands.')
 reject("compound-constant-zero", 'func main() { var x = 1; x /= 0 }', '/=', 'LYC316: Integer division or remainder by zero.')
 for name, operator, initial, rhs, diagnostic in [
     ("compound-overflow", "+=", "127i8", "1i8", "LYR001: integer overflow in i8 addition"),
@@ -349,7 +349,7 @@ CASES += [
     ("bitwise-effects", 'func a() -> u8 { print("A"); return 12u8 }; func b() -> u8 { print("B"); return 10u8 }; func main() { if (a() ^ b()) == 6u8 { print("X") } }', b"ABX"),
 ]
 reject("bitwise-incompatible", 'func main() { let x = 1i32 & 1u32 }', '&', 'LYC312: No integer arithmetic type contains both i32 and u32.')
-reject("bitwise-bool", 'func main() { let x = true | false }', '|', 'LYC312: Integer arithmetic requires integer operands.')
+reject("bitwise-bool", 'func main() { let x = true | false }', '|', 'LYC312: Arithmetic requires compatible numeric operands; wrapping and remainder require integers.')
 
 # Value-producing conditionals keep effects inside the chosen branch.
 CASES += [

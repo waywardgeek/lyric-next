@@ -49,15 +49,22 @@ internal enum IrFunctionKind { Source, Destruction, FieldInitializer }
 
 // Explicitly VALUE-LIKE immutable literal. No source or symbol relationships.
 // Bytes are defensively copied and exposed one byte at a time, never as a mutable
-// array. BigInteger and bool are values; the kind identifies the valid payload.
-internal enum IrLiteralKind { Integer, Boolean, Bytes }
+// array. Scalar payloads are values; the kind identifies the valid payload.
+internal enum IrLiteralKind { Integer, Floating, Boolean, Bytes }
 internal sealed partial class IrLiteral
 {
     internal readonly IrLiteralKind Kind;
     internal readonly BigInteger Integer;
+    // Binary64 represents every binary32 value exactly. The instruction's
+    // canonical result type retains the declared width of a floating literal.
+    internal readonly double Floating;
     internal readonly bool Boolean;
     private readonly byte[] Bytes;
+    // Keep machine-integer constants unambiguously integral when floating
+    // payloads are also available; arbitrary-width integers use BigInteger.
+    internal partial IrLiteral(int value);
     internal partial IrLiteral(BigInteger value);
+    internal partial IrLiteral(double value);
     internal partial IrLiteral(bool value);
     internal partial IrLiteral(byte[] value);
     internal partial int ByteCount();

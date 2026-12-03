@@ -16,8 +16,8 @@ CASES = [
     ("opaque-field", 'extern "C" opaque Directory;\nstruct Holder { value: Directory; }', "LYC306", "Opaque types can only be used as pointer pointees"),
     ("opaque-array", 'extern "C" opaque Directory;\nfunc consume(value: [Directory]) {}', "LYC306", "Opaque types can only be used as pointer pointees"),
     ("opaque-nominal-mismatch", 'extern "C" opaque Directory;\nextern "C" opaque Context;\nfunc confuse(value: ptr<Directory>) -> ptr<Context> { return value; }', "LYC304", "Expected"),
-    ("pointer-ordering", 'extern "C" opaque Directory; func less(a:ptr<Directory>, b:ptr<Directory>) -> bool { return a < b; }', "LYC313", "Integer comparison"),
-    ("pointer-mixed-equality", 'extern "C" opaque Directory; extern "C" opaque Context; func same(a:ptr<Directory>, b:ptr<Context>) -> bool { return a == b; }', "LYC313", "Integer comparison"),
+    ("pointer-ordering", 'extern "C" opaque Directory; func less(a:ptr<Directory>, b:ptr<Directory>) -> bool { return a < b; }', "LYC313", "Comparison requires compatible numeric operands."),
+    ("pointer-mixed-equality", 'extern "C" opaque Directory; extern "C" opaque Context; func same(a:ptr<Directory>, b:ptr<Context>) -> bool { return a == b; }', "LYC313", "Comparison requires compatible numeric operands."),
     ("opaque-indexing", 'extern "C" opaque Directory; ffi func invalid(handle:ptr<Directory>) { let _ = handle[0]; }', "LYC321", "Indexing requires an array value"),
 ]
 

@@ -34,7 +34,7 @@ def main():
             ("cross-width", "func reject(p:ptr<i8>) -> ptr<i16> { return p; }",
              "LYC304", "Expected"),
             ("ordering", "func reject(a:ptr<i8>, b:ptr<i8>) -> bool { return a < b; }",
-             "LYC313", "Integer comparison"),
+             "LYC313", "Comparison requires compatible numeric operands."),
         ]
         for name, text, code, message in rejections:
             source.write_text(text + "\n", encoding="utf-8")

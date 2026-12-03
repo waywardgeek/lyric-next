@@ -147,6 +147,7 @@ internal sealed partial class Compilation
             if (type.Kind == SemanticTypeKind.Array)
             {
                 return SemanticTypes.IsInteger(type.Element!)
+                    || SemanticTypes.IsFloat(type.Element!)
                     || type.Element == analysis.ScalarType(ScalarKind.Bool)
                     || (type.Element!.Kind == SemanticTypeKind.Nominal
                         && type.Element.Class?.IsCountedClass() == true);
@@ -156,7 +157,9 @@ internal sealed partial class Compilation
             {
                 return handle.Class?.Kind == SymbolKind.Class;
             }
-            return SemanticTypes.IsInteger(type) || type == analysis.ScalarType(ScalarKind.Bool);
+            return SemanticTypes.IsInteger(type)
+                || SemanticTypes.IsFloat(type)
+                || type == analysis.ScalarType(ScalarKind.Bool);
         }
         bool HasBlock(SyntaxNode declaration)
         {
@@ -7114,9 +7117,13 @@ internal sealed partial class Compilation
             if (compound)
             {
                 SemanticType targetType = symbol.Type!;
-                if (!SemanticTypes.IsInteger(targetType) || !SemanticTypes.IsInteger(actual))
+                bool floatArithmetic = SemanticTypes.IsFloat(targetType)
+                    && SemanticTypes.IsFloat(actual)
+                    && assignment is "+=" or "-=" or "*=" or "/=";
+                if (!floatArithmetic
+                    && (!SemanticTypes.IsInteger(targetType) || !SemanticTypes.IsInteger(actual)))
                 {
-                    Fail(node, "LYC312", "Integer arithmetic requires integer operands.");
+                    Fail(node, "LYC312", "Compound arithmetic requires compatible numeric operands.");
                 }
                 SemanticType? result = SemanticTypes.ArithmeticType(targetType, actual);
                 if (result is null)
@@ -7155,32 +7162,6 @@ internal sealed partial class Compilation
                 }
             }
             MarkAssigned(symbol);
-        }
-        void RequireTupleSlice(SyntaxNode node, SemanticType type)
-        {
-            // Tuple composition does not enable the still-unsupported floating
-            // point backend. Check nested components as well as immediate ones.
-            Stack<SemanticType> pending = new();
-            pending.Push(type);
-            while (pending.Count != 0)
-            {
-                SemanticType current = pending.Pop();
-                if (current.Kind == SemanticTypeKind.Tuple)
-                {
-                    for (int i = 0; i < current.ComponentCount(); i += 1)
-                    {
-                        pending.Push(current.ComponentAt(i));
-                    }
-                }
-                else if (current.Kind == SemanticTypeKind.Array)
-                {
-                    pending.Push(SemanticTypes.ElementOf(current));
-                }
-                else if (SemanticTypes.IsFloat(current))
-                {
-                    Unsupported(node);
-                }
-            }
         }
         // Validate array placement independently of inline layout. Arrays break
         // layout cycles, but do not stop the propagation of contained borrows.
@@ -7400,14 +7381,13 @@ internal sealed partial class Compilation
                     components.Add(ReadType(component, scope, allowStructs));
                 }
                 SemanticType tuple = analysis.TupleType(components);
-                RequireTupleSlice(node, tuple);
                 return tuple;
             }
             if (node.Kind == SyntaxKind.ArrayType && node.ChildCount() == 1)
             {
                 SemanticType element = ReadType(node.ChildAt(0), scope, allowStructs);
                 if (element.ArrayDepth == 0 && element != analysis.ScalarType(ScalarKind.Bool)
-                    && !SemanticTypes.IsInteger(element) && element.Class is null
+                    && !SemanticTypes.IsInteger(element) && !SemanticTypes.IsFloat(element) && element.Class is null
                     && element.Kind != SemanticTypeKind.NativePointer
                     && !(allowStructs && (element.Kind == SemanticTypeKind.Tuple
                         || element.Declaration?.Kind == SymbolKind.Struct)))
@@ -7749,6 +7729,7 @@ internal sealed partial class Compilation
                     continue;
                 }
                 if (!SemanticTypes.IsInteger(payload)
+                    && !SemanticTypes.IsFloat(payload)
                     && payload != analysis.ScalarType(ScalarKind.Bool)
                     && payload != analysis.ScalarType(ScalarKind.Unit)
                     && payload.Kind != SemanticTypeKind.Union
@@ -7757,6 +7738,7 @@ internal sealed partial class Compilation
                         && payload.Class?.IsCountedClass() == true)
                     && !(payload.Kind == SemanticTypeKind.Array
                         && (SemanticTypes.IsInteger(payload.Element!)
+                            || SemanticTypes.IsFloat(payload.Element!)
                             || payload.Element == analysis.ScalarType(ScalarKind.Bool))))
                 {
                     Unsupported(location);
@@ -8107,6 +8089,13 @@ internal sealed partial class Compilation
                         }
                     }
                 }
+                else if (node.Kind == SyntaxKind.Float)
+                {
+                    // Literal width is known before checking its numeric value.
+                    ScalarKind width = Text(node).EndsWith("f32", StringComparison.Ordinal)
+                        ? ScalarKind.F32 : ScalarKind.F64;
+                    hint = analysis.ScalarType(width);
+                }
                 else if (node.Kind == SyntaxKind.If)
                 {
                     hint = ConditionalHint(node, scope, locals).Type;
@@ -8327,42 +8316,6 @@ internal sealed partial class Compilation
             if (type.Declaration?.Kind != SymbolKind.Struct)
             {
                 Fail(node, "LYC304", "Named construction requires a struct type.");
-            }
-            // Inspect the resolved closure, not an expanded recursive layout.
-            // Floating values remain outside this slice. Reference fields use
-            // the same referent closure; the visited set bounds recursive edges.
-            Stack<SemanticType> pending = new();
-            HashSet<SemanticType> visited = new();
-            pending.Push(type);
-            while (pending.Count != 0)
-            {
-                SemanticType current = pending.Pop();
-                if (!visited.Add(current))
-                {
-                    continue;
-                }
-                if (SemanticTypes.IsFloat(current))
-                {
-                    Unsupported(node);
-                }
-                if (current.Kind == SemanticTypeKind.Array)
-                {
-                    pending.Push(current.Element!);
-                }
-                else if (current.Kind == SemanticTypeKind.Tuple)
-                {
-                    for (int i = 0; i < current.ComponentCount(); i += 1)
-                    {
-                        pending.Push(current.ComponentAt(i));
-                    }
-                }
-                else if (current.Declaration?.Kind == SymbolKind.Struct)
-                {
-                    foreach (SemanticSymbol field in current.Declaration.MemberScope!.Fields())
-                    {
-                        pending.Push(field.Type!);
-                    }
-                }
             }
             HashSet<SemanticSymbol> supplied = new();
             for (int i = 1; i < node.ChildCount(); i += 1)
@@ -9015,6 +8968,7 @@ internal sealed partial class Compilation
             SemanticType type;
             SemanticSymbol? resolved = null;
             BigInteger? constant = null;
+            double? floatingConstant = null;
             switch (node.Kind)
             {
                 case SyntaxKind.VariantTest:
@@ -9078,7 +9032,6 @@ internal sealed partial class Compilation
                         tupleComponents.Add(component);
                     }
                     type = analysis.TupleType(tupleComponents);
-                    RequireTupleSlice(node, type);
                     break;
                 case SyntaxKind.Array:
                     if (expectedType is SemanticType context && context.ArrayDepth > 0)
@@ -9102,7 +9055,7 @@ internal sealed partial class Compilation
                         Fail(node, "LYC343", "Array elements must not contain borrowed references.");
                     }
                     if (elementType.ArrayDepth == 0 && elementType != analysis.ScalarType(ScalarKind.Bool)
-                        && !SemanticTypes.IsInteger(elementType) && elementType.Class is null
+                        && !SemanticTypes.IsInteger(elementType) && !SemanticTypes.IsFloat(elementType) && elementType.Class is null
                         && elementType.Declaration?.Kind != SymbolKind.Struct
                         && elementType.Kind != SemanticTypeKind.NativePointer
                         && elementType.Kind != SemanticTypeKind.Tuple)
@@ -9175,11 +9128,45 @@ internal sealed partial class Compilation
                 case SyntaxKind.Cast:
                     type = ReadType(node.ChildAt(1), scope);
                     SemanticFact converted = node.ChildAt(0).Fact!;
-                    if (!SemanticTypes.IsInteger(type) || !SemanticTypes.IsInteger(converted.Type))
+                    bool integerCast = SemanticTypes.IsInteger(type) && SemanticTypes.IsInteger(converted.Type);
+                    bool numericCast = (SemanticTypes.IsInteger(type) || SemanticTypes.IsFloat(type)) &&
+                        (SemanticTypes.IsInteger(converted.Type) || SemanticTypes.IsFloat(converted.Type));
+                    if (!numericCast || (Text(node) == "!as" && !integerCast))
                     {
                         Unsupported(node);
                     }
-                    if (converted.IntegerConstant is BigInteger original)
+                    // Compare the truncated mathematical integer, not a rounded
+                    // floating approximation of the destination's maximum.
+                    if (SemanticTypes.IsInteger(type) && SemanticTypes.IsFloat(converted.Type)
+                        && converted.FloatingConstant is double floatingValue && !unsafeMode)
+                    {
+                        bool finite = double.IsFinite(floatingValue);
+                        BigInteger truncated = finite
+                            ? new BigInteger(Math.Truncate(floatingValue))
+                            : BigInteger.Zero;
+                        if (!finite || !SemanticTypes.Represents(type, truncated))
+                        {
+                            Fail(node, "LYC318", $"Integer conversion is outside {SemanticTypes.Name(type)} range.");
+                        }
+                    }
+                    // Round facts at the destination width. These facts diagnose
+                    // subsequent casts; lowering still emits the actual operation.
+                    if (SemanticTypes.IsFloat(type))
+                    {
+                        if (converted.FloatingConstant is double floatValue)
+                        {
+                            floatingConstant = type.Scalar == ScalarKind.F32
+                                ? (double)(float)floatValue
+                                : floatValue;
+                        }
+                        else if (converted.IntegerConstant is BigInteger integerValue)
+                        {
+                            floatingConstant = type.Scalar == ScalarKind.F32
+                                ? (double)(float)integerValue
+                                : (double)integerValue;
+                        }
+                    }
+                    if (integerCast && converted.IntegerConstant is BigInteger original)
                     {
                         constant = Text(node) == "!as" ? WrapInteger(type, original) : original;
                         if (!SemanticTypes.Represents(type, constant.Value))
@@ -9192,6 +9179,35 @@ internal sealed partial class Compilation
                         }
                     }
                     break;
+                case SyntaxKind.Float:
+                {
+                    string spelling = Text(node).Replace("_", "", StringComparison.Ordinal);
+                    bool single = spelling.EndsWith("f32", StringComparison.Ordinal);
+                    bool suffixed = single || spelling.EndsWith("f64", StringComparison.Ordinal);
+                    if (suffixed)
+                    {
+                        spelling = spelling[..^3];
+                    }
+                    type = analysis.ScalarType(single ? ScalarKind.F32 : ScalarKind.F64);
+                    // Parse at the selected width to avoid double-rounding binary32.
+                    var culture = System.Globalization.CultureInfo.InvariantCulture;
+                    var style = System.Globalization.NumberStyles.Float;
+                    double value;
+                    if (single)
+                    {
+                        value = float.Parse(spelling, style, culture);
+                    }
+                    else
+                    {
+                        value = double.Parse(spelling, style, culture);
+                    }
+                    if (!double.IsFinite(value))
+                    {
+                        Fail(node, "LYC307", "Floating literal is outside its type range.");
+                    }
+                    floatingConstant = value;
+                    break;
+                }
                 case SyntaxKind.Integer:
                     type = CheckInteger(node, node, false, expectedType, out BigInteger positive);
                     constant = positive;
@@ -9204,9 +9220,14 @@ internal sealed partial class Compilation
                     break;
                 case SyntaxKind.Unary when Text(node) is "-" or "!-":
                     type = node.ChildAt(0).Fact!.Type;
-                    if (!SemanticTypes.IsInteger(type))
+                    if (!SemanticTypes.IsInteger(type)
+                        && !(Text(node) == "-" && SemanticTypes.IsFloat(type)))
                     {
-                        Fail(node, "LYC312", "Integer arithmetic requires integer operands.");
+                        Fail(node, "LYC312", "Negation requires a numeric operand; wrapping negation requires an integer.");
+                    }
+                    if (node.ChildAt(0).Fact!.FloatingConstant is double floatingOperand)
+                    {
+                        floatingConstant = -floatingOperand;
                     }
                     if (node.ChildAt(0).Fact!.IntegerConstant is BigInteger operand)
                     {
@@ -9230,9 +9251,13 @@ internal sealed partial class Compilation
                     SyntaxNode rightNode = node.ChildAt(1);
                     SemanticType left = leftNode.Fact!.Type;
                     SemanticType right = rightNode.Fact!.Type;
-                    if (!SemanticTypes.IsInteger(left) || !SemanticTypes.IsInteger(right))
+                    bool floatArithmetic = SemanticTypes.IsFloat(left)
+                        && SemanticTypes.IsFloat(right)
+                        && Text(node) is "+" or "-" or "*" or "/";
+                    if (!floatArithmetic
+                        && (!SemanticTypes.IsInteger(left) || !SemanticTypes.IsInteger(right)))
                     {
-                        Fail(node, "LYC312", "Integer arithmetic requires integer operands.");
+                        Fail(node, "LYC312", "Arithmetic requires compatible numeric operands; wrapping and remainder require integers.");
                     }
                     SemanticType? selected = SemanticTypes.ArithmeticType(left, right);
                     if (selected is null)
@@ -9240,6 +9265,35 @@ internal sealed partial class Compilation
                         Fail(node, "LYC312", $"No integer arithmetic type contains both {SemanticTypes.Name(left)} and {SemanticTypes.Name(right)}.");
                     }
                     type = selected!;
+                    // Evaluate each binary32 operation at binary32 width, rather
+                    // than retaining extra double precision between operations.
+                    if (floatArithmetic
+                        && leftNode.Fact!.FloatingConstant is double leftValue
+                        && rightNode.Fact!.FloatingConstant is double rightValue)
+                    {
+                        if (type.Scalar == ScalarKind.F32)
+                        {
+                            float leftFloat = (float)leftValue;
+                            float rightFloat = (float)rightValue;
+                            floatingConstant = Text(node) switch
+                            {
+                                "+" => leftFloat + rightFloat,
+                                "-" => leftFloat - rightFloat,
+                                "*" => leftFloat * rightFloat,
+                                _ => leftFloat / rightFloat,
+                            };
+                        }
+                        else
+                        {
+                            floatingConstant = Text(node) switch
+                            {
+                                "+" => leftValue + rightValue,
+                                "-" => leftValue - rightValue,
+                                "*" => leftValue * rightValue,
+                                _ => leftValue / rightValue,
+                            };
+                        }
+                    }
                     BigInteger? leftConstant = leftNode.Fact!.IntegerConstant;
                     BigInteger? rightConstant = rightNode.Fact!.IntegerConstant;
                     if (!unsafeMode && Text(node) is "/" or "%" && rightConstant == BigInteger.Zero)
@@ -9322,10 +9376,16 @@ internal sealed partial class Compilation
                         type = analysis.ScalarType(ScalarKind.Bool);
                         break;
                     }
+                    if (SemanticTypes.IsFloat(node.ChildAt(0).Fact!.Type)
+                        && SemanticTypes.IsFloat(node.ChildAt(1).Fact!.Type))
+                    {
+                        type = analysis.ScalarType(ScalarKind.Bool);
+                        break;
+                    }
                     if (!SemanticTypes.IsInteger(node.ChildAt(0).Fact!.Type)
                         || !SemanticTypes.IsInteger(node.ChildAt(1).Fact!.Type))
                     {
-                        Fail(node, "LYC313", "Integer comparison requires integer operands.");
+                        Fail(node, "LYC313", "Comparison requires compatible numeric operands.");
                     }
                     type = analysis.ScalarType(ScalarKind.Bool);
                     break;
@@ -9391,6 +9451,7 @@ internal sealed partial class Compilation
                 case SyntaxKind.Group:
                     type = node.ChildAt(0).Fact!.Type;
                     constant = node.ChildAt(0).Fact!.IntegerConstant;
+                    floatingConstant = node.ChildAt(0).Fact!.FloatingConstant;
                     if (node.ChildAt(0).Fact!.Symbol?.Kind == SymbolKind.MemberNamespace)
                     {
                         resolved = node.ChildAt(0).Fact!.Symbol;
@@ -9704,6 +9765,7 @@ internal sealed partial class Compilation
                     return analysis.ScalarType(ScalarKind.Unit);
             }
             SemanticFact completedFact = new(analysis, node, type, resolved, constant);
+            completedFact.FloatingConstant = floatingConstant;
             ParticipantBinding? expressionView = node.Kind == SyntaxKind.Group
                 || (node.Kind == SyntaxKind.Postfix && Text(node) == "!")
                 ? node.ChildAt(0).Fact?.ParticipantView : resolved?.ParticipantView;

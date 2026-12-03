@@ -114,6 +114,7 @@ internal sealed partial class Compilation
                     string? literal = node.Literal?.Kind switch
                     {
                         IrLiteralKind.Integer => node.Literal.Integer.ToString(CultureInfo.InvariantCulture),
+                        IrLiteralKind.Floating => node.Literal.Floating.ToString("R", CultureInfo.InvariantCulture),
                         IrLiteralKind.Boolean => node.Literal.Boolean ? "true" : "false",
                         _ => null,
                     };

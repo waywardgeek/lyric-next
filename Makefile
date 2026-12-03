@@ -5,7 +5,7 @@ NODE ?= node
 NPM ?= npm
 GRADERS ?= graders
 
-.PHONY: release spin01 spin02 spin03 spin04 spin05 spin06 spin07 spin08 spin09 spin10 spin11 spin12 test grammar-setup grammar-check syntax
+.PHONY: release spin01 spin02 spin03 spin04 spin05 spin06 spin07 spin08 spin09 spin10 spin11 spin12 test grammar-setup grammar-check syntax spin21
 
 release:
 	"$(DOTNET)" build compiler/Lyric.csproj -c Release --nologo --tl:off
@@ -54,6 +54,11 @@ spin13: release
 .PHONY: spin14
 spin14: release
 	"$(PYTHON)" tools/spin14.py "$(DOTNET)"
+
+# Chapter 21 walkthrough; optionally point it at a reconstructed candidate.
+spin21:
+	"$(DOTNET)" build "$(if $(CANDIDATE_ROOT),$(CANDIDATE_ROOT),.)/compiler/Lyric.csproj" -c Release --no-restore --nologo --tl:off
+	"$(PYTHON)" tools/spin21.py "$(DOTNET)" --candidate-root "$(if $(CANDIDATE_ROOT),$(CANDIDATE_ROOT),.)"
 
 # Build offline before the walkthrough so it never uses a stale assembly.
 .PHONY: spin15

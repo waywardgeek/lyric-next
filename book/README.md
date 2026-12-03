@@ -8,6 +8,8 @@ Authoring collaboration follows the [recorded agreements](notes/authoring.md).
 
 ## Current drafts
 
+- [Chapter 21 — Real floating-point values](chapter-21.md): reference development and teaching in progress. Focused Debug/Release four-layout checks and the scripted walkthrough pass; cumulative verification is underway, and independent reviews, reconstruction, and human acceptance remain pending. See the [development record](notes/ch21-development.md).
+
 - [Preface](preface.md): Bill's author-voice draft on agentic codebooks, the two-edition/self-hosting plan, and the prospective connection to LLM training.
 - [Chapter 0 — The Compiler We Will Build](chapter-00.md): student-facing orientation and exercises, accepted by Bill. No executable compiler work belongs to Chapter 0.
 - [Chapter 1 — Read the Source Faithfully](chapter-01.md): accepted chapter for the working source-reader increment; Bill completed the walkthrough and fully accepted Chapter 1.

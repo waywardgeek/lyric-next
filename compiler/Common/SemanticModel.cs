@@ -269,6 +269,10 @@ internal sealed partial class SemanticFact
     // Value-like exact integer result, when known from a literal expression.
     // Null means unknown, not zero. It has no model lifetime or backlinks.
     internal readonly BigInteger? IntegerConstant;
+    // Value-like known floating value, rounded at each operation to its canonical
+    // width. Used for cast diagnostics; only literal syntax lowers as a constant.
+    // Null means unknown, not zero. This fact owns no model relationship.
+    internal double? FloatingConstant;
     // Block/conditional reachability is checked once. A noncontinuing arm
     // contributes no value at a branch join, even when its placeholder type is unit.
     internal readonly bool CanContinue;

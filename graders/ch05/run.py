@@ -124,7 +124,8 @@ for name, source, trace in [
                             'LYR010: assertion failed', trace))
 
 
-def main(cases=CASES, overflows=OVERFLOWS, rejections=REJECTIONS, runtime_failures=()):
+def main(cases=CASES, overflows=OVERFLOWS, rejections=REJECTIONS, runtime_failures=(),
+         emission_options=()):
     compiler = sys.argv[1:]
     if not compiler:
         raise SystemExit(__doc__)
@@ -140,7 +141,7 @@ def main(cases=CASES, overflows=OVERFLOWS, rejections=REJECTIONS, runtime_failur
             try:
                 path = folder / (name + '.ly')
                 path.write_text(source, encoding='utf-8')
-                emitted = run(compiler + ['--emit-c', str(path)])
+                emitted = run(compiler + ['--emit-c', *emission_options, str(path)])
                 if emitted.returncode != 0 or emitted.stderr or not emitted.stdout:
                     raise AssertionError(f'emission failed: exit {emitted.returncode}, {emitted.stderr!r}')
                 c_path = folder / (name + '.c')
@@ -197,7 +198,7 @@ def main(cases=CASES, overflows=OVERFLOWS, rejections=REJECTIONS, runtime_failur
             try:
                 path = folder / (name + '.ly')
                 path.write_text(source, encoding='utf-8')
-                emitted = run(compiler + ['--emit-c', str(path)])
+                emitted = run(compiler + ['--emit-c', *emission_options, str(path)])
                 expected_error = (json.dumps(str(path)) + f':1:{column}: error {diagnostic} (byte {column-1})\n').encode()
                 if (emitted.returncode, emitted.stdout, emitted.stderr) != (1, b'', expected_error):
                     raise AssertionError(f'wrong rejection: {emitted.returncode}, {emitted.stdout!r}, {emitted.stderr!r}')
