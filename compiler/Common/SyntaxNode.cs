@@ -41,6 +41,7 @@ internal enum SyntaxKind
     Float,
     For,
     Function,
+    Opaque,
     FunctionType,
     Generic,
     Global,

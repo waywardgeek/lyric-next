@@ -24,7 +24,11 @@ internal enum IrKind
     Global,
     Constant, Local, Borrow, SelectField, AddressOf, SelectIndex, Load, Store, Call, CallInitializer,
     Unary, Binary, Convert, Copy, Move, Clear,
-    NullHandle, WrapNullable, UnwrapNullable,
+    NullHandle,
+    // Native null is independent of counted-handle representation.
+    NullPointer, WrapNullable, UnwrapNullable,
+    // Trusted native indexing captures an address without a checked extent.
+    SelectNativeIndex,
     MembershipRetain, MembershipRelease,
     Ref, Unref, NewArray, FreeArray, NewObject, DestroyObject, ReclaimObject,
     ArrayLength, ArrayCapacity, ArrayReserve, ArrayResize, ArrayTruncate, ArrayPush,
@@ -173,6 +177,9 @@ internal sealed partial class IrFunction
 // SelectIndex takes an array holder/address and an evaluated integer index. It
 // checks initialized-length bounds under the program's safe/unsafe policy, then
 // captures a fixed element address. It neither copies nor owns the parent array.
+// SelectNativeIndex takes a native pointer value and an integer index. Its
+// fixed address has no checked bounds/lifetime promise and cannot be exposed as
+// a source-level Lyric ref. Trusted code supplies valid storage for Load/Store.
 // Load reads a scalar element; Copy reads an owned element independently. Writable
 // nested selections use the original descriptor, never a temporary array copy.
 // ArrayReserve/Resize/Truncate/Push take a selected descriptor address followed

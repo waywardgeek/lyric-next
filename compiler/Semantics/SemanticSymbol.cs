@@ -151,6 +151,52 @@ internal sealed partial class SemanticSymbol
         return Implementation ?? Declaration;
     }
 
+    internal partial bool IsForeignFunction()
+    {
+        if (Kind != SymbolKind.Function || Declaration is null)
+        {
+            return false;
+        }
+        for (int index = 0; index < Declaration.ChildCount(); index += 1)
+        {
+            SyntaxNode child = Declaration.ChildAt(index);
+            if (child.Kind == SyntaxKind.Modifier
+                && child.Source!.SourceText(child.TextOffset, child.TextLength) == "extern")
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    internal partial bool IsForeignByteBuffer()
+    {
+        return Kind == SymbolKind.Parameter
+            && Scope?.Function?.IsForeignFunction() == true
+            && Type?.Kind == SemanticTypeKind.Array
+            && Type.Element?.Kind == SemanticTypeKind.Scalar
+            && Type.Element.Scalar == ScalarKind.U8;
+    }
+
+    internal partial bool IsTrustedFfiBody()
+    {
+        SyntaxNode? body = BodySyntax();
+        if (Kind != SymbolKind.Function || body is null)
+        {
+            return false;
+        }
+        for (int index = 0; index < body.ChildCount(); index += 1)
+        {
+            SyntaxNode child = body.ChildAt(index);
+            if (child.Kind == SyntaxKind.Modifier
+                && child.Source!.SourceText(child.TextOffset, child.TextLength) == "ffi")
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     internal partial bool IsCountedClass()
     {
         if (Kind != SymbolKind.Class || Declaration is null)
@@ -379,9 +425,9 @@ internal sealed partial class SemanticSymbol
         bool referenceStorage = kind is SymbolKind.Local or SymbolKind.Parameter
             || (kind == SymbolKind.Field && scope.MemberOwner?.Kind == SymbolKind.Struct);
         if (isReference && (!referenceStorage
-            || type is null || acceptsArray || !mutable))
+            || type is null || acceptsArray))
         {
-            throw new ArgumentException("A writable storage alias requires a concrete local, parameter, or struct field type.");
+            throw new ArgumentException("A storage alias requires a concrete local, parameter, or struct field type.");
         }
         // Validate all existing parents before attaching to any of them. In
         // particular, a failed concrete callable must not cascade destruction

@@ -106,6 +106,8 @@ internal enum SymbolKind
     Type,
     Class,
     Struct,
+    // An incomplete native pointee: nominal identity, no constructible value or fields.
+    Opaque,
     // A nominal tagged value and its qualified alternatives. Neither is a class handle.
     Enum,
     Variant,
@@ -168,6 +170,16 @@ internal sealed partial class SemanticSymbol
     // callable contract. Both syntax relationships are weak and reciprocal.
     internal SyntaxNode? Implementation;
     internal partial SyntaxNode? BodySyntax();
+    // Foreign identity belongs to the declaration; trusted authority belongs to
+    // the actual Lyric body, including a separately supplied implementation.
+    // Both queries derive from syntax rather than duplicating modifier state.
+    internal partial bool IsForeignFunction();
+    internal partial bool IsTrustedFfiBody();
+    // A foreign byte-buffer parameter borrows array storage for one synchronous
+    // call. Mutable distinguishes writable exposure from readonly exposure;
+    // IsReference alone does not grant writes. Neither form transfers the
+    // descriptor or owns the native pointer.
+    internal partial bool IsForeignByteBuffer();
 
     // Returns the written yielded type for a generator declaration, or null for
     // an ordinary function. This is syntax classification, not a runtime type.

@@ -8,7 +8,7 @@
 struct containing one private nullable counted handle. Null means success. A
 non-null handle refers to private `ErrorDetails`, which stores a non-OK code and
 an owned diagnostic string. Copying a status shares its counted details; copying
-its message through `status_message` produces an independent ordinary byte array.
+its message through `message()` produces an independent ordinary byte array.
 Callers cannot mutate the details through the public library API.
 
 `Result<T>` is an ordinary generic enum: `Ok(value: T)` or `Err(error: Status)`.
@@ -101,11 +101,15 @@ Other library packages are not automatically unqualified.
 
 ## Keep the representation in the library
 
-Implement the public functions as ordinary source: `status_ok`, `status_error`,
-`status_is_ok`, `status_code`, and `status_message`. `status_error` accepts a fixed
-non-OK `StatusCode` and a message. It must reject `StatusCode.Ok` rather than
-manufacture an error that means success. Return messages by ordinary value so a
-caller changing its copy cannot mutate stored diagnostics.
+Implement ordinary struct methods: static factories `Status.ok()` and
+`Status.error(code, message)`, and value-receiver queries `status.is_ok()`,
+`status.code()`, and `status.message()`. Reuse Chapter 10's methods; no new
+object identity, implicit writable borrow, or runtime dispatch is involved.
+The error factory accepts a fixed non-OK `StatusCode` and a message. It rejects
+`StatusCode.Ok` rather than manufacture an error that means success. Return
+messages by ordinary value so a caller changing its copy cannot mutate stored
+diagnostics. Keep package-qualified factories such as `std.Status.ok()` working
+through ordinary package visibility and static-method lookup.
 
 The production SoA representation of `Status` is one 32-bit handle. The grader
 checks its actual generated C size with `_Static_assert`, not a guessed backend
@@ -113,9 +117,9 @@ type name. AoS uses the existing pointer representation, and runtime-debug keeps
 its diagnostic identities and nonzero null sentinel. A four-byte SoA result is
 not a claim that all modes use four bytes or that every `Result<T>` does.
 
-The ordinary by-value `status_is_ok` helper may perform copies and drops. Do not
+The ordinary value-receiver `is_ok()` method may perform copies and drops. Do not
 turn the compact layout result into a zero-overhead claim. Lower `?` to direct
-handle or tag tests, without calling that helper or dereferencing error details
+handle or tag tests, without calling that method or dereferencing error details
 to determine success.
 
 General enum payload validation must admit canonical unit. This is an ordinary
@@ -230,7 +234,7 @@ call whose body is exactly a return of that record. Grouping does not hide the
 proof. Reject proven construction with the corresponding `LYC304` diagnostic.
 
 Do not recognize success from a familiar function name or recursively interpret
-arbitrary helpers. A wrapper that calls `status_ok` is unknown to this shallow
+arbitrary helpers. A wrapper that calls `Status.ok()` is unknown to this shallow
 proof and remains dynamically checked. `Ok(status)` is valid data and must not
 enter the error-construction worklist. Ambiguous implicit wrapping, such as the
 relevant `Result<Status>` cases, retains the ordinary exactly-one-compatible-
@@ -261,6 +265,11 @@ error interpreter. Implement these pieces together:
    preserving rollback, privacy, canonical declarations, and user import roots.
 2. Supply the ordinary error library, admit unit enum payloads, recognize its
    canonical types, and validate the concrete layouts the compiler consumes.
+   Expose `Status.ok()` and `Status.error(code, message)` as static factories,
+   with value-receiver `is_ok()`, `code()`, and `message()` queries. Preserve
+   package-qualified calls such as `std.Status.ok()` and composed calls such as
+   `(Status.ok()).is_ok()`. Static type namespaces have no runtime receiver, but
+   their method result types must remain available to enclosing expressions.
 3. Check and lower all four propagation combinations. Evaluate the operand once,
    preserve copied payload ownership, and use ordinary return cleanup on failure.
    Include that failure edge in lifetime analysis, not only in emitted C.
@@ -347,7 +356,7 @@ trap 'rm -rf "$work"' EXIT
 cat > "$work/errors.ly" <<'LYRIC'
 func require_present(present:bool) -> Status {
     if !present {
-        return status_error(
+        return Status.error(
             StatusCode.NotFound,
             "item is missing")
     }
@@ -364,7 +373,7 @@ func main() {
     }
     match read_item(false) {
         Ok(value) => { assert(false) }
-        Err(error) => { println(status_message(error)) }
+        Err(error) => { println(error.message()) }
     }
 }
 LYRIC

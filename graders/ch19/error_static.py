@@ -10,12 +10,12 @@ spec.loader.exec_module(runner)
 
 ERROR = "LYC304: Result.Err requires a non-OK status."
 CASES = [
-    ("qualified_known_ok", "func bad() -> Result<i32> { return Result<i32>.Err(std.status_ok()) }", ERROR),
-    ("grouped_known_ok", "func bad() -> Result<i32> { return Result<i32>.Err((status_ok())) }", ERROR),
-    ("explicit_known_ok", "func bad() -> Result<i32> { return Result<i32>.Err(status_ok()) }", ERROR),
-    ("implicit_known_ok", "func bad() -> Result<i32> { return status_ok() }", ERROR),
-    ("known_error", 'func good() -> Result<i32> { return status_error(StatusCode.NotFound, "missing") }', None),
-    ("ok_status_data", "func good() -> Result<Status> { return Result<Status>.Ok(status_ok()) }", None),
+    ("qualified_known_ok", "func bad() -> Result<i32> { return Result<i32>.Err(std.Status.ok()) }", ERROR),
+    ("grouped_known_ok", "func bad() -> Result<i32> { return Result<i32>.Err((Status.ok())) }", ERROR),
+    ("explicit_known_ok", "func bad() -> Result<i32> { return Result<i32>.Err(Status.ok()) }", ERROR),
+    ("implicit_known_ok", "func bad() -> Result<i32> { return Status.ok() }", ERROR),
+    ("known_error", 'func good() -> Result<i32> { return Status.error(StatusCode.NotFound, "missing") }', None),
+    ("ok_status_data", "func good() -> Result<Status> { return Result<Status>.Ok(Status.ok()) }", None),
 ]
 
 if __name__ == "__main__":

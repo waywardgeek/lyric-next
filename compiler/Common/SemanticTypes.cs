@@ -28,6 +28,7 @@ internal enum SemanticTypeKind
     Tuple,
     Union,
     Nullable,
+    NativePointer,
 }
 
 // Identity-bearing canonical type. The analysis strongly owns its lifetime.
@@ -36,6 +37,7 @@ internal enum SemanticTypeKind
 internal sealed partial class SemanticType
 {
     internal SemanticAnalysis? Analysis;
+    // Native pointers also use this slot, without owning foreign resources.
     internal SemanticType? Element;
     internal SemanticSymbol? Declaration;
     internal readonly SemanticTypeKind Kind;
@@ -46,8 +48,14 @@ internal sealed partial class SemanticType
     // Nullable class wrappers depend on their nonnullable identity. They do not
     // own the class, and retiring the wrapper must leave that class alive.
     private readonly System.Collections.Generic.List<SemanticType> NullableUses = new();
+    // Pointee retirement invalidates these types, not any foreign allocation.
+    private readonly System.Collections.Generic.List<SemanticType> NativePointerUses = new();
     internal partial void AddNullable(SemanticType nullable);
     internal partial void RemoveNullable(SemanticType nullable);
+    // Attach an unpublished pointer and its pointee backlink together.
+    internal partial void AddNativePointer(SemanticType pointer);
+    // Detach both ends during retirement without destroying the pointee.
+    internal partial void RemoveNativePointer(SemanticType pointer);
     // Component links are strongly owned. Tuples retain ordered occurrences;
     // unions retain unique alternatives in internal tag order. Reverse uses
     // invalidate the container, not its shared component types.
@@ -132,6 +140,18 @@ internal static partial class SemanticTypes
     // Returns the success type of canonical Result<T>, or null for other types.
     // Follows the specialization's real template and binding relationships.
     internal static partial SemanticType? ResultValueType(SemanticType type);
+    /// <summary>
+    /// Reports whether a resolved type can cross the native C boundary by value:
+    /// a fixed-width integer or a nonempty struct containing only such values.
+    /// Borrowed fields, owning values, and infinite inline layouts are rejected.
+    /// This derives eligibility from canonical fields; it stores no ABI registry.
+    /// </summary>
+    internal static partial bool IsNativePlainData(SemanticType type);
+
+    /// <summary>Accepts plain native data or a non-owning integer/opaque pointer.
+    /// Does not admit pointer fields into the plain-data struct subset.</summary>
+    internal static partial bool IsNativeSignatureValue(SemanticType type);
+
     internal static partial bool IsInteger(SemanticType type);
     internal static partial bool IsFloat(SemanticType type);
     internal static partial bool IsSigned(SemanticType type);
@@ -179,12 +199,16 @@ internal sealed partial class SemanticAnalysis
     internal partial SemanticType ClassType(SemanticSymbol declaration);
     // Nominal value identity; does not confer object-handle lifetime semantics.
     internal partial SemanticType StructType(SemanticSymbol declaration);
+    // Canonical identity for an incomplete native pointee, never a sized value.
+    internal partial SemanticType OpaqueType(SemanticSymbol declaration);
     // Nominal tagged value identity; variants belong to the declaration’s member scope.
     internal partial SemanticType EnumType(SemanticSymbol declaration);
     internal partial SemanticType ArrayType(SemanticType element);
     // Class handles only in this increment. Repeated lookup preserves identity;
     // foreign, retired, already-nullable and non-class elements are refused.
     internal partial SemanticType NullableType(SemanticType element);
+    // Canonical dependency only: source admission separately restricts pointees.
+    internal partial SemanticType NativePointerType(SemanticType element);
     internal partial SemanticType TupleType(System.Collections.Generic.IReadOnlyList<SemanticType> components);
     // Flatten and deduplicate canonical alternatives; singleton requests return
     // the existing alternative. Order does not affect identity.

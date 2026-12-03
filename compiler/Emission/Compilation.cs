@@ -13,7 +13,7 @@ namespace Lyric;
 // cleanup reconstruction. All emission maps are transient; the analysis owns IR.
 internal sealed partial class Compilation
 {
-    internal partial Diagnostic? EmitC(TextWriter output, bool structureOfArrays, bool debugChecks)
+    internal partial Diagnostic? EmitC(TextWriter output, bool structureOfArrays, bool debugChecks, TextWriter? nativeHeader)
     {
         if (Analysis is null || Analysis.Destroyed)
         {
@@ -24,10 +24,10 @@ internal sealed partial class Compilation
         {
             return loweringFailure;
         }
-        return EmitIrC(output, structureOfArrays, debugChecks);
+        return EmitIrC(output, structureOfArrays, debugChecks, nativeHeader);
     }
 
-    internal partial Diagnostic? EmitIrC(TextWriter output, bool structureOfArrays, bool debugChecks)
+    internal partial Diagnostic? EmitIrC(TextWriter output, bool structureOfArrays, bool debugChecks, TextWriter? nativeHeader)
     {
         if (Analysis?.Ir is not IrProgram program || Analysis.Destroyed)
         {
@@ -45,6 +45,31 @@ internal sealed partial class Compilation
         Dictionary<SemanticSymbol, string> names = new();
         List<SemanticSymbol> functions = new();
         // Temporary inventory; package symbols remain authoritative.
+        // Native declarations have prototypes but no generated IR bodies.
+        List<SemanticSymbol> foreignFunctions = new();
+        // Native declarations share these exact lines with the self-contained C
+        // output. Keep the header buffered until the whole emission succeeds.
+        using StringWriter header = new(System.Globalization.CultureInfo.InvariantCulture);
+        header.WriteLine("#ifndef LYRIC_NATIVE_H");
+        header.WriteLine("#define LYRIC_NATIVE_H");
+        header.WriteLine("#include <stdint.h>");
+        header.WriteLine("#include <limits.h>");
+        header.WriteLine("_Static_assert(CHAR_BIT == 8, \"Lyric requires eight-bit bytes\");");
+        HashSet<SemanticType> nativeTypes = new();
+        HashSet<SemanticType> nativeOpaqueTypes = new();
+        foreach (SourceFile source in Sources)
+        {
+            SyntaxNode root = source.SyntaxRoot()!;
+            for (int i = 0; i < root.ChildCount(); i += 1)
+            {
+                SemanticSymbol? symbol = root.ChildAt(i).DeclaredSymbol;
+                if (symbol is not null && symbol.Kind == SymbolKind.Function
+                    && symbol.IsForeignFunction())
+                {
+                    foreignFunctions.Add(symbol);
+                }
+            }
+        }
         List<SemanticSymbol> globals = new();
         List<SemanticSymbol> classes = new();
         // Backend names are transient views of canonical identities. Component-first
@@ -111,6 +136,9 @@ internal sealed partial class Compilation
         {
             code.WriteLine("""
                 #include <stdint.h>
+                #include <limits.h>
+                /* sizeof(char) is always one; CHAR_BIT establishes byte width. */
+                _Static_assert(CHAR_BIT == 8, "Lyric requires eight-bit bytes");
                 #include <stddef.h>
                 #include <stdbool.h>
                 #include <stdio.h>
@@ -356,6 +384,11 @@ internal sealed partial class Compilation
             AggregateLayouts();
             AggregatePrototypes();
             ArithmeticHelpers();
+            foreach (SemanticSymbol foreign in foreignFunctions)
+            {
+                Line(Signature(foreign) + ";");
+                header.WriteLine(Signature(foreign) + ";");
+            }
             // Generated destructors call hooks; declarations precede storage
             // routines, while checked method bodies are emitted below them.
             foreach (SemanticSymbol function in functions)
@@ -439,7 +472,9 @@ internal sealed partial class Compilation
         {
             return failure.Diagnostic;
         }
+        header.WriteLine("#endif");
         output.Write(code.ToString());
+        nativeHeader?.Write(header.ToString());
         return null;
 
         void EmitIr(IrFunction function)
@@ -452,7 +487,7 @@ internal sealed partial class Compilation
                 if (node.Kind is not (IrKind.Region or IrKind.Constant or IrKind.EnumValue or IrKind.EnumIs or IrKind.EnumPayload
                     or IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload or IrKind.Local or IrKind.Global
                     or IrKind.Load or IrKind.Store or IrKind.Call or IrKind.CallInitializer or IrKind.Return
-                    or IrKind.NullHandle or IrKind.WrapNullable or IrKind.UnwrapNullable
+                    or IrKind.NullHandle or IrKind.NullPointer or IrKind.WrapNullable or IrKind.UnwrapNullable
                     or IrKind.Unary or IrKind.Binary or IrKind.Convert
                     or IrKind.If or IrKind.While or IrKind.Yield or IrKind.Break or IrKind.Continue
                     or IrKind.Scope or IrKind.Leave
@@ -460,7 +495,7 @@ internal sealed partial class Compilation
                     or IrKind.NewTuple or IrKind.SelectTuple or IrKind.DropTuple
                     or IrKind.NewStruct or IrKind.SelectStruct or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion
                     or IrKind.ArrayLength or IrKind.ArrayCapacity
-                    or IrKind.Borrow or IrKind.SelectIndex
+                    or IrKind.Borrow or IrKind.SelectIndex or IrKind.SelectNativeIndex
                     or IrKind.ArrayReserve or IrKind.ArrayResize or IrKind.ArrayTruncate or IrKind.ArrayPush
                     or IrKind.SelectField or IrKind.AddressOf or IrKind.Ref or IrKind.Unref
                     or IrKind.MembershipRetain or IrKind.MembershipRelease
@@ -615,6 +650,13 @@ internal sealed partial class Compilation
                     {
                         Line($"{labels[node]} = &{Operand(0)};");
                     }
+                    return;
+                }
+                if (node.Kind == IrKind.SelectNativeIndex)
+                {
+                    // No descriptor, length or managed-owner promise exists here.
+                    // Capture once before later expressions can change the pointer.
+                    Line($"{labels[node]} = &({Operand(0)})[{Operand(1)}];");
                     return;
                 }
                 if (node.Kind == IrKind.SelectIndex)
@@ -852,6 +894,10 @@ internal sealed partial class Compilation
                     Line($"{values[node]}.tag = UINT32_C({tag});");
                     return;
                 }
+                else if (node.Kind == IrKind.NullPointer)
+                {
+                    expression = "NULL";
+                }
                 else if (node.Kind == IrKind.NullHandle)
                 {
                     expression = EmptyHandle();
@@ -905,8 +951,21 @@ internal sealed partial class Compilation
                     List<string> arguments = new();
                     for (int a = 0; a < node.OperandCount(); a += 1)
                     {
-                        bool reference = target.FunctionScope!.ParameterAt(a).IsReference;
-                        arguments.Add(reference ? $"&{Operand(a)}" : Operand(a));
+                        SemanticSymbol parameter = target.FunctionScope!.ParameterAt(a);
+                        if (parameter.IsForeignByteBuffer())
+                        {
+                            // The descriptor stays private. Only its byte storage and
+                            // initialized length cross this synchronous native boundary.
+                            string buffer = Operand(a);
+                            string bytePointer = parameter.IsReference && parameter.Mutable
+                        ? "uint8_t *" : "const uint8_t *";
+                            arguments.Add($"({bytePointer})({buffer}).data");
+                            arguments.Add($"({buffer}).length");
+                        }
+                        else
+                        {
+                            arguments.Add(parameter.IsReference ? $"&{Operand(a)}" : Operand(a));
+                        }
                     }
                     expression = target.Builtin switch
                     {
@@ -977,7 +1036,10 @@ internal sealed partial class Compilation
             if (operation is "==" or "!=" or "<" or "<=" or ">" or ">=")
             {
                 if (leftType == Analysis!.ScalarType(ScalarKind.Bool)
-                    || SemanticTypes.CanCompareHandleIdentity(leftType, rightType))
+                    || SemanticTypes.CanCompareHandleIdentity(leftType, rightType)
+                    || (leftType.Kind == SemanticTypeKind.NativePointer
+                        && ReferenceEquals(leftType, rightType)
+                        && operation is "==" or "!="))
                 {
                     // Values were sequenced separately; equality neither unwraps
                     // a nullable handle nor consumes its counted owner.
@@ -1052,6 +1114,10 @@ internal sealed partial class Compilation
         }
         string Name(SemanticSymbol symbol)
         {
+            if (symbol.IsForeignFunction())
+            {
+                return symbol.Name;
+            }
             if (!names.TryGetValue(symbol, out string? name))
             {
                 name = "ly_s" + names.Count.ToString(CultureInfo.InvariantCulture);
@@ -1105,6 +1171,32 @@ internal sealed partial class Compilation
             }
             return Fields(type.Declaration!)[index].IsReference;
         }
+        string NativeStructName(SemanticType type)
+        {
+            static string Encode(string name)
+            {
+                System.Text.StringBuilder encoded = new();
+                foreach (byte value in System.Text.Encoding.UTF8.GetBytes(name))
+                {
+                    if (value is >= (byte)'a' and <= (byte)'z'
+                        or >= (byte)'A' and <= (byte)'Z'
+                        or >= (byte)'0' and <= (byte)'9')
+                    {
+                        encoded.Append((char)value);
+                    }
+                    else
+                    {
+                        encoded.Append('_');
+                        encoded.Append(value.ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                }
+                return encoded.ToString();
+            }
+            SemanticSymbol declaration = type.Declaration!;
+            return "ly_native_" + Encode(declaration.Scope!.Package!.Name)
+                + "__" + Encode(declaration.Name);
+        }
+
         void AggregateLayouts()
         {
             // Discovery crosses array descriptors; inline layout ordering does
@@ -1112,6 +1204,46 @@ internal sealed partial class Compilation
             HashSet<SemanticType> discovered = new();
             List<SemanticType> records = new();
             Stack<SemanticType> pending = new();
+            foreach (SemanticSymbol function in foreignFunctions)
+            {
+                pending.Push(function.Type!);
+                for (int index = 0; index < function.FunctionScope!.ParameterCount(); index += 1)
+                {
+                    pending.Push(function.FunctionScope.ParameterAt(index).Type!);
+                }
+            }
+            // Foreign signatures are additional discovery roots, even when no
+            // Lyric call uses them. Their nested structs share the public ABI.
+            while (pending.Count > 0)
+            {
+                SemanticType nativeType = pending.Pop();
+                if (nativeType.Kind == SemanticTypeKind.NativePointer)
+                {
+                    if (nativeType.Element!.Declaration?.Kind == SymbolKind.Opaque)
+                    {
+                        nativeOpaqueTypes.Add(nativeType.Element);
+                    }
+                    else if (nativeType.Element!.Declaration?.Kind == SymbolKind.Struct)
+                    {
+                        pending.Push(nativeType.Element);
+                    }
+                    continue;
+                }
+                if (nativeType.Kind != SemanticTypeKind.Nominal
+                    || nativeType.Declaration?.Kind != SymbolKind.Struct
+                    || !nativeTypes.Add(nativeType))
+                {
+                    continue;
+                }
+                foreach (SemanticType component in Components(nativeType))
+                {
+                    pending.Push(component);
+                }
+            }
+            foreach (SemanticType nativeType in nativeTypes)
+            {
+                pending.Push(nativeType);
+            }
             foreach (SemanticSymbol global in globals)
             {
                 pending.Push(global.Type!);
@@ -1135,7 +1267,18 @@ internal sealed partial class Compilation
                 {
                     continue;
                 }
-                if (type.Kind == SemanticTypeKind.Array)
+                if (type.Kind == SemanticTypeKind.NativePointer)
+                {
+                    if (type.Element!.Declaration?.Kind == SymbolKind.Opaque)
+                    {
+                        nativeOpaqueTypes.Add(type.Element);
+                    }
+                    else if (type.Element!.Declaration?.Kind == SymbolKind.Struct)
+                    {
+                        pending.Push(type.Element);
+                    }
+                }
+                else if (type.Kind == SemanticTypeKind.Array)
                 {
                     pending.Push(type.Element!);
                 }
@@ -1181,10 +1324,19 @@ internal sealed partial class Compilation
                         SemanticTypeKind.Union => "ly_union",
                         _ => "ly_struct",
                     };
-                    string name = prefix + aggregateTypes.Count.ToString(CultureInfo.InvariantCulture);
+                    string name = nativeTypes.Contains(type) ? NativeStructName(type) : prefix + aggregateTypes.Count.ToString(CultureInfo.InvariantCulture);
                     aggregateNames.Add(type, name);
                     aggregateTypes.Add(type);
                 }
+            }
+            // Incomplete native identities need names, not layouts. Pointer
+            // copies do not own or finalize the native resources they address.
+            foreach (SemanticType opaque in nativeOpaqueTypes)
+            {
+                string name = NativeStructName(opaque);
+                string declaration = $"typedef struct {name} {name};";
+                Line(declaration);
+                header.WriteLine(declaration);
             }
             // Publish every record name before defining fields. References may
             // point to an incomplete record; inline fields still require the
@@ -1193,6 +1345,10 @@ internal sealed partial class Compilation
             {
                 string name = aggregateNames[type];
                 Line($"typedef struct {name} {name};");
+                if (nativeTypes.Contains(type))
+                {
+                    header.WriteLine($"typedef struct {name} {name};");
+                }
             }
             foreach (SemanticType type in aggregateTypes)
             {
@@ -1235,18 +1391,36 @@ internal sealed partial class Compilation
                     Line("};");
                     continue;
                 }
-                Line($"struct {name} {{");
+                void DeclarationLine(string text)
+                {
+                    Line(text);
+                    if (nativeTypes.Contains(type))
+                    {
+                        header.WriteLine(text);
+                    }
+                }
+                DeclarationLine($"struct {name} {{");
                 if (components.Count == 0)
                 {
                     // C11 forbids empty records. This byte is not a Lyric field.
-                    Line("    unsigned char empty_storage;");
+                    DeclarationLine("    unsigned char empty_storage;");
+                }
+                List<SemanticSymbol>? nativeFields = null;
+                if (nativeTypes.Contains(type))
+                {
+                    nativeFields = new List<SemanticSymbol>(type.Declaration!.MemberScope!.Fields());
                 }
                 for (int i = 0; i < components.Count; i += 1)
                 {
                     string pointer = ReferenceComponent(type, i) ? " *" : " ";
-                    Line($"    {CType(components[i])}{pointer}item{i};");
+                    string sourceField = "";
+                    if (nativeFields is not null)
+                    {
+                        sourceField = $" /* {nativeFields[i].Name} */";
+                    }
+                    DeclarationLine($"    {CType(components[i])}{pointer}item{i};{sourceField}");
                 }
-                Line("};");
+                DeclarationLine("};");
             }
         }
         // Source types and ownership stay authoritative in IR. These queries only
@@ -1269,6 +1443,14 @@ internal sealed partial class Compilation
         }
         string CType(SemanticType type)
         {
+            if (type.Kind == SemanticTypeKind.NativePointer)
+            {
+                SemanticType pointee = type.Element!;
+                string pointeeName = pointee.Declaration?.Kind == SymbolKind.Opaque
+                    ? NativeStructName(pointee)
+                    : CType(pointee);
+                return pointeeName + " *";
+            }
             if (Aggregate(type))
             {
                 return aggregateNames[type];
@@ -1761,6 +1943,10 @@ internal sealed partial class Compilation
         // Nullable leaves retain the selected runtime representation, including debug.
         string DefaultExpression(SemanticType type)
         {
+            if (type.Kind == SemanticTypeKind.NativePointer)
+            {
+                return "NULL";
+            }
             if (type.ArrayDepth > 0)
             {
                 return "(ly_array){0}";
@@ -2061,11 +2247,22 @@ internal sealed partial class Compilation
             for (int i = 0; i < scope.ParameterCount(); i += 1)
             {
                 SemanticSymbol parameter = scope.ParameterAt(i);
-                string pointer = parameter.IsReference ? " *" : " ";
-                parameters.Add(CType(parameter.Type!) + pointer + Name(parameter));
+                if (parameter.IsForeignByteBuffer())
+                {
+                    string bytePointer = parameter.IsReference && parameter.Mutable
+                        ? "uint8_t *" : "const uint8_t *";
+                    parameters.Add(bytePointer + Name(parameter));
+                    parameters.Add("uint64_t " + Name(parameter) + "_length");
+                }
+                else
+                {
+                    string pointer = parameter.IsReference ? " *" : " ";
+                    parameters.Add(CType(parameter.Type!) + pointer + Name(parameter));
+                }
             }
             string arguments = parameters.Count == 0 ? "void" : string.Join(", ", parameters);
-            return $"static {CType(function.Type!)} {Name(function)}({arguments})";
+            string linkage = function.IsForeignFunction() ? "extern" : "static";
+            return $"{linkage} {CType(function.Type!)} {Name(function)}({arguments})";
         }
         string Integer(BigInteger value)
         {

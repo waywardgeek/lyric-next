@@ -5,6 +5,73 @@ namespace Lyric;
 
 internal static partial class SemanticTypes
 {
+    internal static partial bool IsNativeSignatureValue(SemanticType type)
+    {
+        if (type.Destroyed)
+        {
+            return false;
+        }
+        if (type.Kind == SemanticTypeKind.NativePointer)
+        {
+            SemanticType pointee = type.Element!;
+            return pointee.Declaration?.Kind == SymbolKind.Opaque
+                || IsNativePlainData(pointee);
+        }
+        return IsNativePlainData(type);
+    }
+
+    internal static partial bool IsNativePlainData(SemanticType type)
+    {
+        // A visited set alone would accept a recursive inline struct. Establish
+        // finite layout first, then visit shared nested types only once.
+        if (type.Destroyed || !HasFiniteLayout(type))
+        {
+            return false;
+        }
+        System.Collections.Generic.Stack<SemanticType> pending = new();
+        System.Collections.Generic.HashSet<SemanticType> visited = new();
+        pending.Push(type);
+        while (pending.Count > 0)
+        {
+            SemanticType current = pending.Pop();
+            if (!visited.Add(current))
+            {
+                continue;
+            }
+            if (current.Destroyed)
+            {
+                return false;
+            }
+            if (IsInteger(current))
+            {
+                continue;
+            }
+            if (current.Kind != SemanticTypeKind.Nominal
+                || current.Declaration?.Kind != SymbolKind.Struct
+                || current.Declaration.MemberScope is not SemanticScope members)
+            {
+                return false;
+            }
+            bool hasField = false;
+            foreach (SemanticSymbol field in members.Fields())
+            {
+                hasField = true;
+                if (field.IsReference || field.Type is null)
+                {
+                    return false;
+                }
+                pending.Push(field.Type);
+            }
+            // C11 has no standard empty struct. Lyric's internal padding byte
+            // does not make that language extension part of the public ABI.
+            if (!hasField)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     internal static partial bool IsStatus(SemanticType type)
     {
         if (type.Destroyed || type.Analysis is null
@@ -539,6 +606,16 @@ internal sealed partial class SemanticAnalysis
             || declaration.Kind != SymbolKind.Struct || declaration.Scope?.Analysis != this)
         {
             throw new InvalidOperationException("Struct type belongs to an invalid or different analysis.");
+        }
+        return InternType(SemanticTypeKind.Nominal, ScalarKind.Unit, null, declaration);
+    }
+
+    internal partial SemanticType OpaqueType(SemanticSymbol declaration)
+    {
+        if (Destroyed || declaration.Destroyed || declaration.Kind != SymbolKind.Opaque
+            || declaration.Scope?.Analysis != this)
+        {
+            throw new InvalidOperationException("Opaque type requires a live declaration in this analysis.");
         }
         return InternType(SemanticTypeKind.Nominal, ScalarKind.Unit, null, declaration);
     }

@@ -24,8 +24,8 @@ func status_fallthrough() -> Status { let guard = Guard(); print("B") }
 func result_bare() -> Result<unit> { let guard = Guard(); print("C"); return }
 func result_fallthrough() -> Result<unit> { let guard = Guard(); print("D") }
 func main() {
-    assert(status_is_ok(status_bare()))
-    assert(status_is_ok(status_fallthrough()))
+    assert((status_bare()).is_ok())
+    assert((status_fallthrough()).is_ok())
     match result_bare() { Ok(value) => { print("O") }; Err(error) => { print("X") } }
     match result_fallthrough() { Ok(value) => { print("O") }; Err(error) => { print("X") } }
 }

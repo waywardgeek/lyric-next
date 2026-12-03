@@ -18,6 +18,11 @@ internal static class Program
         // existing interface; normalization lets both paths share checking/emission.
         bool native = args.Length > 0 && !args[0].StartsWith("--", StringComparison.Ordinal);
         string outputPath = "a.out";
+        // Native inputs belong to this invocation, not the semantic model.
+        // Separate translation-unit arguments from ordered library arguments so
+        // static archives follow every source object that may reference them.
+        List<string> nativeSourceArguments = new();
+        List<string> nativeLibraryArguments = new();
         if (native)
         {
             string input = args[0];
@@ -30,13 +35,34 @@ internal static class Program
                     outputPath = args[++i];
                     hasOutput = true;
                 }
+                else if (args[i] is "--c-source" or "--c-library" or "-I" or "-L" or "-l"
+                    && i + 1 < args.Length)
+                {
+                    string option = args[i];
+                    string value = args[++i];
+                    List<string> destination = option is "--c-source" or "-I"
+                        ? nativeSourceArguments
+                        : nativeLibraryArguments;
+                    if (option is "-I" or "-L" or "-l")
+                    {
+                        destination.Add(option);
+                    }
+                    // cc treats a leading '-' as an option even when the OS
+                    // receives it as one argument. Explicit file inputs become
+                    // absolute paths; no shell parsing or flag injection occurs.
+                    destination.Add(option is "--c-source" or "--c-library"
+                        ? Path.GetFullPath(value)
+                        : value);
+                }
                 else if (args[i] is "--soa" or "--unsafe" or "--debug")
                 {
                     emissionArguments.Add(args[i]);
                 }
                 else
                 {
-                    Console.Error.WriteLine("usage: lyric INPUT [-o OUTPUT] [--soa] [--unsafe] [--debug]");
+                    Console.Error.WriteLine(
+                        "usage: lyric INPUT [-o OUTPUT] [--soa] [--unsafe] [--debug] " +
+                        "[--c-source FILE] [--c-library FILE] [-I DIR] [-L DIR] [-l NAME]");
                     return 2;
                 }
             }
@@ -55,7 +81,7 @@ internal static class Program
         bool structureOfArrays = false;
         bool unsafeMode = false;
         bool debugChecks = false;
-        if (args.Length >= 2 && args[0] is "--emit-c" or "--check" or "--check-library" or "--inspect-ir")
+        if (args.Length >= 2 && args[0] is "--emit-c" or "--emit-c-header" or "--check" or "--check-library" or "--inspect-ir")
         {
             for (int i = 1; i < args.Length - 1; i += 1)
             {
@@ -92,7 +118,7 @@ internal static class Program
         }
 
         if (args.Length != 2 || (args[0] != "--inspect-source" && args[0] != "--inspect-tokens"
-            && args[0] != "--inspect-ir" && args[0] != "--emit-c" && args[0] != "--check" && args[0] != "--check-library" && args[0] != "--inspect-syntax" && args[0] != "--inspect-expression"))
+            && args[0] != "--inspect-ir" && args[0] != "--emit-c" && args[0] != "--emit-c-header" && args[0] != "--check" && args[0] != "--check-library" && args[0] != "--inspect-syntax" && args[0] != "--inspect-expression"))
         {
             Console.Error.WriteLine("Usage: Lyric --inspect-source FILE | --unicode-version");
             return 2;
@@ -104,7 +130,8 @@ internal static class Program
             SourceFile? source = null;
             bool inspectTokens = args[0] == "--inspect-tokens";
             bool inspectSyntax = args[0] == "--inspect-syntax" || args[0] == "--inspect-expression";
-            bool emitC = args[0] == "--emit-c";
+            bool emitHeader = args[0] == "--emit-c-header";
+            bool emitC = emitHeader || args[0] == "--emit-c";
             bool inspectIr = args[0] == "--inspect-ir";
             bool check = inspectIr || emitC || args[0] == "--check" || args[0] == "--check-library";
             bool loadModules = check;
@@ -160,10 +187,12 @@ internal static class Program
                 }
             }
             using StringWriter nativeSource = new();
+            using StringWriter nativeHeader = new();
             if (diagnostic is null && emitC)
             {
-                TextWriter destination = native ? nativeSource : Console.Out;
-                diagnostic = compilation.EmitC(destination, structureOfArrays, debugChecks);
+                TextWriter destination = emitHeader ? TextWriter.Null : native ? nativeSource : Console.Out;
+                TextWriter? headerDestination = emitHeader ? Console.Out : native ? nativeHeader : null;
+                diagnostic = compilation.EmitC(destination, structureOfArrays, debugChecks, headerDestination);
             }
             if (diagnostic is not null)
             {
@@ -177,7 +206,12 @@ internal static class Program
 
             if (native)
             {
-                return BuildExecutable(nativeSource.ToString(), outputPath);
+                return BuildExecutable(
+                    nativeSource.ToString(),
+                    nativeHeader.ToString(),
+                    outputPath,
+                    nativeSourceArguments,
+                    nativeLibraryArguments);
             }
             if (check)
             {
@@ -282,7 +316,12 @@ internal static class Program
 
     // The driver owns the external process and disposable files. Never launch the
     // result: building a user's program must not perform that program's effects.
-    private static int BuildExecutable(string source, string outputPath)
+    private static int BuildExecutable(
+        string source,
+        string nativeHeader,
+        string outputPath,
+        List<string> sourceArguments,
+        List<string> libraryArguments)
     {
         string? temporaryDirectory = null;
         int result = 1;
@@ -297,6 +336,9 @@ internal static class Program
             string cPath = Path.Combine(temporaryDirectory, "program.c");
             string executablePath = Path.Combine(temporaryDirectory, "program");
             File.WriteAllText(cPath, source);
+            // Both translation units use the same generated declarations. The
+            // header shares the temporary directory's explicit cleanup lifetime.
+            File.WriteAllText(Path.Combine(temporaryDirectory, "lyric_native.h"), nativeHeader);
             ProcessStartInfo start = new("cc")
             {
                 UseShellExecute = false,
@@ -304,6 +346,16 @@ internal static class Program
                 RedirectStandardError = true,
             };
             start.ArgumentList.Add(cPath);
+            start.ArgumentList.Add("-I");
+            start.ArgumentList.Add(temporaryDirectory);
+            foreach (string argument in sourceArguments)
+            {
+                start.ArgumentList.Add(argument);
+            }
+            foreach (string argument in libraryArguments)
+            {
+                start.ArgumentList.Add(argument);
+            }
             start.ArgumentList.Add("-o");
             start.ArgumentList.Add(executablePath);
             start.ArgumentList.Add("-lm");

@@ -14,19 +14,30 @@ tuples = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tuples)
 
 CASES = [
+    ("qualified-static-status-methods", '''
+func main() {
+    let success = std.Status.ok()
+    assert(success.is_ok())
+    assert((Status.ok()).is_ok())
+    assert((std.Status.ok()).is_ok())
+    let failure = std.Status.error(StatusCode.NotFound, "qualified")
+    assert(failure.code() is StatusCode.NotFound)
+    println(failure.message())
+}
+''', b"qualified\n"),
     ("status-copy-and-message-independence", '''
 func main() {
-    let success = status_ok()
-    assert(status_is_ok(success))
-    assert(status_code(success) is StatusCode.Ok)
-    let failure = status_error(StatusCode.NotFound, "missing")
+    let success = Status.ok()
+    assert(success.is_ok())
+    assert(success.code() is StatusCode.Ok)
+    let failure = Status.error(StatusCode.NotFound, "missing")
     let copied = failure
-    assert(!status_is_ok(copied))
-    assert(status_code(copied) is StatusCode.NotFound)
-    var message = status_message(copied)
+    assert(!copied.is_ok())
+    assert(copied.code() is StatusCode.NotFound)
+    var message = copied.message()
     message[0u64] = 88u8
     println(message)
-    println(status_message(failure))
+    println(failure.message())
 }
 ''', b"Xissing\nmissing\n"),
     ("ordinary-result-values", '''
@@ -37,7 +48,7 @@ func done() -> Result<unit> {
     return Result<unit>.Ok(())
 }
 func failed() -> Result<i32> {
-    return Result<i32>.Err(status_error(StatusCode.InvalidArgument, "bad input"))
+    return Result<i32>.Err(Status.error(StatusCode.InvalidArgument, "bad input"))
 }
 func main() {
     match number() {
@@ -50,7 +61,7 @@ func main() {
     }
     match failed() {
         Ok(value) => { assert(false) }
-        Err(error) => { println(status_message(error)) }
+        Err(error) => { println(error.message()) }
     }
 }
 ''', b"done\nbad input\n"),

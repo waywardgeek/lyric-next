@@ -18,6 +18,12 @@ internal sealed partial class SourceFile
 
         Token Current() => Tokens[cursor];
         string Text() => secondClose ? ">" : TokenText(cursor);
+        // Only the complete pair is a reference prefix; standalone const is an identifier.
+        bool AtConstReference()
+        {
+            return At("const") && cursor + 1 < Tokens.Count && TokenText(cursor + 1) == "ref";
+        }
+
         bool At(string text) => !secondClose && Text() == text;
         bool Kind(string kind) => !secondClose && Current().Kind == kind;
         bool Separator() => Kind("newline") || At(";");
@@ -115,11 +121,16 @@ internal sealed partial class SourceFile
             try
             {
                 SyntaxNode? prefix = null;
-                if (At("ref") || At("gen"))
+                if (At("ref") || At("gen") || AtConstReference())
                 {
                     prefix = Attempt(() =>
                     {
+                        bool readOnlyReference = AtConstReference();
                         int operation = Take();
+                        if (readOnlyReference)
+                        {
+                            Expect("ref");
+                        }
                         return Node(SyntaxKind.TypePrefix, operation, Type(false));
                     });
                 }
@@ -342,12 +353,17 @@ internal sealed partial class SourceFile
 
         SyntaxNode Prefix(bool header)
         {
-            if (At("-") || At("!-") || At("!") || At("ref"))
+            if (At("-") || At("!-") || At("!") || At("ref") || AtConstReference())
             {
                 Enter();
                 try
                 {
+                    bool readOnlyReference = AtConstReference();
                     int operation = Take();
+                    if (readOnlyReference)
+                    {
+                        Expect("ref");
+                    }
                     return Node(SyntaxKind.Unary, operation, Prefix(header));
                 }
                 finally
@@ -1089,19 +1105,43 @@ internal sealed partial class SourceFile
             return simple ?? Capability();
         }
 
-        SyntaxNode Function(bool relationship = false)
+        SyntaxNode Function(bool relationship = false, bool allowOpaque = false)
         {
             int modifier = -1;
-            if (At("final")
+            SyntaxNode? foreignAbi = null;
+            if (At("extern"))
+            {
+                modifier = Take();
+                // Preserve the declared ABI for semantic admission, not lexer policy.
+                if (!Kind("string"))
+                {
+                    throw Failure("Expected a foreign ABI string.");
+                }
+                foreignAbi = Node(SyntaxKind.String, Take());
+            }
+            else if (At("ffi") || At("final")
                 || (relationship && (At("add") || At("remove"))))
             {
                 modifier = Take();
             }
-            Expect("func");
-            SyntaxNode function = Node(SyntaxKind.Function, -1, QualifiedName());
+            bool opaque = allowOpaque && foreignAbi is not null && At("opaque");
+            Expect(opaque ? "opaque" : "func");
+            SyntaxNode function = Node(
+                opaque ? SyntaxKind.Opaque : SyntaxKind.Function, -1,
+                opaque ? Node(SyntaxKind.Name, Name()) : QualifiedName());
             if (modifier >= 0)
             {
-                function.AddChild(Node(SyntaxKind.Modifier, modifier));
+                SyntaxNode modifierNode = Node(SyntaxKind.Modifier, modifier);
+                if (foreignAbi is not null)
+                {
+                    modifierNode.AddChild(foreignAbi);
+                }
+                function.AddChild(modifierNode);
+            }
+            if (opaque)
+            {
+                // An incomplete native pointee has a name and ABI, but no body.
+                return function;
             }
             if (At("<"))
             {
@@ -1509,7 +1549,7 @@ internal sealed partial class SourceFile
             }
             else
             {
-                item = Function();
+                item = Function(allowOpaque: true);
             }
             if (visibility >= 0)
             {

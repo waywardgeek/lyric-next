@@ -59,21 +59,21 @@ def main():
                 original.replace("details", "payload"),
                 "func success() -> Status {}\n"
                 "func forward() -> Status { success()?; return }\n"
-                'func main() { let status = forward(); assert(status_is_ok(status)); println("ok") }\n',
+                'func main() { let status = forward(); assert(status.is_ok()); println("ok") }\n',
             ),
             (
                 "renamed-result-fields",
                 original.replace("Ok(value:T)", "Ok(item:T)")
                         .replace("Err(error:Status)", "Err(problem:Status)"),
                 'func good() -> Result<i32> { return Ok(7) }\n'
-                'func bad() -> Result<i32> { return Err(status_error(StatusCode.NotFound, "missing")) }\n'
+                'func bad() -> Result<i32> { return Err(Status.error(StatusCode.NotFound, "missing")) }\n'
                 'func extract() -> Result<i32> { let n = good()?; return Ok(n) }\n'
                 'func forward() -> Result<bool> { let n = bad()?; return Ok(n == 7) }\n'
                 'func main() {\n'
                 '    match extract() { Ok(n) => { assert(n == 7) }\nErr(e) => { assert(false) } }\n'
                 '    match forward() { Ok(n) => { assert(false) }\nErr(e) => {\n'
-                '        match status_code(e) { StatusCode.NotFound => {}\n_ => { assert(false) } }\n'
-                '        println(status_message(e))\n'
+                '        match e.code() { StatusCode.NotFound => {}\n_ => { assert(false) } }\n'
+                '        println(e.message())\n'
                 '    } }\n'
                 '    println("ok")\n'
                 '}\n',

@@ -90,6 +90,8 @@ internal sealed partial class Compilation
         List<SyntaxNode> multiClassImplementations = new();
         // Temporary context for constructor initialization, never model ownership.
         SemanticSymbol? checkingFunction = null;
+        // Early field reads establish identities before forward layouts exist.
+        bool nativePointeeLayoutsReady = false;
         // A type query checks operations but never reads runtime storage.
         bool unevaluated = false;
         // Temporary flow facts, not persistent declaration state. Keeping the
@@ -178,7 +180,7 @@ internal sealed partial class Compilation
             }
             throw new InvalidOperationException("Parsed function has no parameters.");
         }
-        (SemanticType Type, bool Reference) ParameterType(
+        (SemanticType Type, bool Reference, bool ReadOnly) ParameterType(
             SyntaxNode parameter, SemanticSymbol function, int position)
         {
             if (parameter.ChildCount() == 0 && Text(parameter) == "self"
@@ -188,19 +190,21 @@ internal sealed partial class Compilation
                     ? function.Scope.Class! : owner;
                 SemanticType type = receiver.Kind == SymbolKind.Struct
                     ? analysis.StructType(receiver) : analysis.ClassType(receiver);
-                return (type, false);
+                return (type, false, false);
             }
             if (parameter.ChildCount() != 1)
             {
                 Unsupported(parameter);
             }
             SyntaxNode syntax = parameter.ChildAt(0);
-            bool reference = syntax.Kind == SyntaxKind.TypePrefix && Text(syntax) == "ref";
+            bool reference = syntax.Kind == SyntaxKind.TypePrefix
+                && Text(syntax) is "ref" or "const";
+            bool readOnly = reference && Text(syntax) == "const";
             SemanticType resolved = ReadType(reference ? syntax.ChildAt(0) : syntax,
                 function.Specialization is null && function.MultiClass is null
                     && function.ExpansionOwner is null
                     ? function.Scope! : function.FunctionScope!, true);
-            return (resolved, reference);
+            return (resolved, reference, readOnly);
         }
         // A lookup view is orthogonal to canonical compatibility. Explicit type
         // syntax selects the view; it cannot make an incompatible value legal.
@@ -280,6 +284,12 @@ internal sealed partial class Compilation
                 if (child.Kind == SyntaxKind.ResultType)
                 {
                     result = ReadType(child.ChildAt(0), function.FunctionScope!, true);
+                }
+                else if (child.Kind == SyntaxKind.Modifier && Text(child) == "ffi")
+                {
+                    // Trust belongs to this implementation body, not its separate
+                    // contract. It does not change parameter or result matching.
+                    continue;
                 }
                 else if (child.Kind is not (SyntaxKind.Parameters or SyntaxKind.Block or SyntaxKind.Visibility))
                 {
@@ -369,6 +379,7 @@ internal sealed partial class Compilation
                             var supplied = ParameterType(parameter, function, j);
                             if (signature.Type != supplied.Type
                                 || signature.Reference != supplied.Reference
+                                || signature.ReadOnly != supplied.ReadOnly
                                 || (contractName == "self") != (name == "self"))
                             {
                                 Fail(parameter, "LYC342", "Implementation parameter type, reference mode, or receiver status does not match its declaration.");
@@ -378,12 +389,12 @@ internal sealed partial class Compilation
                         {
                             RefuseDuplicate(declarationScope, contract, contractName);
                             _ = new SemanticSymbol(declarationScope, contract, contractName,
-                                SymbolKind.Parameter, signature.Type, signature.Reference,
+                                SymbolKind.Parameter, signature.Type, signature.Reference && !signature.ReadOnly,
                                 isReference: signature.Reference);
                         }
                         RefuseDuplicate(scope, parameter, name);
                         SemanticSymbol parameterSymbol = new(scope, parameter, name, SymbolKind.Parameter,
-                            signature.Type, signature.Reference, isReference: signature.Reference);
+                            signature.Type, signature.Reference && !signature.ReadOnly, isReference: signature.Reference);
                         ParticipantBinding? parameterView = parameter.ChildCount() == 0
                             ? function.ContributingParticipant
                             : TypeView(parameter.ChildAt(0), scope);
@@ -405,6 +416,10 @@ internal sealed partial class Compilation
 
                     }
                 }
+                else if (child.Kind == SyntaxKind.Modifier && Text(child) is "extern" or "ffi")
+                {
+                    // ABI admission and trusted-body authority are checked separately.
+                }
                 else if (child.Kind == SyntaxKind.Modifier && Text(child) == "final"
                     && function.Scope!.Class is not null)
                 {
@@ -425,6 +440,25 @@ internal sealed partial class Compilation
                 else if (child.Kind != SyntaxKind.Block && child.Kind != SyntaxKind.Visibility)
                 {
                     Unsupported(child);
+                }
+            }
+            if (function.IsForeignFunction())
+            {
+                // Layout compatibility is recursive; owning values and borrowed
+                // fields cannot become freely copied native values.
+                bool supported = function.Type is not null
+                    && SemanticTypes.IsNativeSignatureValue(function.Type);
+                for (int index = 0; index < scope.ParameterCount(); index += 1)
+                {
+                    SemanticSymbol parameter = scope.ParameterAt(index);
+                    SemanticType? type = parameter.Type;
+                    supported = supported && (parameter.IsForeignByteBuffer()
+                        || (!parameter.IsReference && type is not null
+                            && SemanticTypes.IsNativeSignatureValue(type)));
+                }
+                if (!supported)
+                {
+                    Fail(declaration, "LYC306", "A foreign signature requires fixed-width integer, C-compatible plain-data struct, or opaque pointer parameters and result.");
                 }
             }
             // Membership accounting needs one unambiguous parent/child pair.
@@ -620,6 +654,20 @@ internal sealed partial class Compilation
                         {
                             DeclareEnumVariants(enumeration);
                         }
+                        continue;
+                    }
+                    if (declaration.Kind == SyntaxKind.Opaque)
+                    {
+                        // An opaque declaration supplies identity only, not a member scope or layout.
+                        SyntaxNode modifier = declaration.ChildAt(1);
+                        if (modifier.ChildCount() != 1 || Text(modifier.ChildAt(0)) != "\"C\"")
+                        {
+                            Fail(modifier, "LYC306", "Only the C foreign ABI is supported.");
+                        }
+                        string opaqueName = Text(declaration.ChildAt(0));
+                        RefuseDuplicate(declarationScope, declaration, opaqueName);
+                        _ = new SemanticSymbol(declarationScope, declaration, opaqueName,
+                            SymbolKind.Opaque, null, false);
                         continue;
                     }
                     if (declaration.Kind == SyntaxKind.Struct)
@@ -844,6 +892,18 @@ internal sealed partial class Compilation
                         $"Struct '{structure.Name}' has an infinite inline layout.");
                 }
             }
+            // Resolve pointer identities early, but validate their recursive ABI
+            // eligibility only after all struct fields and enum payloads exist.
+            nativePointeeLayoutsReady = true;
+            foreach (SemanticType type in analysis.CanonicalTypes())
+            {
+                if (type.Kind == SemanticTypeKind.NativePointer
+                    && !SemanticTypes.IsNativeSignatureValue(type))
+                {
+                    Fail(type.Element!.Declaration!.Declaration!, "LYC306",
+                        "Native pointer pointee must be opaque or compatible plain data.");
+                }
+            }
             // All nominal identities exist before member types are resolved.
             // Members belong to a qualified namespace, not the lexical namespace
             // of method bodies. Their declarations retain normal syntax backlinks.
@@ -1006,6 +1066,67 @@ internal sealed partial class Compilation
             foreach (SemanticSymbol function in functions)
             {
                 SyntaxNode? bodySyntax = function.BodySyntax();
+                if (function.IsForeignFunction())
+                {
+                    // Validate explicit ABI declarations before exempting them
+                    // from the ordinary requirement for a Lyric body.
+                    SyntaxNode declaration = function.Declaration!;
+                    // Native symbols have no Lyric receiver or member ABI. Reject
+                    // methods even when unused, before granting the body exemption.
+                    if (function.Scope?.MemberOwner is not null)
+                    {
+                        Fail(declaration, "LYC306", "A foreign function must be a top-level declaration.");
+                    }
+                    // The declaration name is emitted unchanged as a C symbol.
+                    // Do not rely on a host compiler's Unicode identifier extensions.
+                    string nativeName = function.Name;
+                    for (int index = 0; index < nativeName.Length; index++)
+                    {
+                        char character = nativeName[index];
+                        bool isLetter = character is >= 'a' and <= 'z' or >= 'A' and <= 'Z';
+                        bool isDigit = character is >= '0' and <= '9';
+                        if (!isLetter && character != '_' && !(index > 0 && isDigit))
+                        {
+                            Fail(declaration, "LYC306", "A foreign function name must be an ASCII C identifier.");
+                        }
+                    }
+
+                    // C reserves leading underscores for external identifiers;
+                    // Lyric owns its generated runtime prefix and executable entry.
+                    // Other platform-header conflicts remain native compiler errors.
+                    bool isCKeyword = nativeName is
+                        "auto" or "break" or "case" or "char" or "const" or
+                        "continue" or "default" or "do" or "double" or "else" or
+                        "enum" or "extern" or "float" or "for" or "goto" or "if" or
+                        "inline" or "int" or "long" or "register" or "restrict" or
+                        "return" or "short" or "signed" or "sizeof" or "static" or
+                        "struct" or "switch" or "typedef" or "union" or "unsigned" or
+                        "void" or "volatile" or "while";
+                    if (nativeName.StartsWith('_') ||
+                        nativeName.StartsWith("ly_", StringComparison.Ordinal) ||
+                        nativeName == "main" || isCKeyword)
+                    {
+                        Fail(declaration, "LYC306", "A foreign function name cannot use a reserved C or Lyric symbol.");
+                    }
+                    if (function.GenericParameters() is not null)
+                    {
+                        Fail(declaration, "LYC306", "A foreign function cannot be generic.");
+                    }
+                    if (function.Implementation is not null || HasBlock(declaration))
+                    {
+                        Fail(declaration, "LYC306", "A foreign function cannot have a Lyric implementation.");
+                    }
+                    for (int index = 0; index < declaration.ChildCount(); index += 1)
+                    {
+                        SyntaxNode modifier = declaration.ChildAt(index);
+                        if (modifier.Kind == SyntaxKind.Modifier && Text(modifier) == "extern"
+                            && (modifier.ChildCount() != 1 || Text(modifier.ChildAt(0)) != "\"C\""))
+                        {
+                            Fail(modifier, "LYC306", "Only the C foreign ABI is supported.");
+                        }
+                    }
+                    continue;
+                }
                 if (bodySyntax is null || !HasBlock(bodySyntax))
                 {
                     Fail(function.Declaration!, "LYC342", "A callable declaration requires exactly one body.");
@@ -1068,9 +1189,14 @@ internal sealed partial class Compilation
                         }
                         SyntaxNode contractType = contractParameter.ChildAt(0);
                         SyntaxNode bodyType = bodyParameter.ChildAt(0);
-                        bool contractReference = contractType.Kind == SyntaxKind.TypePrefix && Text(contractType) == "ref";
-                        bool bodyReference = bodyType.Kind == SyntaxKind.TypePrefix && Text(bodyType) == "ref";
-                        if (Text(contractParameter) != Text(bodyParameter) || contractReference != bodyReference)
+                        bool contractReference = contractType.Kind == SyntaxKind.TypePrefix
+                            && Text(contractType) is "ref" or "const";
+                        bool bodyReference = bodyType.Kind == SyntaxKind.TypePrefix
+                            && Text(bodyType) is "ref" or "const";
+                        bool contractReadOnly = contractReference && Text(contractType) == "const";
+                        bool bodyReadOnly = bodyReference && Text(bodyType) == "const";
+                        if (Text(contractParameter) != Text(bodyParameter)
+                            || contractReference != bodyReference || contractReadOnly != bodyReadOnly)
                         {
                             Fail(bodyParameter, "LYC342", "Separate body parameter name or reference mode does not match the declaration.");
                         }
@@ -1266,6 +1392,10 @@ internal sealed partial class Compilation
             for (int nextFunction = 0; nextFunction < functions.Count; nextFunction += 1)
             {
                 SemanticSymbol function = functions[nextFunction];
+                if (function.IsForeignFunction())
+                {
+                    continue;
+                }
                 if (function.GeneratorYieldSyntax() is not null)
                 {
                     // Its body is checked in each consumption, never emitted as a call.
@@ -1511,7 +1641,7 @@ internal sealed partial class Compilation
                         pending.Push(GeneratorBody(expanded.Declaration!));
                     }
                     if ((node.Kind == SyntaxKind.Assignment
-                            || (node.Kind == SyntaxKind.Unary && Text(node) == "ref"))
+                            || (node.Kind == SyntaxKind.Unary && Text(node) is "ref" or "const"))
                         && ManagedDestination(node.ChildAt(0)))
                     {
                         return true;
@@ -3533,6 +3663,9 @@ internal sealed partial class Compilation
                             return;
                         }
                         List<(SyntaxNode Node, int Handle)> arguments = new();
+                        // A buffer lends backing storage, not merely its descriptor.
+                        // Keep these leases separate from positional reference arguments.
+                        List<(SyntaxNode Node, int Handle)> nativeBuffers = new();
                         bool structReceiver = target.Scope?.MemberOwner?.Kind == SymbolKind.Struct
                             && target.FunctionScope!.ParameterCount() > 0
                             && target.FunctionScope.ParameterAt(0).Name == "self";
@@ -3560,10 +3693,25 @@ internal sealed partial class Compilation
                         for (int i = 1; i < node.ChildCount(); i += 1)
                         {
                             SyntaxNode argument = node.ChildAt(i);
-                            if (target.FunctionScope!.ParameterAt(i - 1 + parameterOffset).IsReference)
+                            SemanticSymbol parameter = target.FunctionScope!.ParameterAt(i - 1 + parameterOffset);
+                            if (parameter.IsReference)
                             {
                                 int selected = Select(argument.ChildAt(0));
                                 arguments.Add((argument, selected));
+                                if (parameter.IsForeignByteBuffer() && selected >= 0)
+                                {
+                                    int backing = AcquireDerived(argument, selected, paths[selected].Depth + 1);
+                                    nativeBuffers.Add((argument, backing));
+                                }
+                            }
+                            else if (parameter.IsForeignByteBuffer())
+                            {
+                                int selected = ObserveArray(argument);
+                                if (selected >= 0)
+                                {
+                                    int backing = AcquireDerived(argument, selected, paths[selected].Depth + 1);
+                                    nativeBuffers.Add((argument, backing));
+                                }
                             }
                             else
                             {
@@ -3647,6 +3795,10 @@ internal sealed partial class Compilation
                                 mappedActuals.Add(map, (formal.Nodes[0].Slots, referents,
                                     argumentTargets, rootAddress, values, destinations));
                             }
+                        }
+                        foreach (var buffer in nativeBuffers)
+                        {
+                            Use(buffer.Node, buffer.Handle);
                         }
                         foreach (var argument in arguments)
                         {
@@ -4397,6 +4549,17 @@ internal sealed partial class Compilation
                             break;
                         case SyntaxKind.Assignment:
                             SyntaxNode target = statement.ChildAt(0);
+                            SyntaxNode? nativeIndex = NativeStorageIndex(target);
+                            if (nativeIndex is not null)
+                            {
+                                // Native plain-data storage has no managed owner to
+                                // acquire. Still account for all expression effects
+                                // in the same order as address capture and the store.
+                                BuildExpression(nativeIndex.ChildAt(0));
+                                BuildExpression(nativeIndex.ChildAt(1));
+                                BuildExpression(statement.ChildAt(1));
+                                break;
+                            }
                             int destination = Select(target);
                             if (target.Kind == SyntaxKind.Member
                                 && target.Fact?.Symbol?.Kind != SymbolKind.Global
@@ -6463,33 +6626,60 @@ internal sealed partial class Compilation
                 errorConstructions.Add((node, node));
             }
         }
+        // Inline field projections preserve native storage origin; copied locals
+        // do not. This is an unchecked address, never a checked Lyric borrow.
+        SyntaxNode? NativeStorageIndex(SyntaxNode node)
+        {
+            while (node.Kind == SyntaxKind.Group
+                || (node.Kind == SyntaxKind.Member
+                    && node.ChildAt(0).Fact?.Type.Declaration?.Kind == SymbolKind.Struct))
+            {
+                node = node.ChildAt(0);
+            }
+            return node.Kind == SyntaxKind.Index
+                && node.ChildAt(0).Fact?.Type.Kind == SemanticTypeKind.NativePointer
+                ? node : null;
+        }
+
         // Local references select existing writable storage. A separate control-
         // flow pass rejects use after backing invalidation; acquisition itself
         // also performs the usual initialized-read and index checks.
-        SemanticType CheckReference(SyntaxNode node, SemanticScope scope)
+        SemanticType CheckReference(SyntaxNode node, SemanticScope scope, bool writableRequired = true)
         {
             if (node.Kind == SyntaxKind.Group)
             {
-                SemanticType grouped = CheckReference(node.ChildAt(0), scope);
+                SemanticType grouped = CheckReference(node.ChildAt(0), scope, writableRequired);
                 _ = new SemanticFact(analysis, node, grouped, node.ChildAt(0).Fact!.Symbol);
                 return grouped;
             }
-            if (node.Kind != SyntaxKind.Unary || Text(node) != "ref")
+            if (node.Kind != SyntaxKind.Unary || Text(node) is not ("ref" or "const"))
             {
                 Fail(node, "LYC325", "Reference argument requires explicit ref storage.");
             }
+            bool explicitlyReadOnly = Text(node) == "const";
+            if (writableRequired && explicitlyReadOnly)
+            {
+                Fail(node, "LYC325", "A read-only reference cannot provide writable access.");
+            }
+            // The parameter or local-alias declaration supplies the permission.
+            // Plain ref marks borrowing without escalating a read-only contract.
+            bool writable = writableRequired;
             SyntaxNode storage = node.ChildAt(0);
             if (storage.Kind == SyntaxKind.Member)
             {
                 if (int.TryParse(Text(storage), out _))
                 {
                     SemanticType component = CheckExpression(storage, scope);
-                    SemanticSymbol owner = WritableRoot(storage, scope);
+                    SemanticSymbol owner = WritableRoot(storage, scope, writable);
                     _ = new SemanticFact(analysis, node, component, owner);
                     return component;
                 }
-                SemanticSymbol field = CheckField(storage, scope, true);
-                _ = WritableRoot(storage, scope);
+                SemanticSymbol field = CheckField(storage, scope, writable);
+                if (NativeStorageIndex(storage) is not null)
+                {
+                    Fail(node, "LYC323", "A native pointer element cannot become a checked Lyric ref.");
+                }
+                _ = WritableRoot(storage, scope, writable);
                 SemanticType fieldType = field.Type!;
                 _ = new SemanticFact(analysis, node, fieldType, field);
                 return fieldType;
@@ -6499,7 +6689,12 @@ internal sealed partial class Compilation
                 Unsupported(storage);
             }
             SemanticType type = CheckExpression(storage, scope);
-            SemanticSymbol symbol = WritableRoot(storage, scope);
+            if (storage.Kind == SyntaxKind.Index
+                && storage.ChildAt(0).Fact!.Type.Kind == SemanticTypeKind.NativePointer)
+            {
+                Fail(storage, "LYC323", "Cannot borrow native pointer storage as a checked Lyric reference.");
+            }
+            SemanticSymbol symbol = WritableRoot(storage, scope, writable);
             _ = new SemanticFact(analysis, node, type, symbol);
             return type;
         }
@@ -6588,10 +6783,12 @@ internal sealed partial class Compilation
             ParticipantBinding? declaredView = null;
             bool hasAnnotation = false;
             bool referenceAnnotation = false;
+            bool readOnlyAnnotation = false;
             if (next < node.ChildCount() && node.ChildAt(next).Kind == SyntaxKind.Annotation)
             {
                 SyntaxNode annotation = node.ChildAt(next).ChildAt(0);
-                referenceAnnotation = annotation.Kind == SyntaxKind.TypePrefix && Text(annotation) == "ref";
+                referenceAnnotation = annotation.Kind == SyntaxKind.TypePrefix && Text(annotation) is "ref" or "const";
+                readOnlyAnnotation = referenceAnnotation && Text(annotation) == "const";
                 declaredType = ReadType(referenceAnnotation ? annotation.ChildAt(0) : annotation, scope, true);
                 declaredView = TypeView(annotation, scope);
                 hasAnnotation = true;
@@ -6599,8 +6796,11 @@ internal sealed partial class Compilation
             }
             SyntaxNode? initializer = next < node.ChildCount() ? node.ChildAt(next) : null;
             bool referenceInitializer = initializer is not null
-                && initializer.Kind == SyntaxKind.Unary && Text(initializer) == "ref";
+                && initializer.Kind == SyntaxKind.Unary && Text(initializer) is "ref" or "const";
             bool isReference = referenceAnnotation || referenceInitializer;
+            bool readOnlyReference = referenceAnnotation
+                ? readOnlyAnnotation
+                : referenceInitializer && Text(initializer!) == "const";
             if (isReference && (Text(node) != "let" || initializer is null
                 || (declaredType is not null && !referenceAnnotation)))
             {
@@ -6615,7 +6815,7 @@ internal sealed partial class Compilation
                 // Evaluate before registering the name: locals are visible only
                 // after their declaration, never forward or self-initialized.
                 SemanticType actual = isReference
-                    ? CheckReference(initializer, scope)
+                    ? CheckReference(initializer, scope, !readOnlyReference)
                     : CheckExpression(initializer, scope, declaredType);
                 if (isReference && declaredType is not null && actual != declaredType!)
                 {
@@ -6631,7 +6831,7 @@ internal sealed partial class Compilation
                 }
             }
             SemanticSymbol symbol = new(scope, node, name, SymbolKind.Local,
-                declaredType!, isReference || Text(node) == "var", isReference: isReference);
+                declaredType!, (isReference && !readOnlyReference) || Text(node) == "var", isReference: isReference);
             ParticipantBinding? localView = hasAnnotation ? declaredView : initializer?.Fact?.ParticipantView;
             localView?.AddViewSymbol(symbol);
             if (initializer is not null)
@@ -6768,7 +6968,7 @@ internal sealed partial class Compilation
             field.ParticipantView?.AddViewFact(fieldFact);
             return field;
         }
-        SemanticSymbol WritableRoot(SyntaxNode node, SemanticScope scope)
+        SemanticSymbol WritableRoot(SyntaxNode node, SemanticScope scope, bool writableRequired = true)
         {
             SyntaxNode root = node;
             while (root.Kind is SyntaxKind.Index or SyntaxKind.Group
@@ -6799,21 +6999,21 @@ internal sealed partial class Compilation
             {
                 Fail(root, "LYC301", $"Unknown name '{Text(root)}'.");
             }
-            if (protectedArrays.Contains(symbol!))
+            if (writableRequired && protectedArrays.Contains(symbol!))
             {
                 Fail(root, "LYC324", "Cannot modify an array while its storage is selected.");
             }
-            if (!symbol!.Mutable)
+            if (writableRequired && !symbol!.Mutable)
             {
                 Fail(root, "LYC308", $"Cannot modify immutable binding '{symbol.Name}'.");
             }
-            if (symbol.IsManagedLink()
+            if (writableRequired && symbol!.IsManagedLink()
                 && checkingFunction?.ContributingParticipant?.Instantiation
                     != symbol.ContributingParticipant!.Instantiation)
             {
                 Fail(root, "LYC308", "Managed links are writable only inside their relationship implementation.");
             }
-            return symbol;
+            return symbol!;
         }
         void CheckAssignment(SyntaxNode node, SemanticScope scope)
         {
@@ -6846,7 +7046,10 @@ internal sealed partial class Compilation
                     Unsupported(node);
                 }
                 SemanticSymbol field = CheckField(target, scope, false);
-                _ = WritableRoot(target, scope);
+                if (NativeStorageIndex(target) is null)
+                {
+                    _ = WritableRoot(target, scope);
+                }
                 SemanticType supplied = CheckExpression(node.ChildAt(1), scope, field.Type);
                 RequireType(node.ChildAt(1), supplied, field.Type!);
                 if (ConstructorReceiver(target.ChildAt(0), scope, attach: false) is not null)
@@ -6862,6 +7065,15 @@ internal sealed partial class Compilation
                     Unsupported(node);
                 }
                 SemanticType selected = CheckExpression(target, scope);
+                if (target.Kind == SyntaxKind.Index
+                    && target.ChildAt(0).Fact!.Type.Kind == SemanticTypeKind.NativePointer)
+                {
+                    // An immutable pointer binding does not own its native pointee.
+                    // Target checking already enforced trusted access authority.
+                    SemanticType nativeSupplied = CheckExpression(node.ChildAt(1), scope, selected);
+                    RequireType(node.ChildAt(1), nativeSupplied, selected);
+                    return;
+                }
                 SemanticSymbol owner = WritableRoot(target, scope);
                 protectedArrays.Push(owner);
                 SemanticType supplied = CheckExpression(node.ChildAt(1), scope, selected);
@@ -7196,6 +7408,7 @@ internal sealed partial class Compilation
                 SemanticType element = ReadType(node.ChildAt(0), scope, allowStructs);
                 if (element.ArrayDepth == 0 && element != analysis.ScalarType(ScalarKind.Bool)
                     && !SemanticTypes.IsInteger(element) && element.Class is null
+                    && element.Kind != SemanticTypeKind.NativePointer
                     && !(allowStructs && (element.Kind == SemanticTypeKind.Tuple
                         || element.Declaration?.Kind == SymbolKind.Struct)))
                 {
@@ -7207,6 +7420,41 @@ internal sealed partial class Compilation
             }
             if (node.Kind == SyntaxKind.TypeApplication)
             {
+                // ptr is a type constructor, not a generic enum specialization.
+                // Resolve an incomplete identity without admitting an opaque value.
+                if (node.ChildAt(0).Kind == SyntaxKind.TypeName && Text(node.ChildAt(0)) == "ptr")
+                {
+                    SyntaxNode arguments = node.ChildAt(1);
+                    if (arguments.ChildCount() != 1)
+                    {
+                        Fail(node, "LYC306", "Native pointer types require exactly one pointee type.");
+                    }
+                    SyntaxNode argument = arguments.ChildAt(0);
+                    SemanticSymbol? pointee = ResolveTypeDeclaration(argument, scope);
+                    if (pointee?.Kind == SymbolKind.Opaque)
+                    {
+                        return analysis.NativePointerType(analysis.OpaqueType(pointee));
+                    }
+                    if (pointee?.Kind == SymbolKind.Struct)
+                    {
+                        SemanticType structure = analysis.StructType(pointee);
+                        if (nativePointeeLayoutsReady && !SemanticTypes.IsNativePlainData(structure))
+                        {
+                            Fail(argument, "LYC306",
+                                "Native pointer pointee must be opaque or compatible plain data.");
+                        }
+                        return analysis.NativePointerType(structure);
+                    }
+                    // Scalar eligibility does not depend on field resolution.
+                    SemanticType? scalarPointee = pointee?.Type;
+                    if (pointee?.Kind == SymbolKind.Type
+                        && scalarPointee?.Kind == SemanticTypeKind.Scalar
+                        && SemanticTypes.IsInteger(scalarPointee))
+                    {
+                        return analysis.NativePointerType(scalarPointee);
+                    }
+                    Fail(argument, "LYC306", "Native pointers require a fixed-width integer or opaque pointee.");
+                }
                 SyntaxNode name = node.ChildAt(0);
                 SemanticSymbol? template = ResolveTypeDeclaration(name, scope);
                 if (template is null)
@@ -7229,6 +7477,10 @@ internal sealed partial class Compilation
                 if (symbol is null)
                 {
                     Fail(node, "LYC301", $"Unknown type '{Text(node)}'.");
+                }
+                if (symbol?.Kind == SymbolKind.Opaque)
+                {
+                    Fail(node, "LYC306", "Opaque types can only be used as pointer pointees.");
                 }
                 if (symbol?.Kind == SymbolKind.Type)
                 {
@@ -7684,6 +7936,18 @@ internal sealed partial class Compilation
                 bool unary = node.Kind is SyntaxKind.Group or SyntaxKind.Cast
                     || (node.Kind == SyntaxKind.Postfix && Text(node) == "!")
                     || (node.Kind == SyntaxKind.Unary && Text(node) is "-" or "!-" or "!" or "ref");
+                if (!item.Ready && node.Kind == SyntaxKind.Record)
+                {
+                    // The record's nominal type is known independently of its
+                    // fields, but the expression scheduler also checks each field
+                    // value using this hint table. Visit those values bottom-up.
+                    discovery.Push((node, true));
+                    for (int i = node.ChildCount() - 1; i >= 1; i -= 1)
+                    {
+                        discovery.Push((node.ChildAt(i).ChildAt(0), false));
+                    }
+                    continue;
+                }
                 if (!item.Ready && node.Kind is SyntaxKind.Array or SyntaxKind.Tuple or SyntaxKind.Index or SyntaxKind.Member)
                 {
                     discovery.Push((node, true));
@@ -7876,8 +8140,28 @@ internal sealed partial class Compilation
                 else if (node.Kind == SyntaxKind.Call && node.ChildAt(0).Kind == SyntaxKind.Member)
                 {
                     SyntaxNode member = node.ChildAt(0);
-                    SemanticType? receiver = hints[member.ChildAt(0)];
-                    if (receiver is SemanticType owner && owner.ArrayDepth == 0)
+                    SyntaxNode staticReceiver = member.ChildAt(0);
+                    SemanticSymbol? staticOwner = staticReceiver.Kind == SyntaxKind.Name
+                        ? scope.LookupVisible(Text(staticReceiver), staticReceiver.Source)
+                        : ResolveQualifiedDeclaration(staticReceiver, scope, out _);
+                    SemanticType? receiver = hints[staticReceiver];
+                    if (staticOwner?.Kind == SymbolKind.Struct)
+                    {
+                        // A type namespace is not a value receiver. Still expose
+                        // its static method's result so enclosing expressions can
+                        // discover the type of calls such as Status.ok().is_ok().
+                        SemanticSymbol? method = staticOwner.MemberScope?.LookupMember(Text(member));
+                        if (method?.Kind == SymbolKind.Function
+                            && method.IsDeclarationAccessible(member.Source)
+                            && (method.FunctionScope is null
+                                || method.FunctionScope.ParameterCount() == 0
+                                || method.FunctionScope.ParameterAt(0).Name != "self"))
+                        {
+                            hint = method.Type;
+                            view = method.ParticipantView;
+                        }
+                    }
+                    else if (receiver is SemanticType owner && owner.ArrayDepth == 0)
                     {
                         SyntaxNode receiverNode = member.ChildAt(0);
                         SemanticScope? memberNamespace = namespaces[receiverNode];
@@ -7969,7 +8253,7 @@ internal sealed partial class Compilation
                         // Preview the value obtained by reading this binding;
                         // reference permission/acquisition remains the real check's job.
                         SyntaxNode annotation = statement.ChildAt(next).ChildAt(0);
-                        bool reference = annotation.Kind == SyntaxKind.TypePrefix && Text(annotation) == "ref";
+                        bool reference = annotation.Kind == SyntaxKind.TypePrefix && Text(annotation) is "ref" or "const";
                         type = PreviewType(reference ? annotation.ChildAt(0) : annotation, scope, locals);
                         next += 1;
                     }
@@ -8404,7 +8688,8 @@ internal sealed partial class Compilation
                         Unsupported(parameter);
                     }
                     SyntaxNode pattern = parameter.ChildAt(0);
-                    bool reference = pattern.Kind == SyntaxKind.TypePrefix && Text(pattern) == "ref";
+                    bool reference = pattern.Kind == SyntaxKind.TypePrefix && Text(pattern) is "ref" or "const";
+                    bool writableReference = reference && Text(pattern) == "ref";
                     if (reference)
                     {
                         pattern = pattern.ChildAt(0);
@@ -8414,7 +8699,7 @@ internal sealed partial class Compilation
                     // storage once. Completed-signature validation reuses this
                     // result instead of attaching duplicate expression facts.
                     SemanticType actual = reference
-                        ? CheckReference(argument, callerScope)
+                        ? CheckReference(argument, callerScope, writableReference)
                         : CheckExpression(argument, callerScope);
                     checkedArguments.Add(actual);
                     MatchTypePattern(pattern, actual, bindings, argument, template.Scope!);
@@ -8484,6 +8769,10 @@ internal sealed partial class Compilation
         void CheckArguments(SyntaxNode call, SemanticSymbol target, SemanticScope scope, int offset,
             List<SemanticType>? checkedArguments = null, bool generatorConsumption = false)
         {
+            if (target.IsForeignFunction() && (checkingFunction is null || !checkingFunction.IsTrustedFfiBody()))
+            {
+                Fail(call.ChildAt(0), "LYC306", "A foreign call requires a trusted ffi function body.");
+            }
             // Ordinary calls cannot produce a runtime generator value.
             // Refuse before inspecting arguments or resolving a yielded type.
             if (!generatorConsumption && target.GeneratorYieldSyntax() is not null)
@@ -8515,7 +8804,16 @@ internal sealed partial class Compilation
                 if (parameter.IsReference)
                 {
                     SemanticType referenced = checkedArguments is null
-                        ? CheckReference(argument, scope) : checkedArguments[i];
+                        ? CheckReference(argument, scope, parameter.Mutable) : checkedArguments[i];
+                    SyntaxNode acquisition = argument;
+                    while (acquisition.Kind == SyntaxKind.Group)
+                    {
+                        acquisition = acquisition.ChildAt(0);
+                    }
+                    if (parameter.Mutable && Text(acquisition) == "const")
+                    {
+                        Fail(argument, "LYC325", "A read-only reference cannot provide writable access.");
+                    }
                     if (referenced != expected)
                     {
                         Fail(argument, "LYC325", "Reference storage type must match exactly.");
@@ -8806,6 +9104,7 @@ internal sealed partial class Compilation
                     if (elementType.ArrayDepth == 0 && elementType != analysis.ScalarType(ScalarKind.Bool)
                         && !SemanticTypes.IsInteger(elementType) && elementType.Class is null
                         && elementType.Declaration?.Kind != SymbolKind.Struct
+                        && elementType.Kind != SemanticTypeKind.NativePointer
                         && elementType.Kind != SemanticTypeKind.Tuple)
                     {
                         Unsupported(node);
@@ -8821,7 +9120,20 @@ internal sealed partial class Compilation
                     break;
                 case SyntaxKind.Index:
                     SemanticType containerType = node.ChildAt(0).Fact!.Type;
-                    if (containerType.ArrayDepth == 0)
+                    if (containerType.Kind == SemanticTypeKind.NativePointer)
+                    {
+                        // Native bounds and lifetime come from the trusted contract,
+                        // not from a Lyric array descriptor or checked borrow.
+                        if (!SemanticTypes.IsNativePlainData(containerType.Element!))
+                        {
+                            Fail(node, "LYC321", "Indexing requires an array value or concrete native pointee.");
+                        }
+                        if (checkingFunction is null || !checkingFunction.IsTrustedFfiBody())
+                        {
+                            Fail(node, "LYC321", "Native pointer access requires a trusted ffi body.");
+                        }
+                    }
+                    else if (containerType.ArrayDepth == 0)
                     {
                         Fail(node, "LYC321", "Indexing requires an array value.");
                     }
@@ -8829,7 +9141,9 @@ internal sealed partial class Compilation
                     {
                         Fail(node.ChildAt(1), "LYC322", "Array index must be an integer.");
                     }
-                    type = SemanticTypes.ElementOf(containerType);
+                    type = containerType.Kind == SemanticTypeKind.NativePointer
+                        ? containerType.Element!
+                        : SemanticTypes.ElementOf(containerType);
                     break;
                 case SyntaxKind.MatchType:
                 case SyntaxKind.Match:
@@ -8992,6 +9306,15 @@ internal sealed partial class Compilation
                         type = analysis.ScalarType(ScalarKind.Bool);
                         break;
                     }
+                    // Native equality compares valid pointer values, not managed identity.
+                    // Nominal pointee identity remains part of the canonical pointer type.
+                    if (Text(node) is "==" or "!="
+                        && node.ChildAt(0).Fact!.Type.Kind == SemanticTypeKind.NativePointer
+                        && ReferenceEquals(node.ChildAt(0).Fact!.Type, node.ChildAt(1).Fact!.Type))
+                    {
+                        type = analysis.ScalarType(ScalarKind.Bool);
+                        break;
+                    }
                     if (Text(node) is "==" or "!="
                         && SemanticTypes.CanCompareHandleIdentity(
                             node.ChildAt(0).Fact!.Type, node.ChildAt(1).Fact!.Type))
@@ -9049,9 +9372,10 @@ internal sealed partial class Compilation
                     type = nullableOperand.Element!;
                     break;
                 case SyntaxKind.Literal when Text(node) == "null":
-                    if (expectedType?.Kind != SemanticTypeKind.Nullable)
+                    if (expectedType?.Kind is not (SemanticTypeKind.Nullable
+                        or SemanticTypeKind.NativePointer))
                     {
-                        Fail(node, "LYC304", "Null requires a nullable class-handle context.");
+                        Fail(node, "LYC304", "Null requires a nullable class-handle or native-pointer context.");
                     }
                     type = expectedType!;
                     break;
@@ -9164,7 +9488,8 @@ internal sealed partial class Compilation
                         // A struct namespace is not a runtime receiver. Resolve its
                         // static function directly and retain the actual declaration.
                         SemanticSymbol? namespaceOwner = receiverNode.Kind == SyntaxKind.Name
-                            ? scope.LookupVisible(Text(receiverNode), receiverNode.Source) : null;
+                            ? scope.LookupVisible(Text(receiverNode), receiverNode.Source)
+                            : ResolveQualifiedDeclaration(receiverNode, scope, out _);
                         if (receiverNode.Kind == SyntaxKind.Name && namespaceOwner is null)
                         {
                             Fail(receiverNode, "LYC301", $"Unknown name '{Text(receiverNode)}'.");
@@ -9196,7 +9521,7 @@ internal sealed partial class Compilation
                             ungroupedReceiver = ungroupedReceiver.ChildAt(0);
                         }
                         bool referenceReceiver = ungroupedReceiver.Kind == SyntaxKind.Unary
-                            && Text(ungroupedReceiver) == "ref";
+                            && Text(ungroupedReceiver) is "ref" or "const";
                         if (referenceReceiver)
                         {
                             receiverHint = DiscoverHints(ungroupedReceiver.ChildAt(0), scope)[ungroupedReceiver.ChildAt(0)];

@@ -14,36 +14,36 @@ spec.loader.exec_module(runner)
 
 CASES = [
     ("non_ok_error", '''func main() {
-    let result = Result<i32>.Err(status_error(StatusCode.InvalidArgument, "bad"))
+    let result = Result<i32>.Err(Status.error(StatusCode.InvalidArgument, "bad"))
     match result {
         Ok(value) => { print("wrong") }
-        Err(error) => { print(status_message(error)) }
+        Err(error) => { print(error.message()) }
     }
 }''', b"bad"),
     ("ok_status_is_data", '''func main() {
-    let result = Result<Status>.Ok(status_ok())
+    let result = Result<Status>.Ok(Status.ok())
     match result {
-        Ok(value) => { assert(status_is_ok(value)) }
-        Err(error) => { assert(!status_is_ok(error)) }
+        Ok(value) => { assert(value.is_ok()) }
+        Err(error) => { assert(!error.is_ok()) }
     }
     print("data")
 }''', b"data"),
 ]
 RUNTIME_CASES = [
-    ("explicit_err_ok", '''func obtain() -> Status { return status_ok() }
+    ("explicit_err_ok", '''func obtain() -> Status { return Status.ok() }
 func main() {
     let result = Result<i32>.Err(obtain())
     match result {
         Ok(value) => { print("wrong") }
-        Err(error) => { print(status_message(error)) }
+        Err(error) => { print(error.message()) }
     }
 }''', None),
-    ("implicit_err_ok", '''func obtain() -> Status { return status_ok() }
+    ("implicit_err_ok", '''func obtain() -> Status { return Status.ok() }
 func main() {
     let result: Result<i32> = obtain()
     match result {
         Ok(value) => { print("wrong") }
-        Err(error) => { print(status_message(error)) }
+        Err(error) => { print(error.message()) }
     }
 }''', None),
 ]

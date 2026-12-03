@@ -141,7 +141,7 @@ internal sealed partial class SemanticType
         if (analysis.Destroyed || analysis.Compilation is null || !Enum.IsDefined(kind)
             || kind is SemanticTypeKind.Tuple or SemanticTypeKind.Union
             || !Enum.IsDefined(scalar)
-            || (kind is SemanticTypeKind.Array or SemanticTypeKind.Nullable) != (element is not null)
+            || (kind is SemanticTypeKind.Array or SemanticTypeKind.Nullable or SemanticTypeKind.NativePointer) != (element is not null)
             || (kind == SemanticTypeKind.Nullable
                 && (element?.Kind != SemanticTypeKind.Nominal
                     || element.Declaration?.Kind != SymbolKind.Class))
@@ -149,7 +149,7 @@ internal sealed partial class SemanticType
             || (kind != SemanticTypeKind.Scalar && scalar != ScalarKind.Unit)
             || (element is not null && (element.Destroyed || element.Analysis != analysis))
             || (declaration is not null && (declaration.Destroyed
-                || declaration.Kind is not (SymbolKind.Class or SymbolKind.Struct or SymbolKind.Enum) || declaration.Scope?.Analysis != analysis
+                || declaration.Kind is not (SymbolKind.Class or SymbolKind.Struct or SymbolKind.Enum or SymbolKind.Opaque) || declaration.Scope?.Analysis != analysis
                 || declaration.NominalType is not null)))
         {
             throw new InvalidOperationException("Invalid canonical type payload or owner.");
@@ -161,7 +161,11 @@ internal sealed partial class SemanticType
         {
             // Dependency methods establish their complete reverse links. The
             // analysis admits the completed key last, never a partially keyed type.
-            if (kind == SemanticTypeKind.Nullable)
+            if (kind == SemanticTypeKind.NativePointer)
+            {
+                element!.AddNativePointer(this);
+            }
+            else if (kind == SemanticTypeKind.Nullable)
             {
                 element!.AddNullable(this);
             }
@@ -175,7 +179,11 @@ internal sealed partial class SemanticType
         catch
         {
             Destroyed = true;
-            if (kind == SemanticTypeKind.Nullable)
+            if (kind == SemanticTypeKind.NativePointer)
+            {
+                Element?.RemoveNativePointer(this);
+            }
+            else if (kind == SemanticTypeKind.Nullable)
             {
                 Element?.RemoveNullable(this);
             }
@@ -193,7 +201,7 @@ internal sealed partial class SemanticType
         get
         {
             SemanticType current = this;
-            while (current.Element is not null)
+            while (current.Element is not null && current.Kind != SemanticTypeKind.NativePointer)
             {
                 current = current.Element;
             }
@@ -221,7 +229,7 @@ internal sealed partial class SemanticType
         get
         {
             SemanticType current = this;
-            while (current.Element is not null)
+            while (current.Element is not null && current.Kind != SemanticTypeKind.NativePointer)
             {
                 current = current.Element;
             }
@@ -342,7 +350,7 @@ internal sealed partial class SemanticType
     internal partial bool IsUnlinked()
     {
         return Element is null && Declaration is null && Arrays.Count == 0
-            && NullableUses.Count == 0
+            && NullableUses.Count == 0 && NativePointerUses.Count == 0
             && Components.Count == 0 && ComponentUses.Count == 0
             && Symbols.Count == 0 && Facts.Count == 0 && IrNodes.Count == 0
             && GenericBindings.Count == 0;
@@ -372,6 +380,10 @@ internal sealed partial class SemanticType
         {
             Components[Components.Count - 1].Destroy();
         }
+        while (NativePointerUses.Count != 0)
+        {
+            NativePointerUses[NativePointerUses.Count - 1].Destroy();
+        }
         while (NullableUses.Count != 0)
         {
             NullableUses[NullableUses.Count - 1].Destroy();
@@ -392,7 +404,11 @@ internal sealed partial class SemanticType
         {
             RemoveIrNode(IrNodes[IrNodes.Count - 1]);
         }
-        if (Kind == SemanticTypeKind.Nullable)
+        if (Kind == SemanticTypeKind.NativePointer)
+        {
+            Element?.RemoveNativePointer(this);
+        }
+        else if (Kind == SemanticTypeKind.Nullable)
         {
             Element?.RemoveNullable(this);
         }
@@ -408,7 +424,7 @@ internal sealed partial class SemanticSymbol
 {
     internal partial void AddNominalType(SemanticType type)
     {
-        if (Destroyed || Kind is not (SymbolKind.Class or SymbolKind.Struct or SymbolKind.Enum) || Scope?.Analysis is null
+        if (Destroyed || Kind is not (SymbolKind.Class or SymbolKind.Struct or SymbolKind.Enum or SymbolKind.Opaque) || Scope?.Analysis is null
             || Scope.Analysis.Destroyed || NominalType is not null || type.Destroyed
             || type.Kind != SemanticTypeKind.Nominal || type.Declaration is not null
             || type.Analysis is not null)

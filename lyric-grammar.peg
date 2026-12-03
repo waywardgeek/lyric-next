@@ -54,7 +54,8 @@ SepOpt <- (NL / ";")*
 NLs <- (NL)*
 MemberSep <- Sep / "," SepOpt
 File <- SepOpt (PackageDecl (Sep / &EOF))? (TopItem (Sep TopItem)* (Sep)?)? EOF
-TopItem <- ImportDecl / PackageAlias / TypeAlias / StructDecl / ClassDecl / EnumDecl / InterfaceDecl / ImplDecl / RelationDecl / FunctionDecl / GlobalBinding
+TopItem <- OpaqueDecl / ImportDecl / PackageAlias / TypeAlias / StructDecl / ClassDecl / EnumDecl / InterfaceDecl / ImplDecl / RelationDecl / FunctionDecl / GlobalBinding
+OpaqueDecl <- Visibility "extern" StringLiteral "opaque" Ident
 Visibility <- ("pub")?
 PackageDecl <- "package" PackageName
 PackageName <- Ident ("." Ident)*
@@ -86,7 +87,7 @@ DestructorFragment <- "partial" RelationKind "destroy" "(" "self" ")" Block
 RelationshipFunction <- Visibility ("add" / "remove") "func" FunctionName Parameters ("->" Type)? (Block)?
 InterfaceField <- "field" Ident "." Ident ":" Type
 CleanupTemplate <- "destructor" RelationKind Ident Block
-FunctionDecl <- Visibility ("final")? "func" FunctionName (TypeParams)? Parameters ("->" Type)? (WhereClause)? (Block)?
+FunctionDecl <- Visibility ("final" / "ffi" / ("extern" StringLiteral))? "func" FunctionName (TypeParams)? Parameters ("->" Type)? (WhereClause)? (Block)?
 FunctionName <- QualifiedName
 Parameters <- "(" (ParameterList)? ")"
 ParameterList <- Parameter ("," Parameter)* (",")?
@@ -107,7 +108,9 @@ BindingArg <- Type (":" Ident)?
 ImplDecl <- "impl" (TypeParams)? QualifiedName BindingArgs (RelationKind)?
 Type <- UnionType
 UnionType <- PrefixType ("|" PrefixType)*
-PrefixType <- ("ref" / "gen") PrefixType / OptionalType
+PrefixType <- (ReferencePrefix / "gen") PrefixType / OptionalType
+# const remains an identifier outside the complete contextual prefix.
+ReferencePrefix <- "const" "ref" / "ref"
 OptionalType <- TypePrimary ("?")?
 TypePrimary <- FunctionType / TypeOf / ArrayType / ParenthesizedType / NamedType
 TypeOf <- "typeof" "(" Expr ")"
@@ -146,7 +149,7 @@ BitAnd <- Shift ("&" Shift)*
 Shift <- Additive (("<<" / ">>") Additive)*
 Additive <- Multiplicative (("+" / "-" / "!+" / "!-") Multiplicative)*
 Multiplicative <- PrefixExpr (("*" / "/" / "%" / "!*") PrefixExpr)*
-PrefixExpr <- ("-" / "!-" / "!" / "ref") PrefixExpr / PostfixExpr
+PrefixExpr <- ("-" / "!-" / "!" / ReferencePrefix) PrefixExpr / PostfixExpr
 PostfixExpr <- Primary (PostfixPart)*
 PostfixPart <- GenericSuffix / CallSuffix / MemberSuffix / IndexSuffix / CastSuffix / VariantTest / "!" / "?"
 CallSuffix <- "(" (ArgumentList)? ")"
@@ -192,7 +195,7 @@ HeaderBitAnd <- HeaderShift ("&" HeaderShift)*
 HeaderShift <- HeaderAdditive (("<<" / ">>") HeaderAdditive)*
 HeaderAdditive <- HeaderMultiplicative (("+" / "-" / "!+" / "!-") HeaderMultiplicative)*
 HeaderMultiplicative <- HeaderPrefixExpr (("*" / "/" / "%" / "!*") HeaderPrefixExpr)*
-HeaderPrefixExpr <- ("-" / "!-" / "!" / "ref") HeaderPrefixExpr / HeaderPostfixExpr
+HeaderPrefixExpr <- ("-" / "!-" / "!" / ReferencePrefix) HeaderPrefixExpr / HeaderPostfixExpr
 HeaderPostfixExpr <- HeaderPrimary (PostfixPart)*
 HeaderPrimary <- IfExpr / MatchTypeExpr / MatchExpr / ClosureExpr / UnitExpr / TupleExpr / ParenthesizedExpr / ArrayExpr / Literal / "self" / Ident
 Pattern <- "_" / PatternLiteral / NamePattern / TuplePattern

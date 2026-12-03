@@ -817,7 +817,7 @@ This backing is distinct from the class-property storage described in the object
 
 ### Named references are fixed aliases
 
-A named reference denotes fixed existing storage. Reading it in a value context reads the referenced value; assignment and compound assignment write through to that storage. A `let` reference binding fixes the storage it denotes, not the contents of mutable source storage. It cannot grant write permission to immutable storage.
+A named reference denotes fixed existing storage. Reading it in a value context reads the referenced value; assignment and compound assignment through a writable reference write through to that storage; a read-only reference rejects those writes. A `let` reference binding fixes the storage it denotes, not the contents of mutable source storage. It cannot grant write permission to immutable storage.
 
 ```lyric
 var count = 1
@@ -848,7 +848,23 @@ Read-only access is not deep object immutability: reading a class-reference valu
 
 Accepted behavior includes inspecting a let-bound array without acquiring writable access, and passing a mutable array to a helper requiring only read access. Rejected behavior includes writing through that helper's borrow or forwarding it to a resize-capable helper. Ordinary value parameters remain immutable independent values; copy elision is an optimization, not a conversion of their semantics into borrowing.
 
-**Syntax open:** read-only borrowing is part of the intended language, but its type, argument, and local-binding spelling must be selected together. Existing `ref` remains writable and cannot borrow immutable storage. No new keyword or implicit permission-changing syntax is established by this section. The PEG must be extended after that spelling decision.
+The read-only type spelling is `const ref T`. At a call, `ref storage` explicitly borrows storage with the access permission required by the declared parameter: `const ref T` accepts initialized immutable or mutable storage, while `ref T` requires writable storage. An ordinary value argument is not implicitly borrowed. Explicit `const ref storage` arguments remain accepted but are not required. For local aliases, unannotated `let view = ref storage` requests writable access; `let view = const ref storage` or an explicit `const ref T` annotation requests read-only access. `const` remains contextual only in the complete pair.
+
+```lyric
+func inspect(bytes: const ref [u8]) {
+    // Inspect existing bytes without copying or mutating through this path.
+}
+func example() {
+    let bytes = [65u8, 0u8, 255u8]
+    inspect(ref bytes)
+    let view = const ref bytes
+    inspect(ref view)
+}
+```
+
+`const ref view` forwards the same storage without creating a reference-to-reference. A writable reference argument can also satisfy a read-only parameter; the callee receives only read permission. Passing `ref view` to a read-only parameter is allowed; passing it to a writable parameter or acquiring an unannotated writable local alias is rejected. Named read-only aliases use `let`, just like writable fixed aliases. `const ref [u8]` is a read-only reference to an array, not an array of references. Existing restrictions on nested references, escape, and admissible reference storage remain unchanged. This spelling does not introduce borrowed-pattern syntax.
+
+Implementation status: explicit const-reference parameters and local aliases are implemented through parsing, permission checking, lifetime analysis, lowering, and native execution. The retained Chapter 20 checks cover forwarding, generic and separate-body contracts, alias observation without a reference-boundary copy, and read-only native buffer prototypes. Const-reference fields and borrowed-pattern syntax remain outside this increment; these checks are not a proof of general memory safety.
 
 ### Stable-storage borrow requirement
 
@@ -1697,6 +1713,133 @@ This design does not require `pure`, `reads`, or `mutates` annotations on every 
 For statically selected generic implementations, the compiler can analyze the actual specialized call graph. It does not need an explicit destruction annotation on every abstract getter.
 
 Opaque boundaries are different. Foreign functions and runtime-selected callbacks must expose conservative effect contracts, or the compiler must reject operations whose safety depends on unknown effects. The spelling of these boundary annotations is secondary to the requirement that unknown effects never mean “none.”
+
+### Native C boundary
+
+A native declaration uses `extern "C" func name(...) -> Type;`; a trusted
+Lyric implementation uses `ffi func name(...) -> Type { ... }`. These are distinct:
+a foreign declaration supplies no Lyric body, while `ffi` grants native-call
+permission to the implementation body, not to unrelated callers. Ordinary
+bodyless functions still require a separate Lyric implementation.
+
+Foreign declarations are top-level functions, not methods. The declared name is
+the native C symbol, with no implicit renaming. It must be an ASCII C identifier
+and cannot be a C11 keyword, start with `_` or `ly_`, or be `main`. These reserve
+C's external-identifier namespace and Lyric's runtime and executable entry.
+Other conflicts with platform headers are diagnosed by the native compiler;
+an adapter can provide a compatible, distinctly named entry point. This does
+not promise that a symbol exists on every platform.
+
+The initial foreign interface supports synchronous calls into C through explicit
+trusted declarations and wrapper code. Native memory access and foreign calls
+require that explicit boundary; ordinary pointer transport, null tests, and
+same-type equality do not. Package names or file locations grant no native-access
+permission. Ordinary type and safety checks remain active wherever applicable.
+Callbacks into Lyric, foreign threads, variadic declarations, and retention of
+borrowed Lyric buffer addresses are outside this initial interface.
+
+A byte is exactly eight bits. The C target must satisfy `CHAR_BIT == 8`;
+`sizeof(char) == 1` alone is insufficient. Runtime byte strings may contain
+arbitrary bytes and are not required to be UTF-8. Native path adapters reject
+embedded NUL bytes instead of truncating paths.
+
+Typed C pointers identify an element representation, not an allocation length or
+ownership policy. A pointer to one element and a pointer to an array have the
+same type. In trusted wrapper code, indexed access requires valid, initialized,
+appropriately aligned and typed storage at the selected element; writes also
+require writable storage. Null, bounds, lifetime, and native aliasing obligations
+are part of the foreign contract. A raw pointer never silently becomes a checked
+Lyric reference. Read-only and writable buffer permissions must remain explicit
+at the Lyric boundary. General casts, pointer arithmetic, integer/pointer
+conversions, and function pointers are not required by the initial interface.
+
+`ptr<T>` admits the eight fixed-width integer types, recursively C-compatible
+plain-data structs, and nominal opaque pointees. Struct-pointer eligibility is
+independent of declaration order and is checked even for unused ordinary fields.
+Native signatures using struct pointers expose the same generated struct definitions
+as by-value signatures; adapters do not duplicate their layouts. Pointer-bearing
+structs remain outside the plain-data subset. A pointer is a non-owning value:
+copies do not acquire native resources, and
+inert defaults are native null in every runtime layout. Integer and compatible
+plain-data struct elements may be read as `p[i]` and written as `p[i] = value`
+only inside an `ffi` implementation body. Struct reads produce detached value
+copies; whole-struct writes copy the value into native storage. Inline field paths
+such as `p[i].pair.signed` may also be read or written in that trusted body. A marker on a separate declaration does not grant authority to its body.
+An immutable pointer binding still permits native pointee writes inside trusted
+code; it prevents replacement of the binding, not modification of external memory.
+The pointer expression and integer index are evaluated once, in that order;
+assignment captures the selected address before evaluating the right-hand side.
+No bounds, null, or lifetime check is implied. `ref p[i]` and references through
+its inline field paths, such as `ref p[i].pair.signed`, are rejected even inside
+`ffi`: a native address does not carry a checked Lyric borrow contract. Native
+storage origin follows inline projections, not detached local copies. Compound
+indexed assignment remains unsupported.
+
+Foreign byte-buffer parameters have a deliberately narrow synchronous ABI mapping.
+An `extern "C"` parameter of type `[u8]` lends read-only bytes. An explicit
+`const ref [u8]` parameter also lends read-only bytes, with explicit reference
+acquisition at the call site; a writable reference may satisfy that contract.
+A `ref [u8]` parameter lends writable bytes and requires an explicit `ref`
+argument selecting writable storage.
+Each expands in place to adjacent C parameters: `const uint8_t *` (read-only) or
+`uint8_t *` (writable), followed by `uint64_t` initialized length. Other arguments
+retain their order. This mapping does not expose the array descriptor and does
+not admit other array element types or array results.
+
+Each argument is evaluated once, left to right. Read-only existing storage is
+observed without an array-value copy; a computed read-only array remains owned by
+a temporary through the call. Writable exposure borrows existing storage. The
+compiler protects selected backing storage across later argument evaluation:
+resizing or replacing it before the call consumes the borrow is rejected. These
+borrows are not exclusive: read-only and writable parameters may refer to the same
+still-valid buffer. Ordinary Lyric array parameters retain their value-copy rules.
+
+The native callee may access only the initialized byte range during the call. It
+must not retain either pointer, resize the array, or invalidate its storage through
+reentry. Read-only exposure grants no write permission. For length zero, C must
+not dereference the pointer; its identity is unspecified. These are trusted native
+obligations, not runtime enforcement or a proof about arbitrary C code. Foreign
+calls still require an actual `ffi` implementation body. Internal array length,
+this ABI count type, and platform-native counts remain separate concepts.
+
+Nominal opaque native types have no inspectable layout or size. Pointers to them
+may be copied, stored in ordinary fields and containers, passed, and returned
+where visibility permits. Null tests and equality/inequality between pointers of
+the same opaque type are permitted; ordering, indexing, dereferencing, and casts
+are not. Distinct opaque declarations are distinct types. Copying a pointer does
+not retain or duplicate its native resource, and dropping it does not release
+that resource. Even comparison requires pointer validity under the native
+contract: stale pointers are not guaranteed to remain usable identity tokens.
+
+`lyric --emit-c-header PROGRAM` writes the native declarations to stdout after
+successful checking and emission. Native builds generate the same declarations
+in a temporary `lyric_native.h` and supply its include directory to C adapters.
+Adapters include that header instead of duplicating struct definitions. Ordinary
+`--emit-c` remains self-contained. Compile both translation units for the same
+target with compatible C ABI flags; the header does not bridge different ABIs.
+
+A foreign-reachable struct has typedef name `ly_native_PACKAGE__NAME`. Each
+component preserves ASCII letters and digits and encodes every other UTF-8 byte
+as `_xx` (lowercase hexadecimal), including underscores. Fields are `item0`,
+`item1`, and so on in declaration order. Nested types and types in unused foreign
+signatures are included. Only native-facing declarations are public; runtime
+array descriptors and managed layouts are not exported by this interface.
+
+Foreign by-value struct interchange requires a compiler-checked C-compatible
+plain-data subset: supported fixed-width integers and recursively compatible
+structs with matching field order and target C layout. Floating-point fields may
+join that subset when their language execution support is implemented. Compatible
+C declarations must preserve size, alignment, offsets, and calling convention;
+no marshaling is implied. This guarantee does not authorize arbitrary C copies
+of Lyric owning arrays, counted handles, or borrowed references. Empty structs,
+packed layouts, bit-fields, and flexible array members are not implicitly admitted
+by this rule. Generated C declarations should prevent independently maintained
+wrapper declarations from drifting from the Lyric contract.
+
+Memory validity for safe Lyric callers depends on correct compiler/runtime code
+and trusted foreign wrappers honoring their declared bounds, lifetime, ownership,
+and effect contracts. A violation can compromise the entire process, not merely
+the wrapper. The foreign interface is not a proof of arbitrary native code.
 
 ### Borrow validity across storage mutation
 

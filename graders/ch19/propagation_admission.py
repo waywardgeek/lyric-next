@@ -13,21 +13,21 @@ CASES = [
     ("ordinary-bare-return", "func test() -> i32 { return }", "LYC304: Expected i32, got unit."),
     ("result-value-bare-return", "func test() -> Result<i32> { return }", "LYC304: Expected Result, got unit."),
     ("result-value-fallthrough", "func test() -> Result<i32> {}", "LYC309: Function 'test' may finish without returning Result."),
-    ("integer-operand", "func test() -> Status { let n=7; n?; return status_ok() }", OPERAND),
+    ("integer-operand", "func test() -> Status { let n=7; n?; return Status.ok() }", OPERAND),
     ("shape-is-not-identity", """
         enum Box<T> { Ok(value:T); Err(error:Status) }
-        func test(value:Box<i32>) -> Status { value?; return status_ok() }
+        func test(value:Box<i32>) -> Status { value?; return Status.ok() }
     """, OPERAND),
-    ("ordinary-result", "func test() -> i32 { status_ok()?; return 7 }", CONTEXT),
+    ("ordinary-result", "func test() -> i32 { Status.ok()?; return 7 }", CONTEXT),
     ("final-hook", """
         value class Guard {
             func Guard(self) {}
-            final func finish(self) { status_ok()? }
+            final func finish(self) { Status.ok()? }
         }
     """, CONTEXT),
-    ("field-initializer", "struct Holder { value:unit = status_ok()? }", CONTEXT),
-    ("status-context", "func test() -> Status { status_ok()?; return status_ok() }", None),
-    ("result-context", "func test() -> Result<i32> { status_ok()?; return Result<i32>.Ok(7) }", None),
+    ("field-initializer", "struct Holder { value:unit = Status.ok()? }", CONTEXT),
+    ("status-context", "func test() -> Status { Status.ok()?; return Status.ok() }", None),
+    ("result-context", "func test() -> Result<i32> { Status.ok()?; return Result<i32>.Ok(7) }", None),
 ]
 
 if __name__ == "__main__":

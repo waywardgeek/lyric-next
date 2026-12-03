@@ -9,17 +9,17 @@ spec.loader.exec_module(runner)
 
 IGNORED = "LYC304: Fallible value must be used or explicitly discarded with let _."
 CASES = [
-    ("write-only-status", "func test() { var outcome=status_ok(); outcome=status_ok(); }", IGNORED),
-    ("nested-unused-status", "func test() { if true { let outcome=status_ok(); } }", IGNORED),
-    ("read-after-write", "func test() { var outcome=status_ok(); outcome=status_ok(); assert(status_is_ok(outcome)) }", None),
-    ("propagated-local", "func test() -> Status { let outcome=status_ok(); outcome?; return }", None),
-    ("ignored-status", "func test() { status_ok(); }", IGNORED),
+    ("write-only-status", "func test() { var outcome=Status.ok(); outcome=Status.ok(); }", IGNORED),
+    ("nested-unused-status", "func test() { if true { let outcome=Status.ok(); } }", IGNORED),
+    ("read-after-write", "func test() { var outcome=Status.ok(); outcome=Status.ok(); assert(outcome.is_ok()) }", None),
+    ("propagated-local", "func test() -> Status { let outcome=Status.ok(); outcome?; return }", None),
+    ("ignored-status", "func test() { Status.ok(); }", IGNORED),
     ("ignored-result", "func test() { Result<i32>.Ok(7); }", IGNORED),
-    ("unused-status-local", "func test() { let outcome=status_ok(); }", IGNORED),
+    ("unused-status-local", "func test() { let outcome=Status.ok(); }", IGNORED),
     ("unused-result-local", "func test() { let outcome=Result<i32>.Ok(7); }", IGNORED),
-    ("explicit-status-discard", "func test() { let _=status_ok(); }", None),
+    ("explicit-status-discard", "func test() { let _=Status.ok(); }", None),
     ("explicit-result-discard", "func test() { let _=Result<i32>.Ok(7); }", None),
-    ("read-status", "func test() { let outcome=status_ok(); assert(status_is_ok(outcome)) }", None),
+    ("read-status", "func test() { let outcome=Status.ok(); assert(outcome.is_ok()) }", None),
     ("returned-result", "func test() -> Result<i32> { let outcome=Result<i32>.Ok(7); return outcome }", None),
 ]
 

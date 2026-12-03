@@ -101,7 +101,7 @@ def main():
 
         put('program/main.ly', """
 enum Box<T> { Ok(value:T), Err(error:Status) }
-func status() -> Status { return status_ok() }
+func status() -> Status { return Status.ok() }
 func number() -> Result<i32> { return Result<i32>.Ok(7) }
 func done() -> Result<unit> { return Result<unit>.Ok(()) }
 func plain() -> i32 { return 7 }

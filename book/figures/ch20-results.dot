@@ -1,0 +1,13 @@
+digraph Ch20Results {
+  graph [rankdir=LR, bgcolor="white", pad="0.2", nodesep="0.4", ranksep="0.65"];
+  node [shape=box, fontname="Helvetica", fontsize=12, margin="0.12,0.08"];
+  edge [fontname="Helvetica", fontsize=10, color="#687682", penwidth=1.2, style=dotted, arrowhead=onormal];
+  WriteProgress [label="WriteProgress\nvalue-like result"];
+  Status [label="Status\nChapter 19 value"];
+  DirectoryStep [label="DirectoryStep\nEntry or End value"];
+  DirectoryEntry [label="DirectoryEntry\nvalue-like entry"];
+  Bytes [label="[u8]\nindependent copied name"];
+  WriteProgress -> Status [id="progress-status", label="status"];
+  DirectoryStep -> DirectoryEntry [id="step-entry", label="Entry payload"];
+  DirectoryEntry -> Bytes [id="entry-name", label="name"];
+}

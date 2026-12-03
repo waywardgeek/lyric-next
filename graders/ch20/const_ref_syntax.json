@@ -1,0 +1,52 @@
+[
+  {
+    "id": "const-ref-parameter",
+    "source": "func inspect(bytes:const ref [u8]) {}",
+    "accept": true
+  },
+  {
+    "id": "const-ref-acquisition",
+    "source": "func f() { let bytes = [1u8]; let view = const ref bytes; inspect(const ref view) }",
+    "accept": true
+  },
+  {
+    "id": "const-ref-typed-alias",
+    "source": "func f() { let view:const ref [u8] = const ref bytes }",
+    "accept": true
+  },
+  {
+    "id": "const-ref-header-call",
+    "source": "func f() { if test(const ref bytes) {} }",
+    "accept": true
+  },
+  {
+    "id": "const-ref-header-prefix",
+    "source": "func f() { if const ref flag {} }",
+    "accept": true
+  },
+  {
+    "id": "const-contextual-name",
+    "source": "struct const { value:i32 }\nfunc f(value:const) { let const = 1; inspect(const) }",
+    "accept": true
+  },
+  {
+    "id": "const-ref-missing-type",
+    "source": "func inspect(bytes:const ref) {}",
+    "accept": false
+  },
+  {
+    "id": "const-ref-missing-storage",
+    "source": "func f() { inspect(const ref) }",
+    "accept": false
+  },
+  {
+    "id": "const-not-declaration-modifier",
+    "source": "const let bytes = [1u8]",
+    "accept": false
+  },
+  {
+    "id": "const-not-general-type-modifier",
+    "source": "func inspect(bytes:const [u8]) {}",
+    "accept": false
+  }
+]

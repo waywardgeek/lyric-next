@@ -226,7 +226,7 @@ internal sealed partial class IrProgram
                 int required = node.Kind switch
                 {
                     IrKind.Region or IrKind.While or IrKind.Scope or IrKind.Leave or IrKind.Break or IrKind.Continue
-                        or IrKind.Constant or IrKind.NullHandle or IrKind.Local or IrKind.Global or IrKind.NewObject
+                        or IrKind.Constant or IrKind.NullHandle or IrKind.NullPointer or IrKind.Local or IrKind.Global or IrKind.NewObject
                         or IrKind.CallInitializer => 0,
                     IrKind.EnumValue => payloadCount,
                     IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload
@@ -239,7 +239,7 @@ internal sealed partial class IrProgram
                         or IrKind.ArrayLength or IrKind.ArrayCapacity
                         or IrKind.SelectTuple or IrKind.DropTuple
                         or IrKind.SelectStruct or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion => 1,
-                    IrKind.SelectIndex or IrKind.Store or IrKind.Binary or IrKind.ArrayReserve
+                    IrKind.SelectIndex or IrKind.SelectNativeIndex or IrKind.Store or IrKind.Binary or IrKind.ArrayReserve
                         or IrKind.ArrayResize or IrKind.ArrayTruncate or IrKind.ArrayPush => 2,
                     // These have explicit variable-arity contracts below.
                     IrKind.Borrow or IrKind.Call or IrKind.NewArray or IrKind.NewTuple or IrKind.NewStruct => -1,
@@ -284,7 +284,10 @@ internal sealed partial class IrProgram
                         IrNode argument = node.OperandAt(argumentIndex).Definition!;
                         Require(argument.Type == parameter.Type, "call argument type mismatch");
                         IrResult category = parameter.IsReference ? IrResult.Address : IrResult.Value;
-                        Require(argument.Result == category, "call argument category mismatch");
+                        bool borrowedBuffer = parameter.IsForeignByteBuffer() && !parameter.IsReference;
+                        Require(argument.Result == category
+                            || (borrowedBuffer && argument.Result is IrResult.Address or IrResult.Place),
+                            "call argument category mismatch");
                     }
                 }
                 IrResult expected = node.Kind switch
@@ -294,7 +297,7 @@ internal sealed partial class IrProgram
                         or IrKind.MembershipRetain or IrKind.MembershipRelease
                         or IrKind.FreeArray or IrKind.DropTuple or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion
                         or IrKind.ReclaimObject => IrResult.None,
-                    IrKind.Local or IrKind.Global or IrKind.Borrow or IrKind.AddressOf or IrKind.SelectIndex or IrKind.SelectTuple or IrKind.SelectStruct
+                    IrKind.Local or IrKind.Global or IrKind.Borrow or IrKind.AddressOf or IrKind.SelectIndex or IrKind.SelectNativeIndex or IrKind.SelectTuple or IrKind.SelectStruct
                         => IrResult.Address,
                     IrKind.SelectField => IrResult.Place,
                     IrKind.CallInitializer when node.Symbol!.IsReference => IrResult.Address,
@@ -427,6 +430,11 @@ internal sealed partial class IrProgram
                         && ReferenceEquals(global.Type, node.Type),
                         "global storage requires a live same-analysis global symbol and matching type");
                 }
+                if (node.Kind == IrKind.NullPointer)
+                {
+                    Require(node.Type!.Kind == SemanticTypeKind.NativePointer
+                        && node.Literal is null, "native null requires a pointer type and no payload");
+                }
                 if (node.Kind == IrKind.NullHandle)
                 {
                     Require(node.Type!.Kind == SemanticTypeKind.Nullable
@@ -552,7 +560,11 @@ internal sealed partial class IrProgram
                                 && leftType == Analysis!.ScalarType(ScalarKind.Bool) && rightType == Analysis!.ScalarType(ScalarKind.Bool);
                             bool handleEquality = node.Operator is "==" or "!="
                                 && SemanticTypes.CanCompareHandleIdentity(leftType, rightType);
-                            Require((integers || booleanEquality || handleEquality) && node.Type == Analysis!.ScalarType(ScalarKind.Bool),
+                            bool pointerEquality = node.Operator is "==" or "!="
+                                && leftType.Kind == SemanticTypeKind.NativePointer
+                                && ReferenceEquals(leftType, rightType);
+                            Require((integers || booleanEquality || handleEquality || pointerEquality)
+                                && node.Type == Analysis!.ScalarType(ScalarKind.Bool),
                                 "comparison operand or result type mismatch");
                             break;
                         default:
@@ -759,6 +771,7 @@ internal sealed partial class IrProgram
                             consumes = selected.Builtin == BuiltinKind.None
                                 && argument < parameters.ParameterCount()
                                 && !parameters.ParameterAt(argument).IsReference && !borrowedSelf
+                                && !parameters.ParameterAt(argument).IsForeignByteBuffer()
                                 && !selected.BorrowsParticipantParameter(parameters.ParameterAt(argument));
                         }
                     }
@@ -820,6 +833,7 @@ internal sealed partial class IrProgram
                             && selected.IrBody?.BorrowsReceiver() == true;
                         consumes = selected.Builtin == BuiltinKind.None
                             && !selected.FunctionScope!.ParameterAt(argument).IsReference && !borrowedSelf
+                            && !selected.FunctionScope.ParameterAt(argument).IsForeignByteBuffer()
                             && !selected.BorrowsParticipantParameter(selected.FunctionScope.ParameterAt(argument));
                     }
                     if (consumes)
@@ -913,6 +927,20 @@ internal sealed partial class IrProgram
                                 "array element type or category mismatch");
                         }
                     }
+                }
+                if (node.Kind == IrKind.SelectNativeIndex)
+                {
+                    IrNode pointer = node.OperandAt(0).Definition!;
+                    IrNode index = node.OperandAt(1).Definition!;
+                    Require(pointer.Result == IrResult.Value
+                        && pointer.Type?.Kind == SemanticTypeKind.NativePointer,
+                        "native selection requires a pointer value");
+                    Require(node.Type == pointer.Type!.Element
+                        && SemanticTypes.IsNativePlainData(node.Type!),
+                        "native selected plain-data type mismatch");
+                    Require(index.Result == IrResult.Value
+                        && index.Type is not null && SemanticTypes.IsInteger(index.Type),
+                        "native index requires integer value");
                 }
                 if (node.Kind == IrKind.SelectIndex)
                 {

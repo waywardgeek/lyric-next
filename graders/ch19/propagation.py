@@ -18,9 +18,9 @@ for source_result in (False, True):
     for target_result in (False, True):
         source_type = "Result<i32>" if source_result else "Status"
         target_type = "Result<bool>" if target_result else "Status"
-        success = "Result<i32>.Ok(7)" if source_result else "status_ok()"
+        success = "Result<i32>.Ok(7)" if source_result else "Status.ok()"
         failure = "Result<i32>.Err(error)" if source_result else "error"
-        target_success = "Result<bool>.Ok(true)" if target_result else "status_ok()"
+        target_success = "Result<bool>.Ok(true)" if target_result else "Status.ok()"
         consume = "let value = produce(fail)?\n    assert(value == 7)" if source_result else "produce(fail)?"
         check = '''
     match forward(false) {
@@ -30,21 +30,21 @@ for source_result in (False, True):
     match forward(true) {
         Ok(value) => { assert(false) }
         Err(error) => {
-            assert(status_code(error) is StatusCode.NotFound)
-            println(status_message(error))
+            assert(error.code() is StatusCode.NotFound)
+            println(error.message())
         }
     }
 ''' if target_result else '''
-    assert(status_is_ok(forward(false)))
+    assert((forward(false)).is_ok())
     let error = forward(true)
-    assert(status_code(error) is StatusCode.NotFound)
-    println(status_message(error))
+    assert(error.code() is StatusCode.NotFound)
+    println(error.message())
 '''
         source = f'''
 func produce(fail:bool) -> {source_type} {{
     println("operand")
     if fail {{
-        let error = status_error(StatusCode.NotFound, "missing")
+        let error = Status.error(StatusCode.NotFound, "missing")
         return {failure}
     }}
     return {success}
@@ -69,20 +69,20 @@ value class Guard {
     final func finish(self) { print("F") }
 }
 func attempt(fail:bool) -> Status {
-    if fail { return status_error(StatusCode.NotFound, "missing") }
-    return status_ok()
+    if fail { return Status.error(StatusCode.NotFound, "missing") }
+    return Status.ok()
 }
 func guarded(fail:bool) -> Status {
     let guard = Guard()
     attempt(fail)?
     print("C")
-    return status_ok()
+    return Status.ok()
 }
 func main() {
     print("A")
-    assert(!status_is_ok(guarded(true)))
+    assert(!(guarded(true)).is_ok())
     print("B")
-    assert(status_is_ok(guarded(false)))
+    assert((guarded(false)).is_ok())
     print("E")
 }
 ''', b"AFBCFE"),
@@ -95,10 +95,10 @@ func produce() -> Result<Item> { return Result<Item>.Ok(Item()) }
 func consume() -> Status {
     let item = produce()?
     print("C")
-    return status_ok()
+    return Status.ok()
 }
 func main() {
-    assert(status_is_ok(consume()))
+    assert((consume()).is_ok())
     print("E")
 }
 ''', b"CFE"),

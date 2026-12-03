@@ -75,7 +75,8 @@ internal sealed partial class Compilation
                         // declarations introduces a function-body operation.
                         continue;
                     }
-                    if (declaration.Kind is SyntaxKind.Interface or SyntaxKind.Impl or SyntaxKind.Enum)
+                    if (declaration.Kind is SyntaxKind.Interface or SyntaxKind.Impl or SyntaxKind.Enum
+                        or SyntaxKind.Opaque)
                     {
                         // Their concrete contributions were discovered through
                         // the owning classes; templates have no executable body.
@@ -91,7 +92,10 @@ internal sealed partial class Compilation
                         continue;
                     }
                     SemanticSymbol symbol = declaration.DeclaredSymbol!;
-                    if (symbol.GenericParameters() is not null || symbol.GeneratorYieldSyntax() is not null)
+                    // Foreign declarations have native bodies, not Lyric IR bodies.
+                    if (symbol.GenericParameters() is not null
+                        || symbol.GeneratorYieldSyntax() is not null
+                        || symbol.IsForeignFunction())
                     {
                         continue;
                     }
@@ -706,13 +710,26 @@ internal sealed partial class Compilation
                     }
                     else if (node.Kind == SyntaxKind.Index)
                     {
-                        SelectStorage(node.ChildAt(0), region, loop, container =>
+                        if (node.ChildAt(0).Fact!.Type.Kind == SemanticTypeKind.NativePointer)
                         {
-                            Expression(node.ChildAt(1), region, loop, index =>
+                            Expression(node.ChildAt(0), region, loop, container =>
                             {
-                                done(SelectIndex(node, region, container, index));
+                                Expression(node.ChildAt(1), region, loop, index =>
+                                {
+                                    done(SelectIndex(node, region, container, index));
+                                });
                             });
-                        }, allowComputed);
+                        }
+                        else
+                        {
+                            SelectStorage(node.ChildAt(0), region, loop, container =>
+                            {
+                                Expression(node.ChildAt(1), region, loop, index =>
+                                {
+                                    done(SelectIndex(node, region, container, index));
+                                });
+                            }, allowComputed);
+                        }
                     }
                     else if (allowComputed && node.Kind != SyntaxKind.Name)
                     {
@@ -748,9 +765,12 @@ internal sealed partial class Compilation
             }
             IrNode SelectIndex(SyntaxNode node, IrNode region, IrNode container, IrNode index)
             {
-                // This operation checks initialized length and captures the actual
-                // element address now. It is not a path to resolve again later.
-                IrNode selected = Add(region, IrKind.SelectIndex, node,
+                // Both operations capture the address now. Only array selection
+                // checks initialized length; native validity belongs to trusted code.
+                IrKind kind = container.Type!.Kind == SemanticTypeKind.NativePointer
+                    ? IrKind.SelectNativeIndex
+                    : IrKind.SelectIndex;
+                IrNode selected = Add(region, kind, node,
                     node.Fact!.Type, IrResult.Address);
                 Input(selected, container);
                 Input(selected, index);
@@ -880,7 +900,10 @@ internal sealed partial class Compilation
                         case SyntaxKind.Literal:
                             if (Text(node) == "null")
                             {
-                                done(Add(region, IrKind.NullHandle, node, fact.Type, IrResult.Value));
+                                IrKind nullKind = fact.Type.Kind == SemanticTypeKind.NativePointer
+                                    ? IrKind.NullPointer
+                                    : IrKind.NullHandle;
+                                done(Add(region, nullKind, node, fact.Type, IrResult.Value));
                                 return;
                             }
                             if (fact.Type.ArrayDepth > 0)
@@ -1588,7 +1611,7 @@ internal sealed partial class Compilation
                                 Unsupported(node);
                             }
                             break;
-                        case SyntaxKind.Unary when Text(node) == "ref":
+                        case SyntaxKind.Unary when Text(node) is "ref" or "const":
                             SelectStorage(node.ChildAt(0), region, loop, selected =>
                             {
                                 if (selected.Result == IrResult.Place)
@@ -1646,7 +1669,7 @@ internal sealed partial class Compilation
                             for (int a = 0; a < arguments.Length; a += 1)
                             {
                                 SemanticSymbol parameter = target.FunctionScope!.ParameterAt(a);
-                                if (parameter.IsReference)
+                                if (parameter.IsReference || parameter.IsForeignByteBuffer())
                                 {
                                     // Checked references forward storage, never an owned value.
                                     continue;
@@ -1741,7 +1764,18 @@ internal sealed partial class Compilation
                         {
                             child = child.ChildAt(0);
                         }
-                        Expression(child, region, loop, value => arguments[slot] = value);
+                        SemanticSymbol? parameter = node.Kind == SyntaxKind.Call
+                                ? node.Fact!.Symbol!.FunctionScope!.ParameterAt(slot) : null;
+                            if (parameter is not null && parameter.IsForeignByteBuffer() && !parameter.IsReference)
+                            {
+                                // Observe storage without making an ordinary array value copy.
+                                SelectStorage(child, region, loop,
+                                    value => arguments[slot] = value, allowComputed: true);
+                            }
+                            else
+                            {
+                                Expression(child, region, loop, value => arguments[slot] = value);
+                            }
                     }
                 });
             }

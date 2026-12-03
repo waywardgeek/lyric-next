@@ -18,12 +18,12 @@ value class Releaser {
 func finish_on_failure(state:Status) -> Status {
     let guard=Releaser()
     state?
-    return status_ok()
+    return Status.ok()
 }
 """
 CASES = []
 for stale in (False, True):
-    call = 'let _=finish_on_failure(status_error(StatusCode.NotFound, "missing"))'
+    call = 'let _=finish_on_failure(Status.error(StatusCode.NotFound, "missing"))'
     operations = call + '\nvalue=9' if stale else 'value=9\n' + call
     CASES.append((
         "propagation-cleanup-" + ("stale" if stale else "last-use"),
