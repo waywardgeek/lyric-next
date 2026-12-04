@@ -39,8 +39,8 @@ CASES = [
     ('counted-object-array-replace', COUNTED+'func use()->i32 { var a=[Counter(7)]; a[0]=Counter(9); return a[0].n }', 9),
     ('counted-object-array-zero', COUNTED+'func use()->i32 { var a=[Counter(7)]; a.resize(0); return 7 }', 7),
     ('class-object-array', CLASS+'func use()->i32 { let b=Box(7); var a=[b]; a.truncate(0); let n=b.n; b.destroy(); return n }', 7),
-    ('counted-object-array-copy', COUNTED+'func use()->i32 { let a=[Counter(7)]; let b=a; b[0].n=9; return a[0].n }', 9),
-    ('counted-object-array-nested', COUNTED+'func use()->i32 { let a=[[Counter(7)]]; let b=a; return b[0][0].n }', 7),
+    ('counted-object-array-copy', COUNTED+'func use()->i32 { let a=[Counter(7)]; let b=copy a; b[0].n=9; return a[0].n }', 9),
+    ('counted-object-array-nested', COUNTED+'func use()->i32 { let a=[[Counter(7)]]; let b=copy a; return b[0][0].n }', 7),
     ('counted-object-array-remove', COUNTED+'func use()->i32 { var a=[Counter(7)]; a.truncate(0); return 7 }', 7),
     ('counted-object-array-return', COUNTED+'func make()->[Counter] { return [Counter(8)] }; func use()->i32 { let a=make(); return a[0].n }', 8),
     ('counted-branch', COUNTED+'func choose(b:bool)->Counter { return if b { Counter(3) } else { Counter(8) } }; func use()->i32 { let a=choose(false); return a.n }', 8),
@@ -52,7 +52,7 @@ CASES = [
     ('counted-return', COUNTED+'func make()->Counter { return Counter(8) }; func use()->i32 { let a=make(); return a.n }', 8),
     ('counted-method', COUNTED+'func use()->i32 { let a=Counter(7); return a.read() }', 7),
     ('class-array-fields', 'class C { a:[i32]; b:[[i32]]; func C(self) { self.a=[3]; self.b=[[4]] } }; func use()->i32 { let c=C(); let n=c.a[0]+c.b[0][0]; c.destroy(); return n }', 7),
-    ('class-array-copy', 'class C { a:[i32]; func C(self) { self.a=[7,8] } }; func use()->i32 { let c=C(); var a=c.a; a[0]=2; let n=c.a[0]+a[0]; c.destroy(); return n }', 9),
+    ('class-array-copy', 'class C { a:[i32]; func C(self) { self.a=[7,8] } }; func use()->i32 { let c=C(); var a=copy c.a; a[0]=2; let n=c.a[0]+a[0]; c.destroy(); return n }', 9),
     ('class-array-nested', 'class C { a:[[i32]]; func C(self) { self.a=[[7],[8]] } }; func use()->i32 { let c=C(); c.a=[[3],[4]]; let n=c.a[1][0]; c.destroy(); return n }', 4),
     ('class-final-array', 'class C { a:[i32]; func C(self) { self.a=[7] }; final func finish(self) { let n=self.a[0]; self.a=[n+1] } }; func use()->i32 { let c=C(); c.destroy(); return 7 }', 7),
     ('class-final', 'class C { n:i32; func C(self) { self.n=7 }; final func finish(self) { self.n=self.n+1 } }; func use()->i32 { let c=C(); c.destroy(); return 7 }', 7),
@@ -74,15 +74,15 @@ CASES = [
     ('string-bytes', 'func use()->u8 { let a="A\\0B\\xFF"; return a[1]+a[3] }', 255),
     ('string-utf8', 'func use()->u64 { return len("é") }', 2),
     ('string-empty', 'func use()->u64 { return capacity("") }', 0),
-    ('string-copy', 'func use()->u8 { let a="ok"; var b=a; b[0]=110u8; return a[0] }', 111),
+    ('string-copy', 'func use()->u8 { let a="ok"; var b=copy a; b[0]=110u8; return a[0] }', 111),
     ('string-return', 'func make()->string { return "ok" }; func use()->u8 { let a=make(); return a[1] }', 107),
     ('string-nested', 'func use()->u8 { var a=["ok"]; a[0][0]=110u8; return a[0][0] }', 110),
     ('capacity-reserve', 'func use()->bool { var a=[1]; a.reserve(20); return capacity(a)>=20 }', True),
-    ('capacity-copy', 'func use()->u64 { var a=[1]; a.reserve(20); let b=a; return capacity(b) }', 1),
+    ('capacity-copy', 'func use()->u64 { var a=[1]; a.reserve(20); let b=copy a; return capacity(b) }', 1),
     ('capacity-truncate', 'func use()->bool { var a=[1]; a.reserve(20); let before=capacity(a); a.truncate(0); return capacity(a)==before }', True),
     ('capacity-resize-zero', 'func use()->u64 { var a=[1]; a.reserve(20); a.resize(0); a.reserve(8); a.resize(0); return capacity(a) }', 0),
     ('capacity-nested', 'func use()->bool { var a=[[1]]; a[0].reserve(20); return capacity((a[0]))>=20 }', True),
-    ('capacity-computed', 'func make()->[i32] { var a=[1]; a.reserve(20); return a }; func use()->u64 { return capacity(make()) }', 1),
+    ('capacity-computed', 'func make()->[i32] { var a=[1]; a.reserve(20); return copy a }; func use()->u64 { return capacity(make()) }', 1),
     ('push', 'func use()->i32 { var a=[1]; a.push(7); return a[1] }', 7),
     ('push-copy', 'func use()->i32 { var a=[[1]]; var b=[7]; a.push(b); b[0]=9; return a[1][0] }', 7),
     ('reserve', 'func use()->u64 { var a=[1]; a.reserve(20); return len(a) }', 1),
@@ -95,24 +95,24 @@ CASES = [
     ('ref-local', 'func use()->i32 { var n=1; let slot=ref n; slot=2; return n }', 2),
     ('ref-forward', 'func inc(n:ref i32) { n+=1 }; func use()->i32 { var n=1; let a=ref n; let b=ref a; inc(ref b); return n }', 2),
     ('ref-array', 'func replace(a:ref [i32]) { a=[8,9] }; func use()->i32 { var a=[1]; replace(ref a); return a[1] }', 9),
-    ('ref-copy', 'func use()->i32 { var a=[1]; let alias=ref a; let b=alias; alias[0]=9; return b[0] }', 1),
-    ('ref-return', 'func snapshot(a:ref [[i32]])->[[i32]] { return a }; func use()->i32 { var a=[[1]]; let b=snapshot(ref a); a[0][0]=9; return b[0][0] }', 1),
+    ('ref-copy', 'func use()->i32 { var a=[1]; let alias=ref a; let b=copy alias; alias[0]=9; return b[0] }', 1),
+    ('ref-return', 'func snapshot(a:ref [[i32]])->[[i32]] { return copy a }; func use()->i32 { var a=[[1]]; let b=snapshot(ref a); a[0][0]=9; return b[0][0] }', 1),
     ('ref-index-order', 'func change(i:ref i32)->i32 { i=1; return 9 }; func set(a:ref i32,v:i32) { a=v }; func use()->i32 { var a=[1,2]; var i=0; set(ref a[i],change(ref i)); return a[0]+a[1] }', 11),
     ('index-order', 'func rhs()->i32 { return 9 }; func use()->i32 { var a=[4,7]; a[1]=rhs(); return a[1] }', 9),
     ('index-read', 'func use()->i32 { let a=[4,7]; return a[1] }', 7),
     ('index-write', 'func use()->i32 { var a=[4,7]; a[1]=9; return a[1] }', 9),
-    ('index-copy', 'func use()->i32 { var a=[4,7]; let b=a; a[0]=9; return b[0] }', 4),
+    ('index-copy', 'func use()->i32 { var a=[4,7]; let b=copy a; a[0]=9; return b[0] }', 4),
     ('index-nested', 'func use()->i32 { var a=[[4,7],[3]]; a[0][1]=9; return a[0][1] }', 9),
     ('index-replace', 'func use()->u64 { var a=[[4,7],[3]]; a[0]=[8]; return len(a[0]) }', 1),
     ('index-call', 'func index()->u64 { return 1 }; func use()->i32 { var a=[4,7]; a[index()]=9; return a[index()] }', 9),
     ('literal', 'func use()->u64 { let a=[1,2]; return len(a) }', 2),
-    ('copy', 'func use()->u64 { let a=[1,2]; let b=a; return len(b) }', 2),
+    ('copy', 'func use()->u64 { let a=[1,2]; let b=copy a; return len(b) }', 2),
     ('replace', 'func use()->u64 { var a=[1,2]; a=[3]; return len(a) }', 1),
     ('return', 'func make()->[i32] { return [1,2,3] }; func use()->u64 { let a=make(); return len(a) }', 3),
     ('parameter', 'func size(a:[i32])->u64 { return len(a) }; func use()->u64 { let a=[1,2]; return size(a) }', 2),
-    ('nested', 'func use()->u64 { let a=[[1,2],[3]]; let b=a; return len(b) }', 2),
+    ('nested', 'func use()->u64 { let a=[[1,2],[3]]; let b=copy a; return len(b) }', 2),
     ('branch', 'func choose(b:bool)->[i32] { return if b { [1,2] } else { [3] } }; func use()->u64 { let a=choose(true); let b=choose(false); return len(a)+len(b) }', 3),
-    ('early-return', 'func choose(b:bool)->[i32] { let a=[1,2]; if b { let unused=[3]; return a }; return [4] }; func use()->u64 { let a=choose(true); let b=choose(false); return len(a)+len(b) }', 3),
+    ('early-return', 'func choose(b:bool)->[i32] { let a=[1,2]; if b { let unused=[3]; return copy a }; return [4] }; func use()->u64 { let a=choose(true); let b=choose(false); return len(a)+len(b) }', 3),
     ('loop-repeat', 'func use()->u64 { var i:u64=0; while i<3 { let a=[1,2]; i+=len(a) }; return i }', 4),
     ('loop-break', 'func use()->u64 { while true { let a=[1,2]; break }; return 7 }', 7),
     ('loop-continue', 'func use()->u64 { var i:u64=0; while i<3 { let a=[1]; i+=len(a); continue }; return i }', 3),
@@ -475,8 +475,9 @@ def main():
                 assert result.returncode == 0, result.stderr
                 assert result.stderr == '', result.stderr
                 document = json.loads(result.stdout)
-                # A condition region yields control without ending its ownership
-                # scope: its own holders must survive through the selected body.
+                # Condition-owned values survive into the body, except scoped
+                # argument owners: those must be released after their call.
+                # A release before the first Store only clears an empty holder.
                 for function in document['functions']:
                     nodes = {n['id']: n for n in function['nodes']}
                     for node in nodes.values():
@@ -488,9 +489,20 @@ def main():
                             own = {i for i in node['children'] if nodes[i]['type'] and
                                    '[' in nodes[i]['type'] and nodes[i]['kind'] in
                                    ('Local', 'NewArray', 'Copy', 'Call', 'If')}
-                            assert not any(nodes[i]['kind'] == 'FreeArray' and
-                                           nodes[i]['operands'][0] in own
-                                           for i in node['children']), 'condition holder released before body'
+                            initialized = {i for i in own if nodes[i]['kind'] != 'Local'}
+                            completed_arguments = set()
+                            for i in node['children']:
+                                current = nodes[i]
+                                if current['kind'] == 'Store':
+                                    initialized.add(current['operands'][0])
+                                elif current['kind'] == 'Call':
+                                    completed_arguments.update(current['operands'])
+                                elif current['kind'] == 'FreeArray':
+                                    holder = current['operands'][0]
+                                    if holder in own and holder in initialized:
+                                        assert holder in completed_arguments, 'condition holder released before body or borrowing call'
+                                        initialized.remove(holder)
+                                        completed_arguments.discard(holder)
                 if name == 'index-order':
                     check_selection_order(document)
                     broken = copy.deepcopy(document)

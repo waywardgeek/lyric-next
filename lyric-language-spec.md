@@ -286,17 +286,19 @@ Literal syntax is specified in Section 3; numeric conversions and overflow are s
 
 ### Strings are byte arrays
 
-`string` is a transparent standard alias for `[u8]`, not a distinct nominal type or a separate immutable object category. String literals construct byte-array values. All ordinary array assignment, parameter, slice, mutation, equality, and stable-borrow rules apply. `let` prevents mutation of the array value; `var` permits byte/length changes. Copies are logically independent, including nested arrays of strings. Moves and copy elision may avoid physical copies only when they preserve those semantics.
+`string` is a transparent standard alias for `[u8]`, not a distinct nominal type or a separate immutable object category. String literals construct fresh writable byte-array owners, including when bound with `let`. Ordinary bindings and parameters borrow existing writable array storage; `const ref` restricts mutation through a readonly path. Explicit `copy` creates logically independent storage, including nested arrays of strings. The `string` alias does not change array mutation, equality, or stable-borrow rules.
 
 ```lyric
 let original = "hello"
-var changed = original
+let changed = copy original
 changed[0] = 'H'
 assert_eq(original, "hello")
 assert_eq(changed, "Hello")
 let bytes: [u8] = original
 let text: string = bytes
 ```
+
+Here `changed` owns an independent copy. `bytes` and `text` are fixed-target aliases of `original`, not additional independent arrays.
 
 Indexing returns u8 and len counts bytes. Runtime values may contain arbitrary bytes, including invalid UTF-8; source-file UTF-8 validation and Unicode-text operations are separate contracts. Explicit references into strings borrow ordinary byte-array storage and must not survive potentially invalidating resize, replacement, or owner destruction.
 
@@ -420,8 +422,8 @@ func read(holder: BorrowedInt) -> i32 {
 func example() -> i32 {
     var number: i32 = 7
     let holder = BorrowedInt { target: ref number }
-    let copy = holder              // local alias copy; number is still the target
-    return read(copy)              // synchronous use; returns an ordinary integer
+    let duplicate = copy holder    // copies the wrapper; number is still the referent
+    return read(duplicate)         // borrows the wrapper; returns an ordinary integer
 }
 
 // Rejected: a borrow-containing struct cannot be returned.
@@ -442,7 +444,7 @@ struct Point {
 }
 ```
 
-They are copied as values. Writable reference parameters use `ref` in the type, with an explicit reference expression at the call site:
+Ordinary struct bindings and parameters borrow existing struct storage by default; fresh construction and explicit `copy` results own their storage. Explicit copying recursively copies the fields, but reference-valued fields retain the same referents and do not extend their lifetimes. Writable reference parameters may also use the explicit `ref` spelling in the type, with an explicit reference expression at the call site:
 
 ```lyric
 func translate(point: ref Point, dx: f64) {
@@ -710,7 +712,7 @@ Similarly a Status value returned as `Result<Status>` requires explicit `Ok(stat
 
 ## 5. Bindings, arrays, and storage references
 
-A binding names a value or fixed storage alias. Array values remain independent on assignment; references name existing storage without inventing a new owner.
+A binding names an owned value or a fixed storage alias. Ordinary aggregate bindings borrow existing writable storage; fresh constructions and explicit `copy` results provide owned storage. References name existing storage without inventing a new owner.
 
 ### Value bindings and definite assignment
 
@@ -722,7 +724,11 @@ let _ = operation()
 let (left, right) = pair()
 ```
 
-A local declaration without an initializer is permitted only when definite-assignment analysis proves initialization before use. A `let` binding may be initialized once, not subsequently changed. `let` prevents changing the bound value, including array elements and length; `var` permits value mutation and rebinding. Neither makes referenced class objects immutable. Reference parameters use `name: ref T`; reference arguments use `ref storage`.
+A local declaration without an initializer is permitted only when definite-assignment analysis proves initialization before use. Scalar `let` bindings may be initialized once and cannot subsequently be assigned; scalar `var` bindings are mutable. Neither spelling makes a referenced class object immutable.
+
+Arrays (including strings), tuples, and value structs have distinct ownership and permission rules. A fresh aggregate construction or explicit `copy` result creates writable owned local storage, including when bound with `let`. Binding existing writable aggregate storage instead creates a bounded mutable alias with a fixed target. Both `let alias = owner` and `var alias = owner` select that aliasing behavior: `var` does not make an alias retargetable. Explicit `const ref` selects a readonly alias, including to readonly storage; default mutable borrowing cannot escalate that permission. Scalars and class handles keep their existing value-binding behavior.
+
+Reference aliases do not own cleanup, extend lifetimes, or escape their permitted scope. Existing `ref`, `const ref`, and `for ref` forms remain available; explicit scalar reference acquisition remains required. Ordinary aggregate fields remain owned fields, not implicit reference fields. Thus identical type spelling can denote owned storage in a field and borrowed storage in a parameter; the declaration context determines the mode.
 
 ### Globals and explicit program initialization
 
@@ -763,10 +769,10 @@ arbitrary compile-time arithmetic is executed to produce constant data.
 Constant backing is recursively immutable static storage. Establishing that
 backing requires no runtime initialization, heap allocation, reference counting,
 or shutdown cleanup. An explicit `const ref` can borrow it without copying;
-writable acquisition and assignment through the constant are rejected. Ordinary
-value reads retain ordinary value semantics: arrays and aggregates containing
-arrays produce independent owned copies, which may subsequently be changed and
-cleaned up without changing or freeing the static backing. Static storage does
+writable acquisition and assignment through the constant are rejected. Use
+`copy constant` to create independent writable owned storage. Default local or
+parameter borrowing must not turn immutable static storage into a writable alias.
+Copies may be changed and cleaned up without changing or freeing static backing. Static storage does
 not imply a new native ABI representation or a general constant-propagation rule.
 
 ### No name shadowing
@@ -793,34 +799,37 @@ A name stops being available for reuse only according to its lexical visibility,
 
 Qualification and expected-type enum variant resolution retain their existing rules. Distinct enums may each declare the same member name in their own scopes; an unqualified variant reference must still be resolved unambiguously under Section 4. No-shadowing does not select one of several equally applicable variants or interface bindings.
 
-### Assignment has value semantics
+### Aggregate aliases, explicit copies, and owned storage
 
-Ordinary array assignment copies the array value at every array level. Mutating the destination's elements or length, including nested arrays, does not change the source array value:
+Binding an existing writable aggregate borrows its storage; it does not create an independent value:
 
 ```lyric
 let original = [1, 2]
-var working = original
-working[0] = 9
-assert_eq(original[0], 1)
-assert_eq(working[0], 9)
+let alias = original
+alias[0] = 9
+assert_eq(original[0], 9)
+alias = [3, 4]  // replaces original through the fixed alias, not alias's target
+assert_eq(original[0], 3)
 ```
 
-For an array of class references, copying copies the references, not the referenced objects. Replacing a destination slot leaves the source slot unchanged; mutating an object referenced by both arrays is visible through both references. Copies of counted references retain their objects; ordinary-class references remain subject to destruction invalidation.
-
-An array property belongs to its containing object. Different objects do not share a mutable array property or mutable backing allocation; assignment creates an independent array value, recursively through nested arrays. Explicit references into an array do not change its owner.
+The reserved unary prefix `copy` explicitly selects recursive independent value copying. It has the same operand grouping as the other prefix operators: `copy record.bytes` copies the selected field. Its operand is evaluated once. Fresh constructions and `copy` results supply owned storage; there is no implicit shared backing, copy-on-write array identity, or lifetime-extending owner for a borrow.
 
 ```lyric
 let original = [[1, 2], [3, 4]]
-var working = original
+let working = copy original
 working[0][0] = 9
 assert_eq(original[0][0], 1)
 ```
 
-This is a semantic copy, not a demand for avoidable allocations. Moves and copy elision are allowed when they preserve independence and lifetime behavior. This initial concurrency design does not rely on shared copy-on-write backing between object owners; that would require an additional synchronization contract and is not silently assumed.
+Copies recurse through arrays, tuples, and stored struct values. Class-reference leaves remain references to the same objects: counted references retain their objects; ordinary-class references remain subject to destruction invalidation. Replacing a copied array slot does not change the original slot, while mutating a shared referenced object is visible through either handle.
 
-`let` prevents mutation of its array value, including nested array elements and length. `var` permits it. Writable reference access requires mutable storage and cannot bypass `let`. Ordinary parameters follow assignment's value semantics; explicit reference parameters borrow the caller's storage under the reference-parameter rules in this section. Ordinary slices produce independent array values; explicit reference slices borrow fixed-length windows.
+Assignment through a fixed alias replaces or mutates its original storage. Assignment to an owned field or array slot retains that destination's owned-value semantics; ordinary aggregate fields do not become borrow fields. Different object owners do not acquire shared mutable array backing merely by assigning a value. Explicit references do not change who owns cleanup.
 
-`capacity(array) -> u64` observes the selected array descriptor without making a value copy or changing ownership. Grouping preserves the selected descriptor; indexed arrays and object array fields expose their own capacity. A computed array expression is evaluated exactly once and its resulting descriptor is observed. Ordinary independent array copies preserve length and elements, but not spare reservation: their initial capacity equals their length, recursively at every array level. A reference observes the original storage's capacity. Copy-elision must preserve these observable results.
+Returning an existing aggregate into owned result storage, or assigning it to owned global storage, requires explicit copying, for example `return copy bytes` or `saved = copy bytes`. A fresh construction or fresh function result supplies ownership directly. There is no source `move` operation in this increment, nor a silent policy of moving when possible and otherwise making an expensive copy. References cannot escape through results or globals; a copy does not legalize an embedded borrowed reference that is prohibited there.
+
+`len`, `capacity`, and scalar observations select the original aggregate storage without making a whole-container copy. Evaluation order still matters: selection occurs before later effects, and the selected storage must remain valid through use. A reference-valued field requires validity of its referent, not merely its containing record. A computed receiver is evaluated once and its owned temporary is cleaned up normally.
+
+`capacity(array) -> u64` observes the selected descriptor without changing ownership. Independent copies preserve length and elements, but not spare reservation: their initial capacity equals length recursively. Copy elision must preserve these observable results. Ordinary slices retain independent owned values; explicit reference slices retain their separately specified borrowing rules.
 
 ### Elements, size, capacity, and resizing
 
@@ -847,6 +856,8 @@ Failure to allocate a nonzero requested amount of backing storage is fatal: repo
 This backing is distinct from the class-property storage described in the object-storage rules. A dynamic-array descriptor in an object and its element backing have separate stability requirements; stability of the descriptor does not establish stability of its elements. Growth, replacement, shrinking, and destruction must obey the stable-storage borrow requirements below, including dependencies through nested arrays and helper calls. In particular, a potentially relocating append or capacity increase cannot cross a still-needed element borrow merely because spare capacity or an in-place allocator result happens to exist at runtime.
 
 ### Named references are fixed aliases
+
+Default aggregate aliases introduced by either `let alias = owner` or `var alias = owner` also have fixed targets. This does not admit explicit `var alias = ref owner` or make an alias retargetable. Assignment through either admitted alias modifies its selected storage.
 
 A named reference denotes fixed existing storage. Reading it in a value context reads the referenced value; assignment and compound assignment through a writable reference write through to that storage; a read-only reference rejects those writes. A `let` reference binding fixes the storage it denotes, not the contents of mutable source storage. It cannot grant write permission to immutable storage.
 
@@ -877,9 +888,9 @@ Writes, compound assignment, resize, whole-value replacement, and forwarding to 
 
 Read-only access is not deep object immutability: reading a class-reference value does not freeze that separate object. Nor does a read-only borrow freeze the source against mutation through another permitted alias. It observes the current contents of the same valid storage; mutations through another alias are allowed only when they preserve that storage and satisfy all other safety requirements. In concurrent code, read-only access still requires protection against conflicting writes and destruction.
 
-Accepted behavior includes inspecting a let-bound array without acquiring writable access, and passing a mutable array to a helper requiring only read access. Rejected behavior includes writing through that helper's borrow or forwarding it to a resize-capable helper. Ordinary value parameters remain immutable independent values; copy elision is an optimization, not a conversion of their semantics into borrowing.
+Accepted behavior includes inspecting a let-bound array without acquiring writable access, and passing a mutable array to a helper requiring only read access. Rejected behavior includes writing through that helper's borrow or forwarding it to a resize-capable helper. Ordinary non-foreign array, tuple, and value-struct parameters instead use the bounded mutable borrowing rules in “Ordinary parameter modes” below. Scalars and class handles retain value parameter behavior; an explicit aggregate `copy` supplies independent storage, not a readonly view.
 
-The read-only type spelling is `const ref T`. At a call, `ref storage` explicitly borrows storage with the access permission required by the declared parameter: `const ref T` accepts initialized immutable or mutable storage, while `ref T` requires writable storage. An ordinary value argument is not implicitly borrowed. Explicit `const ref storage` arguments remain accepted but are not required. For local aliases, unannotated `let view = ref storage` requests writable access; `let view = const ref storage` or an explicit `const ref T` annotation requests read-only access. `const` remains contextual only in the complete pair.
+The read-only type spelling is `const ref T`. At a call, `ref storage` explicitly borrows storage with the access permission required by the declared parameter: `const ref T` accepts initialized immutable or mutable storage, while `ref T` requires writable storage. Explicitly declared `ref` and `const ref` parameters require explicit acquisition at the call. This is distinct from an ordinary non-foreign aggregate parameter, whose unprefixed argument follows the default borrowing rule. Explicit `const ref storage` arguments remain accepted for readonly parameters but are not required in place of `ref storage`. For local aliases, unannotated `let view = ref storage` requests writable access; `let view = const ref storage` or an explicit `const ref T` annotation requests read-only access. `const` remains contextual only in the complete pair.
 
 ```lyric
 func inspect(bytes: const ref [u8]) {
@@ -1059,7 +1070,7 @@ increment(ref count)
 
 A ref parameter borrows existing storage. A function cannot assume that storage is global or heap-owned; it treats the reference as potentially stack-backed. It cannot return that reference or store it in a persistent location. Passing it to a helper is allowed only when the helper preserves the same nonescape obligation.
 
-In a value context, reading through a reference produces a value. Returning that value or assigning it to a global value slot copies according to ordinary type semantics; it does not make a stack pointer escape. In a reference context, an escaping borrowed reference is rejected rather than silently allocating replacement storage to satisfy a `ref T` result.
+In a value context, a scalar read through a reference produces its scalar value. To create an owned aggregate return or global value from borrowed aggregate storage, use explicit `copy`; that recursive independent value does not extend the borrow. A prohibited embedded reference does not become escapable merely because its wrapper is copied. In a reference context, an escaping borrowed reference is rejected rather than silently allocating replacement storage to satisfy a `ref T` result.
 
 ```lyric
 func copy_value(value: ref u32) -> u32 {
@@ -1100,7 +1111,7 @@ func add(a: i32, b: i32) -> i32 {
 }
 
 func identity<T>(value: T) -> T {
-    return value
+    return copy value
 }
 ```
 
@@ -1174,34 +1185,21 @@ its selected block produces one. Selection neither merges flow from unselected
 arms nor weakens lifetime checking. An outgoing owned value survives arm-local
 cleanup; an escaping reference to expired arm-local storage is rejected.
 
-### Ordinary value parameters
+### Ordinary parameter modes
 
-An ordinary parameter is an immutable local binding, like `let`. Argument evaluation follows the ordinary left-to-right rule. Passing a value has the same semantics as assigning that value: arrays are independent at every nested array level, structs copy their values, and class-reference elements copy references rather than clone objects. Counted references retain/release as required; ordinary object references remain subject to lifetime checking.
-
-To modify a local array or struct value, create a mutable local copy with `var`. To modify the caller's storage, declare a `ref` parameter and supply an explicit reference argument. An ordinary class-reference parameter does not freeze its referenced object; methods may mutate that object under the usual lifetime and locking rules.
+Ordinary non-foreign parameters of array, tuple, and value-struct types are bounded mutable references by default. Their canonical parameter mode is established with their type, including generic specializations and separate declaration/body pairs. An unprefixed argument selects existing writable storage without copying, or supplies a scoped owner for a fresh construction or explicit `copy` result. Mutable borrowing cannot select a constant or readonly path. An explicitly declared `const ref` parameter instead permits readonly access; explicit scalar reference parameters still require reference acquisition.
 
 ```lyric
-func changed_copy(items: [i32]) -> [i32] {
-    var working = items
-    working[0] = 99
-    return working
-}
-
-func change_original(items: ref [i32]) {
-    items[0] = 99
-}
-
-var numbers = [1, 2]
-let changed = changed_copy(numbers)
-assert_eq(numbers[0], 1)
-assert_eq(changed[0], 99)
-change_original(ref numbers)
-assert_eq(numbers[0], 99)
+func change(bytes: [u8]) { bytes[0] = 9u8 }
+let bytes = [1u8]
+change(bytes)       // caller-visible mutation
+change(copy bytes)  // independent call-bounded owner
+change([2u8])       // fresh call-bounded owner
 ```
 
-Assigning to `items[0]` inside `changed_copy` is rejected because its ordinary parameter binding is immutable. Passing `ref` to immutable array storage is also rejected. Passing an array containing class references does not prevent mutation of the shared objects; replacing an array slot and mutating its referenced object are different operations.
+Arguments are evaluated once, left to right. A selected argument must remain valid through later arguments and callee effects. A computed aggregate's temporary storage has its own analysis identity even if no counted-content cleanup holder is needed; references contained in it retain their original dependencies. Borrowing the wrapper does not prolong any referent's lifetime. Expanded generators keep a computed argument's owner through the expansion, including yields and exit cleanup, rather than discarding it after initial capture.
 
-These are value semantics, not a requirement to allocate and copy at every call. The compiler may borrow backing storage, move values, or eliminate copies when it proves the observable values, mutation permissions, reference validity, and permitted cleanup behavior are preserved. Ordinary array parameters do not inherit the original specification's shared-mutable-backing exception.
+Scalars and class handles retain ordinary value parameter behavior. Parameter assignment does not rebind a scalar caller variable; handle copying does not freeze or clone its referenced object. Foreign C declarations retain their separate ABI and acquisition rules: an ordinary C plain-data struct remains passed by value, and a writable native buffer still requires explicit reference acquisition. Default Lyric borrowing is not a change to C linkage.
 
 ### Nonescaping closures
 
@@ -3023,7 +3021,7 @@ A specification must state both accepted and rejected behavior. Useful conforman
 53. Interface requirements and implementations use ordinary generator declarations; the removed safe modifier is rejected in both contexts.
 54. Collection.iter and relation-scope for sugar provide ordinary traversal; standard traversals reject consumer structural mutation.
 
-55. String and [u8] are the same type with independent array value assignment/parameters/slices; mutable copies and conversion-helper results cannot mutate their sources. Byte-array equality/hashing/ordering do not distinguish the alias spelling.
+55. String and [u8] are the same type. Ordinary aggregate bindings and parameters follow the same bounded-borrow rules for either spelling; explicit copies and owned conversion-helper results have independent byte storage. Byte-array equality/hashing/ordering do not distinguish the alias spelling.
 56. Distinct keys and interned names with equal hashes remain distinct; updating an equal dictionary key preserves entry identity, while removal destroys its entry and triggers ordinary inferred invalidation. get returns the owned entry object.
 57. Sym retains a private name value: modifying input or returned copies does not alter it. Empty names intern normally; table teardown releases rather than force-destroys retained counted symbols.
 58. str_split_n with empty separator terminates and follows the byte-split/limit rules, including n <= 0, n == 1, and empty input. Integer/float parsing consumes the whole input and rejects malformed or out-of-range values rather than returning a success sentinel.

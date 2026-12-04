@@ -27,9 +27,9 @@ CASES = [
     print(to_string(true));
     print("|");
     var bytes:[u8]=[65,0,255];
-    let copy=to_string(bytes);
+    let snapshot=to_string(bytes);
     bytes[0]=90;
-    print(copy);
+    print(snapshot);
 }
 ''', b"-9223372036854775808|18446744073709551615|true|A\x00\xff"),
     ("literal-braces", 'func main() { print(f"left {{middle}} right"); }', b"left {middle} right"),

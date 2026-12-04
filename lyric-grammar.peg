@@ -152,7 +152,7 @@ BitAnd <- Shift ("&" Shift)*
 Shift <- Additive (("<<" / ">>") Additive)*
 Additive <- Multiplicative (("+" / "-" / "!+" / "!-") Multiplicative)*
 Multiplicative <- PrefixExpr (("*" / "/" / "%" / "!*") PrefixExpr)*
-PrefixExpr <- ("-" / "!-" / "!" / ReferencePrefix) PrefixExpr / PostfixExpr
+PrefixExpr <- ("-" / "!-" / "!" / "copy" / ReferencePrefix) PrefixExpr / PostfixExpr
 PostfixExpr <- Primary (PostfixPart)*
 PostfixPart <- GenericSuffix / CallSuffix / MemberSuffix / IndexSuffix / CastSuffix / VariantTest / "!" / "?"
 CallSuffix <- "(" (ArgumentList)? ")"
@@ -198,7 +198,7 @@ HeaderBitAnd <- HeaderShift ("&" HeaderShift)*
 HeaderShift <- HeaderAdditive (("<<" / ">>") HeaderAdditive)*
 HeaderAdditive <- HeaderMultiplicative (("+" / "-" / "!+" / "!-") HeaderMultiplicative)*
 HeaderMultiplicative <- HeaderPrefixExpr (("*" / "/" / "%" / "!*") HeaderPrefixExpr)*
-HeaderPrefixExpr <- ("-" / "!-" / "!" / ReferencePrefix) HeaderPrefixExpr / HeaderPostfixExpr
+HeaderPrefixExpr <- ("-" / "!-" / "!" / "copy" / ReferencePrefix) HeaderPrefixExpr / HeaderPostfixExpr
 HeaderPostfixExpr <- HeaderPrimary (PostfixPart)*
 HeaderPrimary <- IfExpr / MatchTypeExpr / MatchExpr / ClosureExpr / UnitExpr / TupleExpr / ParenthesizedExpr / ArrayExpr / Literal / "self" / Ident
 Pattern <- "_" / PatternLiteral / NamePattern / TuplePattern

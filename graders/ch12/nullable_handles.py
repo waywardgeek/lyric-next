@@ -69,16 +69,16 @@ CASES = [
     ('nullable-counted-empty-copy', COUNTED + '''func consume(item:Box?) {}
     func main() {
         let empty:Box?=null
-        let copy=empty
-        consume(copy)
+        let duplicate=empty
+        consume(duplicate)
         print("ok")
     }''', b'ok'),
     ('nullable-nested-counted-copy', COUNTED + """func use() {
         let empty:Box?=null
         let live:Box?=Box()
         let rows:[[Box?]]=[[empty,live],[empty]]
-        let copy=rows
-        let item=copy[0][1]!
+        let duplicate=copy rows
+        let item=duplicate[0][1]!
         print("live")
     }
     func main() { use(); print("done") }
@@ -86,7 +86,7 @@ CASES = [
     ('nullable-counted-growth-regrowth', COUNTED + """func main() {
         var rows:[Box?]=[]
         rows.resize(2)
-        let copy=rows
+        let duplicate=copy rows
         rows.truncate(0)
         rows.resize(3)
         rows.resize(0)
@@ -98,8 +98,8 @@ CASES = [
     }""", b'ok'),
     ('nullable-counted-live-copy', COUNTED + '''func use() {
         let item:Box?=Box()
-        let copy=item
-        let live=copy!
+        let duplicate=item
+        let live=duplicate!
         print("live")
     }
     func main() { use(); print("done") }

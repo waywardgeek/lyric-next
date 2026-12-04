@@ -18,7 +18,7 @@ CASES = [
     ('branch-assignment', '''func choose(flag: bool) -> string {
     let result: string
     if flag { result = "yes" } else { result = "no" }
-    return result
+    return copy result
 }
 func main() { println(choose(true)); println(choose(false)) }''', b'yes\nno\n'),
     ('nested-else-effects', '''func condition() -> bool { print("C"); return true }

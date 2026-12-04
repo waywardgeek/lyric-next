@@ -139,7 +139,7 @@ CASES.extend([
 func values() -> [f32] { return [1.5f32, 2.5f32] }
 func main() {
     let original = values()
-    var copied = original
+    var copied = copy original
     copied[0] = 9.5f32
     copied.truncate(1)
     copied.resize(2)
@@ -151,7 +151,7 @@ func main() {
     ("nested-float-array-independent-values", """
 func main() {
     let original: [[f64]] = [[1.25f64], [2.5f64]]
-    var copied = original
+    var copied = copy original
     copied[0][0] = 8.5f64
     if original[0][0] == 1.25f64 && copied[0][0] == 8.5f64 {
         println("30")
@@ -185,13 +185,13 @@ func main() {
     ('float-record-independent-values', """struct Reading { amount:f64; samples:[f32] }
 func main() {
     let original = Reading { amount:2.5f64, samples:[1.25f32] };
-    var copy = original;
-    copy.amount = 9.0f64;
-    copy.samples[0] = 8.0f32;
+    var duplicate = copy original;
+    duplicate.amount = 9.0f64;
+    duplicate.samples[0] = 8.0f32;
     assert(original.amount == 2.5f64);
     assert(original.samples[0] == 1.25f32);
-    assert(copy.amount == 9.0f64);
-    assert(copy.samples[0] == 8.0f32);
+    assert(duplicate.amount == 9.0f64);
+    assert(duplicate.samples[0] == 8.0f32);
     print("record")
 }
 """, b'record'),
@@ -256,9 +256,9 @@ CASES.extend([
 func snapshot() -> (f64, [f32]) { return (1.25f64, [2.5f32]); }
 func main() {
     let original = snapshot();
-    var copy = original;
-    copy.1[0] = 9f32;
-    if original.0 == 1.25f64 && original.1[0] == 2.5f32 && copy.1[0] == 9f32 { println("36"); }
+    var duplicate = copy original;
+    duplicate.1[0] = 9f32;
+    if original.0 == 1.25f64 && original.1[0] == 2.5f32 && duplicate.1[0] == 9f32 { println("36"); }
 }
 ''', b'36\n'),
     ('float-generator-tuple-values', r'''
@@ -274,8 +274,8 @@ func samples() -> gen (f64, [f32]) {
 func main() {
     var total: f64 = 0f64;
     for item in samples() {
-        var copy = item;
-        copy.1[0] = 99f32;
+        var duplicate = copy item;
+        duplicate.1[0] = 99f32;
         total += item.0 + (item.1[0] as f64);
     }
     if total == 7f64 { println("37"); }
@@ -286,7 +286,7 @@ func main() {
 # Cover canonical generic substitution and ordinary object/global storage.
 CASES.extend([
     ('float-generic-values', r"""
-func identity<T>(value:T)->T { return value; }
+func identity<T>(value:T)->T { return copy value; }
 func main() {
     let small=identity(1.25f32);
     let wide=identity(2.5f64);

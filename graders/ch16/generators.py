@@ -532,7 +532,7 @@ func main() {}
 
 # Array values cross both expansion boundaries as independent copies.
 CASES.append(('generator-array-copy-independence', r'''func arrays(input: [i32]) -> gen [i32] {
-    var working = input
+    var working = copy input
     yield working
     if working[0] == 1 { print("P") }
     working[0] = 2
@@ -542,7 +542,7 @@ func main() {
     var saved = [0]
     for items in arrays(source) {
         saved = items
-        var changed = items
+        var changed = copy items
         changed[0] = 9
         if items[0] == 1 { print("C") }
     }
@@ -654,9 +654,9 @@ func main() {
 }
 func main() {
     for pair in pairs(([7],true)) {
-        var copy=pair
-        copy.0[0]=9
-        if pair.0[0] == 7 && copy.0[0] == 9 { print("C") }
+        var snapshot=copy pair
+        snapshot.0[0]=9
+        if pair.0[0] == 7 && snapshot.0[0] == 9 { print("C") }
     }
     print("E")
 }

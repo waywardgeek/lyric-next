@@ -125,12 +125,12 @@ VIEW_PAIR = '''interface Pair<P,C> {
     class P {
         pub func value(self)->i32 { return 3 }
         pub func inferred(self, other:C)->i32 {
-            let copy=other
-            return copy.value()
+            let duplicate=other
+            return duplicate.value()
         }
         pub func explicit(self, other:C)->i32 {
-            let copy:P=other
-            return copy.value()
+            let duplicate:P=other
+            return duplicate.value()
         }
     }
     class C { pub func value(self)->i32 { return 7 } }

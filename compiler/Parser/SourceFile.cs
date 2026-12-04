@@ -353,7 +353,7 @@ internal sealed partial class SourceFile
 
         SyntaxNode Prefix(bool header)
         {
-            if (At("-") || At("!-") || At("!") || At("ref") || AtConstReference())
+            if (At("-") || At("!-") || At("!") || At("copy") || At("ref") || AtConstReference())
             {
                 Enter();
                 try

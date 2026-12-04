@@ -8,6 +8,23 @@ Update the language specification, the original construction chapter(s), exercis
 
 This permission is specific to work on this codebook. It does not authorize unapproved language redesign, deployment, or unrelated work.
 
+### Approved explicit-copy maintenance exception
+
+For the explicit-copy/default-borrow change, Bill approved two ownership increments
+instead of immediately rewriting every historical construction boundary. The
+first, now Chapter 24, teaches explicit recursive copying and bounded borrowing using the existing
+ownership/lifetime machinery. The second, separately deferred, addresses explicit
+transfer of named owners. Do not introduce named-owner move inference in the first.
+
+Keep the current normative specification and affected regression graders aligned
+with each implemented change. Record demonstrated construction and verification
+in the fix-it teaching, with pending redistribution labeled as spec-debt. Before
+the next whole-book reconstruction, absorb these lessons into their original
+construction points, exercises, and prerequisite order, removing contradictory
+active instructions. Earlier accepted student results remain historical evidence,
+not certification of the revised defaults. See
+[the agreed plan and evidence](explicit-copy-fixit-plan.md).
+
 
 ## Carry reconstruction feedback into the next execution
 

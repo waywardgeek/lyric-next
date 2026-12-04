@@ -325,15 +325,17 @@ POSIX wrappers, or a general C interoperability framework.
 
 ### Real POSIX one-call write
 
-`posix_write.py COMPILER [ARG ...]` is a retained independent compiler/execution
+`posix_write.py CANDIDATE_ROOT COMPILER [ARG ...]` is a retained independent compiler/execution
 check using the thin adapter in `examples/ch20/write`. See that directory's
 README for the public contract, stable case names, prerequisites, exact commands,
 and binary-safe walkthrough. It exercises real binary output, invalid descriptor,
 short write, would-block, and broken pipe in all four layouts. Debug and Release
 passed on the current host; this does not test every errno or native platform.
 The public wrapper accepts `const ref [u8]`; it and the inner native call borrow
-original storage without a Lyric array-value copy. Ordinary value parameters still
-copy. No operating-system zero-copy, write-all, retry loop, or header importer is implied.
+original storage without a Lyric array-value copy. Under the explicit-copy fix-it,
+ordinary aggregate parameters also borrow; `copy` explicitly requests independent
+aggregate storage. No operating-system zero-copy, write-all, retry loop, or header
+importer is implied.
 
 ### Read-only reference spelling (syntax increment)
 
@@ -378,7 +380,7 @@ From the repository root, with the existing SDK/runtime and host C compiler:
 
 ```sh
 python3 graders/ch20/posix_files.py \
-  /path/to/dotnet \
+  "$PWD" /path/to/dotnet \
   "$PWD/compiler/bin/Debug/net10.0/Lyric.dll"
 ```
 

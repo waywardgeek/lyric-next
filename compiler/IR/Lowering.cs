@@ -653,13 +653,13 @@ internal sealed partial class Compilation
             // here would redirect the assignment into a disposable temporary.
             // Each selection executes before the next index or assignment RHS.
             void SelectStorage(SyntaxNode node, IrNode region, IrNode? loop,
-                Action<IrNode> done, bool allowComputed = false)
+                Action<IrNode> done, bool allowComputed = false, List<IrNode>? computedOwners = null)
             {
                 work.Push(() =>
                 {
                     if (node.Kind == SyntaxKind.Group)
                     {
-                        SelectStorage(node.ChildAt(0), region, loop, done, allowComputed);
+                        SelectStorage(node.ChildAt(0), region, loop, done, allowComputed, computedOwners);
                     }
                     else if (node.Fact?.Symbol?.Kind is SymbolKind.Global or SymbolKind.Constant)
                     {
@@ -683,7 +683,7 @@ internal sealed partial class Compilation
                                     literal: selector, symbol: tuple ? null : node.Fact.Symbol);
                                 Input(selected, receiver);
                                 done(selected);
-                            }, allowComputed);
+                            }, allowComputed, computedOwners);
                             return;
                         }
                         // Snapshot the handle, not a pointer into movable class storage.
@@ -703,7 +703,23 @@ internal sealed partial class Compilation
                             {
                                 Expression(node.ChildAt(1), region, loop, index =>
                                 {
-                                    done(SelectIndex(node, region, container, index));
+                                    IrNode selected = SelectIndex(node, region, container, index);
+                                    if (allowComputed)
+                                    {
+                                        // A native read is a detached value, not managed storage
+                                        // that an ordinary aggregate parameter may borrow directly.
+                                        // Materialize before continuing through nested projections.
+                                        SemanticType type = node.Fact!.Type;
+                                        IrNode value = Add(region, ReadKind(type),
+                                            node, type, IrResult.Value);
+                                        Input(value, selected);
+                                        IrNode owner = Add(region, IrKind.Local, node,
+                                            value.Type, IrResult.Address);
+                                        Store(owner, value, node, region);
+                                        computedOwners?.Add(owner);
+                                        selected = owner;
+                                    }
+                                    done(selected);
                                 });
                             });
                         }
@@ -715,14 +731,25 @@ internal sealed partial class Compilation
                                 {
                                     done(SelectIndex(node, region, container, index));
                                 });
-                            }, allowComputed);
+                            }, allowComputed, computedOwners);
                         }
                     }
                     else if (allowComputed && node.Kind != SyntaxKind.Name)
                     {
                         // Metadata may observe computed array values. They retain
                         // their ordinary ownership; writable selection has no fallback.
-                        Expression(node, region, loop, done);
+                        Expression(node, region, loop, value =>
+                        {
+                            if (computedOwners is not null)
+                            {
+                                // A projected field borrows from this whole computed owner.
+                                IrNode owner = Add(region, IrKind.Local, node, value.Type, IrResult.Address);
+                                Store(owner, value, node, region);
+                                computedOwners.Add(owner);
+                                value = owner;
+                            }
+                            done(value);
+                        });
                     }
                     else
                     {
@@ -766,6 +793,38 @@ internal sealed partial class Compilation
             // Convert a captured value through the same library contract for both
             // interpolation and to_string. Borrowed bytes retain their local owner;
             // scalar widening and literal default options do not duplicate formatting policy.
+            // Computed arguments keep one owner in the current cleanup scope;
+            // existing storage is selected once and never copied for the borrow.
+            void BorrowArgument(SyntaxNode argument, IrNode region, IrNode? loop,
+                Action<IrNode> done, List<IrNode>? computedOwners = null)
+            {
+                SyntaxNode selected = argument;
+                while (selected.Kind == SyntaxKind.Group)
+                {
+                    selected = selected.ChildAt(0);
+                }
+                if (selected.Kind == SyntaxKind.Unary
+                    && (Text(selected) == "ref" || Text(selected) == "const"))
+                {
+                    Expression(argument, region, loop, done);
+                    return;
+                }
+                SelectStorage(argument, region, loop, value =>
+                {
+                    IrNode address = value;
+                    if (value.Result == IrResult.Value)
+                    {
+                        address = Add(region, IrKind.Local, argument, value.Type, IrResult.Address);
+                        Store(address, value, argument, region);
+                    }
+                    else if (value.Result != IrResult.Address)
+                    {
+                        address = Add(region, IrKind.AddressOf, argument, value.Type, IrResult.Address);
+                        Input(address, value);
+                    }
+                    done(address);
+                }, allowComputed: true, computedOwners: computedOwners);
+            }
             IrNode FormatCaptured(IrNode region, SyntaxNode origin, IrNode captured,
                 SemanticSymbol formatter, FormattingOptions options, SemanticType resultType)
             {
@@ -1026,10 +1085,13 @@ internal sealed partial class Compilation
                                 {
                                     Input(parts, piece);
                                 }
-                                IrNode transferredParts = Transfer(region, node, parts);
+                                // Keep the pieces owned by this scope while the joiner borrows them.
+                                IrNode partsStorage = Add(region, IrKind.Local, node,
+                                    parts.Type, IrResult.Address);
+                                Store(partsStorage, parts, node, region);
                                 IrNode joined = Add(region, IrKind.Call, node,
                                     fact.Type, IrResult.Value, symbol: fact.Symbol);
-                                Input(joined, transferredParts);
+                                Input(joined, partsStorage);
                                 done(joined);
                             }
                             work.Push(CaptureNext);
@@ -1060,6 +1122,23 @@ internal sealed partial class Compilation
                             done(load);
                             return;
                         case SyntaxKind.Member:
+                            if (fact.Type.Kind == SemanticTypeKind.Scalar
+                                && fact.Type.ArrayDepth == 0
+                                            && (node.ChildAt(0).Fact!.Type.Kind == SemanticTypeKind.Tuple
+                                    || node.ChildAt(0).Fact!.Type.Declaration?.Kind == SymbolKind.Struct))
+                            {
+                                // Select inline storage rather than copying unrelated
+                                // aggregate fields. Computed receivers stay owned until
+                                // the selected scalar has been read.
+                                SelectStorage(node, region, loop, selected =>
+                                {
+                                    IrNode value = Add(region, ReadKind(fact.Type),
+                                        node, fact.Type, IrResult.Value);
+                                    Input(value, selected);
+                                    done(value);
+                                }, allowComputed: true);
+                                return;
+                            }
                             if (fact.Symbol?.Kind == SymbolKind.MemberNamespace)
                             {
                                 // Namespace placement has no runtime representation.
@@ -1107,6 +1186,21 @@ internal sealed partial class Compilation
                             });
                             return;
                         case SyntaxKind.Index:
+                            if (fact.Type.Kind == SemanticTypeKind.Scalar
+                                && fact.Type.ArrayDepth == 0
+                                && node.ChildAt(0).Fact!.Type.Kind != SemanticTypeKind.NativePointer)
+                            {
+                                // Reading one scalar needs the selected storage, not an
+                                // independently owned snapshot of the entire container.
+                                SelectStorage(node, region, loop, selected =>
+                                {
+                                    IrNode value = Add(region, ReadKind(fact.Type),
+                                        node, fact.Type, IrResult.Value);
+                                    Input(value, selected);
+                                    done(value);
+                                }, allowComputed: true);
+                                return;
+                            }
                             Expression(node.ChildAt(0), region, loop, container =>
                             {
                                 Expression(node.ChildAt(1), region, loop, index =>
@@ -1709,13 +1803,14 @@ internal sealed partial class Compilation
                             }
                             if (fact.Symbol?.Builtin == BuiltinKind.Length)
                             {
-                                Expression(node.ChildAt(1), region, loop, value =>
+                                // Read the descriptor without copying its backing storage.
+                                SelectStorage(node.ChildAt(1), region, loop, value =>
                                 {
                                     IrNode length = Add(region, IrKind.ArrayLength, node,
                                         fact.Type, IrResult.Value);
                                     Input(length, value);
                                     done(length);
-                                });
+                                }, allowComputed: true);
                                 return;
                             }
                             if (fact.Symbol?.Builtin == BuiltinKind.Capacity)
@@ -1742,6 +1837,12 @@ internal sealed partial class Compilation
                                 Unsupported(node);
                             }
                             break;
+                        case SyntaxKind.Unary when Text(node) == "copy":
+                            // Value evaluation already recursively copies aggregate
+                            // storage reads and owns fresh computed results. Do not
+                            // add a second copy around that owned result.
+                            Expression(node.ChildAt(0), region, loop, done);
+                            return;
                         case SyntaxKind.Unary when Text(node) is "ref" or "const":
                             SelectStorage(node.ChildAt(0), region, loop, selected =>
                             {
@@ -1780,6 +1881,7 @@ internal sealed partial class Compilation
                         count += 1;
                     }
                     IrNode[] arguments = new IrNode[count];
+                    List<IrNode> computedArgumentOwners = new();
                     // Push continuations in reverse so children execute left to
                     // right. Each result is a snapshot, never a deferred C read.
                     work.Push(() =>
@@ -1882,6 +1984,16 @@ internal sealed partial class Compilation
                         if (target is not null && target.Builtin == BuiltinKind.None)
                         {
                             ReleaseBorrowedArguments(region, node, target, arguments);
+                        // Fresh owners are call-bounded; named storage is absent here.
+                        for (int ownerIndex = computedArgumentOwners.Count - 1; ownerIndex >= 0; ownerIndex -= 1)
+                        {
+                            IrNode owner = computedArgumentOwners[ownerIndex];
+                            if (Owned(owner.Type))
+                            {
+                                IrNode release = Add(region, DropKind(owner.Type!), node, owner.Type);
+                                Input(release, owner);
+                            }
+                        }
                         }
                         done(operation);
                     });
@@ -1897,7 +2009,11 @@ internal sealed partial class Compilation
                         }
                         SemanticSymbol? parameter = node.Kind == SyntaxKind.Call
                                 ? node.Fact!.Symbol!.FunctionScope!.ParameterAt(slot) : null;
-                            if (parameter is not null && parameter.IsForeignByteBuffer() && !parameter.IsReference)
+                            if (parameter is not null && parameter.IsReference)
+                            {
+                                BorrowArgument(child, region, loop, captured => arguments[slot] = captured, computedArgumentOwners);
+                            }
+                            else if (parameter is not null && parameter.IsForeignByteBuffer() && !parameter.IsReference)
                             {
                                 // Observe storage without making an ordinary array value copy.
                                 SelectStorage(child, region, loop,
@@ -1918,6 +2034,7 @@ internal sealed partial class Compilation
                 bool constructing = target.Name == nominal.Name;
                 int count = target.FunctionScope!.ParameterCount();
                 IrNode[] arguments = new IrNode[count];
+                    List<IrNode> computedArgumentOwners = new();
                 work.Push(() =>
                 {
                     for (int a = 1; a < count; a += 1)
@@ -1953,12 +2070,30 @@ internal sealed partial class Compilation
                     {
                         ReleaseBorrowedArguments(region, node, target, arguments);
                     }
+                    // Constructor arguments have the same call-bounded lifetime as
+                    // method arguments. The new receiver is not one of these owners.
+                    for (int ownerIndex = computedArgumentOwners.Count - 1; ownerIndex >= 0; ownerIndex -= 1)
+                    {
+                        IrNode owner = computedArgumentOwners[ownerIndex];
+                        if (Owned(owner.Type))
+                        {
+                            IrNode release = Add(region, DropKind(owner.Type!), node, owner.Type);
+                            Input(release, owner);
+                        }
+                    }
                     done(constructing ? arguments[0] : call);
                 });
                 for (int a = count - 1; a >= 1; a -= 1)
                 {
                     int slot = a;
-                    Expression(node.ChildAt(a), region, loop, value => arguments[slot] = value);
+                    if (target.FunctionScope.ParameterAt(a).IsReference)
+                    {
+                        BorrowArgument(node.ChildAt(a), region, loop, value => arguments[slot] = value, computedArgumentOwners);
+                    }
+                    else
+                    {
+                        Expression(node.ChildAt(a), region, loop, value => arguments[slot] = value);
+                    }
                 }
                 if (!constructing)
                 {
@@ -2275,21 +2410,46 @@ internal sealed partial class Compilation
                         }
                         else
                         {
-                            Expression(node.ChildAt(next), region, loop, value =>
+                            SyntaxNode initializer = node.ChildAt(next);
+                            if (symbol.IsReference
+                                && !(initializer.Kind == SyntaxKind.Unary
+                                    && Text(initializer) is "ref" or "const"))
                             {
-                                IrNode local = Add(region,
-                                    symbol.IsReference ? IrKind.Borrow : IrKind.Local,
-                                    node, symbol.Type, IrResult.Address, symbol: symbol);
-                                storage.Add(symbol, local);
-                                if (symbol.IsReference)
+                                // Default aliases select the original storage,
+                                // never a temporary copied by value evaluation.
+                                SelectStorage(initializer, region, loop, selected =>
                                 {
-                                    Input(local, value);
-                                }
-                                else
+                                    if (selected.Result == IrResult.Place)
+                                    {
+                                        IrNode address = Add(region, IrKind.AddressOf,
+                                            initializer, selected.Type, IrResult.Address);
+                                        Input(address, selected);
+                                        selected = address;
+                                    }
+                                    IrNode local = Add(region, IrKind.Borrow, node,
+                                        symbol.Type, IrResult.Address, symbol: symbol);
+                                    storage.Add(symbol, local);
+                                    Input(local, selected);
+                                });
+                            }
+                            else
+                            {
+                                Expression(initializer, region, loop, value =>
                                 {
-                                    Store(local, value, node, region);
-                                }
-                            });
+                                    IrNode local = Add(region,
+                                        symbol.IsReference ? IrKind.Borrow : IrKind.Local,
+                                        node, symbol.Type, IrResult.Address, symbol: symbol);
+                                    storage.Add(symbol, local);
+                                    if (symbol.IsReference)
+                                    {
+                                        Input(local, value);
+                                    }
+                                    else
+                                    {
+                                        Store(local, value, node, region);
+                                    }
+                                });
+                            }
                         }
                         return;
                     case SyntaxKind.Assignment:
@@ -2368,13 +2528,34 @@ internal sealed partial class Compilation
                         {
                             SyntaxNode argument = call.ChildAt(index);
                             SemanticSymbol parameter = expansion.Declaration.FunctionScope!.ParameterAt(index - 1);
-                            work.Push(() => Expression(argument, producerRegion, loop, value =>
+                            Action<IrNode> capture = value =>
                             {
-                                IrNode local = Add(producerRegion, IrKind.Local, argument, parameter.Type,
-                                    IrResult.Address, symbol: parameter);
+                                IrNode local = Add(producerRegion,
+                                    parameter.IsReference ? IrKind.Borrow : IrKind.Local,
+                                    argument, parameter.Type, IrResult.Address, symbol: parameter);
                                 storage.Add(parameter, local);
-                                Store(local, value, argument, producerRegion);
-                            }));
+                                if (parameter.IsReference)
+                                {
+                                    // Store the captured address, not an owned
+                                    // aggregate copy. The caller keeps ownership.
+                                    Input(local, value);
+                                }
+                                else
+                                {
+                                    Store(local, value, argument, producerRegion);
+                                }
+                            };
+                            work.Push(() =>
+                            {
+                                if (parameter.IsReference)
+                                {
+                                    BorrowArgument(argument, producerRegion, loop, capture);
+                                }
+                                else
+                                {
+                                    Expression(argument, producerRegion, loop, capture);
+                                }
+                            });
                         }
                         return;
                     case SyntaxKind.Yield:

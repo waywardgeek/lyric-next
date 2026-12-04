@@ -53,11 +53,11 @@ func main() {
 ''',
     'owned-copy-control': PREFIX + '''
 func main() {
-    var copy = rows
-    copy[0].bytes[1] = 90u8
+    var duplicate = copy rows
+    duplicate[0].bytes[1] = 90u8
     let byte = const ref rows[0].bytes[1]
     assert(byte == 66u8)
-    assert(copy[0].bytes[1] == 90u8)
+    assert(duplicate[0].bytes[1] == 90u8)
 }
 ''',
 }

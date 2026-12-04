@@ -80,7 +80,7 @@ def main():
             destruction = 'c.destroy();' if policy == 'ordinary' else ''
             array_work = ''
             if policy == 'counted-array':
-                array_work = ('var a=[[c]]; let b=a; a[0].push(c); '
+                array_work = ('var a=[[c]]; let b=copy a; a[0].push(c); '
                               'a[0][0]=c; a.resize(0u64); let snapshot=b[0][0].a;')
             for layout in ('aos', 'soa'):
                 for optimization in ('-O0', '-O2'):

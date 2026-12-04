@@ -54,13 +54,13 @@ CASES = [
         print("after")'''), b"liveafterNdone"),
     ("owning-array-copy", helper('''
         var original=[self.first!]
-        let copied=original
+        let copied=copy original
         original=[]
         self.remove(copied[0])
         print("after")'''), b"liveafterNdone"),
     ("owning-tuple-copy", helper('''
         var original:(C?,i32)=(self.first,1)
-        let copied=original
+        let copied=copy original
         original=(null,2)
         self.remove(copied.0!)
         print("after")'''), b"liveafterNdone"),
@@ -78,7 +78,7 @@ for name, annotation, literal, selection in (
         self.remove({selection})
         print("after")''')
     source = source.replace("        first: C?",
-        f"        func roundtrip(self, values:{annotation})->{annotation} {{ return values }}\n"
+        f"        func roundtrip(self, values:{annotation})->{annotation} {{ return copy values }}\n"
         + "        first: C?", 1)
     CASES.append((name, source, b"liveafterNdone"))
 

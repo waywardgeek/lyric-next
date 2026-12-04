@@ -17,7 +17,8 @@ POSITIVE = [
     ("immutable-array", """
 func first(bytes:const ref [u8])->u8 { return bytes[0]; }
 func exercise()->u8 {
-    let bytes:[u8] = [65];
+    let storage:[u8] = [65];
+    let bytes = const ref storage;
     return first(const ref bytes);
 }
 """),
@@ -45,7 +46,8 @@ POSITIVE.append(("immutable-field", """
 struct Input { bytes:[u8] }
 func first(bytes:const ref [u8])->u8 { return bytes[0] }
 func f()->u8 {
-    let input = Input { bytes:[65] };
+    let storage = Input { bytes:[65] };
+    let input = const ref storage;
     return first(ref input.bytes);
 }
 """))
@@ -64,7 +66,7 @@ NEGATIVE = {
         "func f()->u8 { var bytes:[u8] = [7]; return use(ref bytes[0], grow(ref bytes)) }", "LYC326"),
     "immutable-to-writable": (
         "func sink(bytes:ref [u8]) {}\n"
-        "func f() { let bytes:[u8] = [7]; sink(ref bytes) }", "LYC308"),
+        "func f() { let storage:[u8] = [7]; let bytes = const ref storage; sink(ref bytes) }", "LYC308"),
     "element-write": ("func f(bytes:const ref [u8]) { bytes[0] = 7 }", "LYC308"),
     "resize": ("func f(bytes:const ref [u8]) { bytes.resize(2) }", "LYC308"),
     "derived-writable-alias": (
@@ -83,7 +85,7 @@ NEGATIVE = {
 
 
 
-# Const references observe original storage; ordinary values remain snapshots.
+# Const references observe original storage; explicit copies remain snapshots.
 NATIVE = """
 #include "lyric_native.h"
 int32_t const_alias(const uint8_t *view, uint64_t view_count,
@@ -112,7 +114,7 @@ func snapshot(value:[u8], writable:ref [u8])->u8 {
 func main() {
     var bytes:[u8] = [65];
     if observe(ref bytes, ref bytes) != 91 { println("bad borrow"); }
-    if snapshot(bytes, ref bytes) != 91 { println("bad snapshot"); }
+    if snapshot(copy bytes, ref bytes) != 91 { println("bad snapshot"); }
     if bytes[0] != 42 { println("bad write"); }
     if inspect(ref bytes[0]) != 42 { println("bad generic"); }
     if native_view(ref bytes, ref bytes) != 1 { println("bad native borrow"); }

@@ -19,7 +19,7 @@ for source_result in (False, True):
         source_type = "Result<i32>" if source_result else "Status"
         target_type = "Result<bool>" if target_result else "Status"
         success = "Result<i32>.Ok(7)" if source_result else "Status.ok()"
-        failure = "Result<i32>.Err(error)" if source_result else "error"
+        failure = "Result<i32>.Err(error)" if source_result else "copy error"
         target_success = "Result<bool>.Ok(true)" if target_result else "Status.ok()"
         consume = "let value = produce(fail)?\n    assert(value == 7)" if source_result else "produce(fail)?"
         check = '''

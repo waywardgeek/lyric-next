@@ -19,17 +19,17 @@ CASES = [
     ('byte-string-alias', 'func main() { let a: [u8] = "ok"; if len(a) == 2 && a[0] == 111u8 { print(a) } }', b'ok'),
     ('nested-literal', 'func main() { let a = [[1, 2], [3]]; if len(a) == 2 && len(a[0]) == 2 && a[1][0] == 3 { print("ok") } }', b'ok'),
     ('array-return', 'func values() -> [i32] { return [4, 5] }; func main() { let a = values(); if a[1] == 5 { print("ok") } }', b'ok'),
-    ('copy-independent', 'func main() { let a = [1, 2]; var b = a; b[0] = 9; if a[0] == 1 && b[0] == 9 { print("ok") } }', b'ok'),
-    ('nested-copy-independent', 'func main() { let a = [[1]]; var b = a; b[0][0] = 9; if a[0][0] == 1 && b[0][0] == 9 { print("ok") } }', b'ok'),
+    ('copy-independent', 'func main() { let a = [1, 2]; var b = copy a; b[0] = 9; if a[0] == 1 && b[0] == 9 { print("ok") } }', b'ok'),
+    ('nested-copy-independent', 'func main() { let a = [[1]]; var b = copy a; b[0][0] = 9; if a[0][0] == 1 && b[0][0] == 9 { print("ok") } }', b'ok'),
 ]
 # Ownership crosses real calls and control flow, not just straight-line bindings.
 CASES += [
-    ('parameter-copy', 'func changed(a: [[i32]]) -> [[i32]] { var b = a; b[0][0] = 9; return b }; func main() { let a = [[1]]; let b = changed(a); if a[0][0] == 1 && b[0][0] == 9 { print("ok") } }', b'ok'),
-    ('nested-replacement', 'func main() { let a = [[1], [2]]; var b = a; b[0] = [9, 8]; if a[0][0] == 1 && len(b[0]) == 2u64 && b[0][1] == 8 { print("ok") } }', b'ok'),
+    ('parameter-copy', 'func changed(a: [[i32]]) -> [[i32]] { var b = copy a; b[0][0] = 9; return copy b }; func main() { let a = [[1]]; let b = changed(a); if a[0][0] == 1 && b[0][0] == 9 { print("ok") } }', b'ok'),
+    ('nested-replacement', 'func main() { let a = [[1], [2]]; var b = copy a; b[0] = [9, 8]; if a[0][0] == 1 && len(b[0]) == 2u64 && b[0][1] == 8 { print("ok") } }', b'ok'),
     ('self-assignment', 'func main() { var a = [[1]]; a = a; a[0] = a[0]; if a[0][0] == 1 { print("ok") } }', b'ok'),
-    ('string-copy', 'func main() { let a = "ok"; var b = a; b[0] = 110u8; print(a); print(b) }', b'oknk'),
-    ('conditional-array', 'func pick(b: bool) -> [[i32]] { let a: [[i32]] = if b { [[1]] } else { [[2]] }; return a }; func main() { if pick(true)[0][0] == 1 && pick(false)[0][0] == 2 { print("ok") } }', b'ok'),
-    ('early-return-array', 'func pick(b: bool) -> [i32] { let a = [1]; if b { let other = [2]; return other }; return a }; func main() { if pick(true)[0] == 2 && pick(false)[0] == 1 { print("ok") } }', b'ok'),
+    ('string-copy', 'func main() { let a = "ok"; var b = copy a; b[0] = 110u8; print(a); print(b) }', b'oknk'),
+    ('conditional-array', 'func pick(b: bool) -> [[i32]] { let a: [[i32]] = if b { [[1]] } else { [[2]] }; return copy a }; func main() { if pick(true)[0][0] == 1 && pick(false)[0][0] == 2 { print("ok") } }', b'ok'),
+    ('early-return-array', 'func pick(b: bool) -> [i32] { let a = [1]; if b { let other = [2]; return copy other }; return copy a }; func main() { if pick(true)[0] == 2 && pick(false)[0] == 1 { print("ok") } }', b'ok'),
     ('loop-array-exits', 'func main() { var i = 0; while i < 100 { let a = [[i]]; i += 1; if i < 99 { continue }; if a[0][0] == 99 { break } }; if i == 100 { print("ok") } }', b'ok'),
     ('short-circuit-array', 'func yes(a: [i32]) -> bool { return a[0] == 1 }; func main() { if false && yes([1]) { print("bad") }; if true && yes([1]) { print("ok") } }', b'ok'),
     ('array-element-order', 'func first() -> i32 { print("A"); return 1 }; func second() -> i32 { print("B"); return 2 }; func main() { let a = [first(), second()]; if a[0] == 1 && a[1] == 2 { print("ok") } }', b'ABok'),
@@ -49,13 +49,13 @@ CASES += [
     ('descriptor-stable-during-argument', 'func main() { var a = [1]; a.push(if true { a.resize(2u64); 3 } else { 4 }); if len(a) == 3u64 && a[0] == 1 && a[1] == 0 && a[2] == 3 { print("ok") } }', b'ok'),
     ('push-self-value', 'func main() { var a = [[1]]; a.push(a[0]); a[0][0] = 9; if a[1][0] == 1 { print("ok") } }', b'ok'),
 ]
-# Fixed storage aliases are nonowning; ordinary reads still copy values.
+# Fixed storage aliases are nonowning; explicit copy produces independent values.
 CASES += [
     ('ref-scalar-parameter', 'func increment(x: ref i32) { x += 1 }; func main() { var n = 1; increment(ref n); if n == 2 { print("ok") } }', b'ok'),
     ('ref-fixed-alias', 'func main() { var n = 1; let slot = ref n; slot = 2; let snapshot = slot; let alias = ref slot; alias += 1; if n == 3 && snapshot == 2 { print("ok") } }', b'ok'),
     ('ref-forward-helper', 'func increment(x: ref i32) { x += 1 }; func forward(x: ref i32) { increment(ref x) }; func main() { var n = 1; let slot = ref n; forward(ref slot); if n == 2 { print("ok") } }', b'ok'),
     ('ref-array-growth', 'func grow(a: ref [i32]) { a.push(2) }; func main() { var a = [1]; grow(ref a); if len(a) == 2u64 && a[1] == 2 { print("ok") } }', b'ok'),
-    ('ref-array-value-copy', 'func snapshot(a: ref [[i32]]) -> [[i32]] { return a }; func main() { var a = [[1]]; var b = snapshot(ref a); b[0][0] = 9; if a[0][0] == 1 && b[0][0] == 9 { print("ok") } }', b'ok'),
+    ('ref-array-value-copy', 'func snapshot(a: ref [[i32]]) -> [[i32]] { return copy a }; func main() { var a = [[1]]; var b = snapshot(ref a); b[0][0] = 9; if a[0][0] == 1 && b[0][0] == 9 { print("ok") } }', b'ok'),
     ('ref-descriptor-survives-growth', 'func main() { var a = [1]; let alias = ref a; alias.push(2); a.push(3); if len(alias) == 3u64 && alias[2] == 3 { print("ok") } }', b'ok'),
     ('ref-element-last-use', 'func main() { var a = [1]; let slot = ref a[0]; slot = 7; a.push(2); if a[0] == 7 && a[1] == 2 { print("ok") } }', b'ok'),
     ('ref-nonexclusive-scalar', 'func write(x: ref i32, y: ref i32) { x = 7; y += 1 }; func main() { var a = [1]; write(ref a[0], ref a[0]); if a[0] == 8 { print("ok") } }', b'ok'),
@@ -122,10 +122,10 @@ for name, source, anchor, diagnostic in [
     ('ref-no-widening', 'func change(x: ref i64) { x = 2i64 }; func main() { var n = 1; change(ref n) }', 'ref n', 'LYC325: Reference storage type must match exactly.'),
     ('ref-no-var-alias', 'func main() { var n = 1; var slot = ref n }', 'slot', 'LYC325: A reference local requires let and a reference initializer.'),
     ('length-no-narrow', 'func main() { let n: i32 = len([1]) }', 'len', 'LYC304: Expected i32, got u64.'),
-    ('immutable-element', 'func main() { let a = [1]; a[0] = 2 }', 'a[0]', "LYC308: Cannot modify immutable binding 'a'."),
-    ('immutable-nested', 'func main() { let a = [[1]]; a[0][0] = 2 }', 'a[0]', "LYC308: Cannot modify immutable binding 'a'."),
+    ('immutable-element', 'func main() { let owner = [1]; let a = const ref owner; a[0] = 2 }', 'a[0]', "LYC308: Cannot modify immutable binding 'a'."),
+    ('immutable-nested', 'func main() { let owner = [[1]]; let a = const ref owner; a[0][0] = 2 }', 'a[0]', "LYC308: Cannot modify immutable binding 'a'."),
     ('noninteger-index', 'func main() { let a = [1]; let b = a[true] }', 'true', 'LYC322: Array index must be an integer.'),
-    ('immutable-growth', 'func main() { let a = [1]; a.push(2) }', 'a.push', "LYC308: Cannot modify immutable binding 'a'."),
+    ('immutable-growth', 'func main() { let owner = [1]; let a = const ref owner; a.push(2) }', 'a.push', "LYC308: Cannot modify immutable binding 'a'."),
     ('signed-growth-count', 'func main() { var a = [1]; a.resize(2i32) }', '2i32', 'LYC304: Expected u64, got i32.'),
     ('nested-receiver-invalidation', 'func main() { var a = [[1]]; a[0].push(if true { a.resize(0u64); 2 } else { 3 }) }', 'a.resize', 'LYC324: Cannot modify an array while its storage is selected.'),
     ('indexed-store-invalidation', 'func main() { var a = [1]; a[0] = if true { a.resize(0u64); 2 } else { 3 } }', 'a.resize', 'LYC324: Cannot modify an array while its storage is selected.'),
@@ -172,14 +172,14 @@ for storage_kind, setup, selected in [
 # Capacity is observed on the selected descriptor, not an independent copy.
 CASES += [
     ('capacity-reserved-empty', 'func main() { var a: [i32] = []; a.reserve(100u64); assert(len(a) == 0u64 && capacity(a) >= 100u64); print("ok") }', b'ok'),
-    ('capacity-copy-tight', 'func main() { var a = [1, 2]; a.reserve(100u64); let b = a; assert(capacity(a) >= 100u64 && capacity(b) == 2u64); print("ok") }', b'ok'),
-    ('capacity-empty-copy', 'func main() { var a: [i32] = []; a.reserve(100u64); let b = a; assert(capacity(b) == 0u64 && capacity(a) >= 100u64); print("ok") }', b'ok'),
+    ('capacity-copy-tight', 'func main() { var a = [1, 2]; a.reserve(100u64); let b = copy a; assert(capacity(a) >= 100u64 && capacity(b) == 2u64); print("ok") }', b'ok'),
+    ('capacity-empty-copy', 'func main() { var a: [i32] = []; a.reserve(100u64); let b = copy a; assert(capacity(b) == 0u64 && capacity(a) >= 100u64); print("ok") }', b'ok'),
     ('capacity-resize-zero', 'func main() { var a = [1]; a.reserve(100u64); a.resize(0u64); assert(len(a) == 0u64 && capacity(a) == 0u64); print("ok") }', b'ok'),
     ('capacity-empty-release', 'func main() { var a: [i32] = []; a.reserve(100u64); a.resize(0u64); a.push(7); assert(len(a) == 1u64 && a[0] == 7 && capacity(a) < 100u64); print("ok") }', b'ok'),
     ('capacity-truncate-retains', 'func main() { var a = [1]; a.reserve(100u64); a.truncate(0u64); assert(len(a) == 0u64 && capacity(a) >= 100u64); print("ok") }', b'ok'),
     ('capacity-ref-alias', 'func main() { var a = [1]; let r = ref a; r.reserve(100u64); assert(capacity((r)) >= 100u64); print("ok") }', b'ok'),
     ('capacity-nested', 'func main() { var a = [[1]]; a[0].reserve(100u64); assert(capacity(a[0]) >= 100u64); print("ok") }', b'ok'),
-    ('capacity-value-parameter', 'func size(a: [i32]) -> u64 { return capacity(a) }; func main() { var a = [1]; a.reserve(100u64); assert(size(a) == 1u64 && capacity(a) >= 100u64); print("ok") }', b'ok'),
+    ('capacity-value-parameter', 'func size(a: [i32]) -> u64 { return capacity(a) }; func main() { var a = [1]; a.reserve(100u64); assert(size(copy a) == 1u64 && capacity(a) >= 100u64); print("ok") }', b'ok'),
 ]
 
 # A later index must not invalidate an already-selected nested descriptor.

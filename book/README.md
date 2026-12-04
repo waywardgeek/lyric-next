@@ -6,7 +6,33 @@ This book is being developed with the implementation, not reconstructed after a 
 
 Authoring collaboration follows the [recorded agreements](notes/authoring.md).
 
+## Current Chapter 24 boundary
+
+[Chapter 24 — Explicit Copies and Default Borrowing](chapter-24.md) introduces
+bounded, fixed-target borrowing for existing aggregate storage in ordinary local
+bindings and parameters. Independent aggregate copying requires `copy`; fresh
+aggregate owners remain owned and writable. Named aggregate returns and
+whole-global replacements require explicit copying. Named-owner `move` remains a
+separate, deferred increment.
+
+The reference checks and one code and text review are complete at their recorded
+scope. The isolated student trial was stopped at Bill's direction and is not a
+reconstruction pass. Bill has accepted Chapter 24 and its walkthrough and authorized the scoped local
+chapter commit. See the
+[development record](notes/explicit-copy-fixit-plan.md) for exact evidence,
+including targeted checks after the final native-argument correction.
+
+Chapters 0–23 retain their accepted historical construction sequence. Their earlier
+implicit-copy guidance has not yet been absorbed into a revised sequence, and
+historical passes do not certify the changed defaults. Before another whole-book
+reconstruction, integrate Chapter 24's rules at their original teaching points and
+exercises. The [current specification](../lyric-language-spec.md) and
+[public grader contract](../graders/fixit-copy/README.md) state the current behavior
+and executable checks.
+
 ## Current drafts
+
+- [Chapter 24 — Explicit Copies and Default Borrowing](chapter-24.md): reference implementation and both reviews complete; isolated student trial stopped at Bill's direction. Chapter and walkthrough accepted by Bill; scoped local commit authorized.
 
 - [Chapter 21 — Real floating-point values](chapter-21.md): accepted by Bill, including the walkthrough, and committed locally as `76165cc78b9c0f332965a1316d6ad9511a1b1b`. See the [development record](notes/ch21-development.md) for reconstruction and later refinement evidence.
 - [Chapter 22 — Typed byte-string formatting](chapter-22.md): reference focused and retained checks, one code review, one text review, and one clarification- and setup-assisted student reconstruction are complete. The student is stopped; its candidate has not replaced the reference. Agent-run walkthroughs and final print checks passed. Bill approved Chapter 22 and its walkthrough and authorized the scoped completion commit. Chapter 23 supplies static constant data and float-bit prerequisites; float formatting remains deferred to a separate integration chapter. See the [development record](notes/ch22-development.md) for corrections and verification limits.

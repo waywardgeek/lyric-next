@@ -10,8 +10,8 @@ CASES = [
     ('array-for-value-strings', '''func main() {
     var texts = ["ab", "cd"]
     for text in texts {
-        var copy = text
-        copy[0] = 120u8
+        var duplicate = copy text
+        duplicate[0] = 120u8
         print(text)
     }
     print(texts[0])
@@ -107,10 +107,10 @@ CASES += [
 # Never execute this source: another iteration needs the original backing storage.
 NEGATIVE_CASES = [
     ('array-for-indexed-binding-unsupported', 'func main() { var numbers=[1i32]; for index, item in numbers {} }', 'LYC306'),
-    ('array-for-ref-immutable', 'func main() { let values=[1i32]; for ref item in values { item=2i32 } }', 'LYC308'),
+    ('array-for-ref-immutable', 'func main() { let owner=[1i32]; let values=const ref owner; for ref item in values { item=2i32 } }', 'LYC308'),
     ('array-for-ref-temporary', 'func main() { for ref item in [1i32] { item=2i32 } }', 'LYC306'),
     ('array-for-copy-immutable', 'func main() { var values=[1i32]; for item in values { item=2i32 } }', 'LYC308'),
-    ('array-for-zero-iteration-assignment', 'func main() { var values:[i32]=[]; let result:i32; for item in values { result=item; break }; let copy=result }', 'LYC307'),
+    ('array-for-zero-iteration-assignment', 'func main() { var values:[i32]=[]; let result:i32; for item in values { result=item; break }; let snapshot=result }', 'LYC307'),
     ('array-for-repeated-immutable-write', 'func main() { var values=[1i32,2i32]; let result:i32; for item in values { result=item } }', 'LYC314'),
     ('array-for-enclosing-loop-immutable-write', 'func main() { var values=[1i32]; let result:i32; var index=0i32; while index<2i32 { for item in values { result=item; break }; index+=1i32 } }', 'LYC314'),
     ('array-for-backing-invalidation', """func inspect() {

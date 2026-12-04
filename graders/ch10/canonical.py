@@ -257,9 +257,9 @@ def main():
         for i in range(100))
     cases = [
         ('canonical-scalars', 'func one(x:i32)->i32 { return x }; func two(x:i32)->i32 { return x }; func wide(x:u8)->u64 { return x }', {'i32', 'u8', 'u64'}),
-        ('canonical-arrays', 'func one(x:[[i32]])->[[i32]] { return x }; func two(x:[i32])->[i32] { return x }', {'i32', '[i32]', '[[i32]]'}),
+        ('canonical-arrays', 'func one(x:[[i32]])->[[i32]] { return copy x }; func two(x:[i32])->[i32] { return copy x }', {'i32', '[i32]', '[[i32]]'}),
         ('canonical-nominal-growth', classes, {f'C{i}' for i in range(100)}),
-        ('canonical-tuples', 'func one(x:(i32,i32))->(i32,i32) { return x }; func two(x:((bool,i32),(i32,bool)))->((bool,i32),(i32,bool)) { return x }', {'(i32, i32)', '(bool, i32)', '(i32, bool)', '((bool, i32), (i32, bool))'}),
+        ('canonical-tuples', 'func one(x:(i32,i32))->(i32,i32) { return copy x }; func two(x:((bool,i32),(i32,bool)))->((bool,i32),(i32,bool)) { return copy x }', {'(i32, i32)', '(bool, i32)', '(i32, bool)', '((bool, i32), (i32, bool))'}),
     ]
     with tempfile.TemporaryDirectory(prefix='lyric-ch10-') as directory:
         path = Path(directory) / 'case.ly'

@@ -6,7 +6,7 @@
   },
   {
     "id": "matchtype-structural-arm-bindings",
-    "source": "func classify<T>(value:T)->i32 {\n    matchtype<U> value {\n        (U,) => { let copy:U=value.0; return 1 }\n        [U] => { let copy:U=value[0]; return 2 }\n        _ => { return 3 }\n    }\n}\nfunc main() { assert(classify((true,))==1); assert(classify([7])==2); assert(classify(false)==3); print(\"ok\") }\n",
+    "source": "func classify<T>(value:T)->i32 {\n    matchtype<U> value {\n        (U,) => { let element:U=value.0; return 1 }\n        [U] => { let element:U=value[0]; return 2 }\n        _ => { return 3 }\n    }\n}\nfunc main() { assert(classify((true,))==1); assert(classify([7])==2); assert(classify(false)==3); print(\"ok\") }\n",
     "accept": true
   },
   {

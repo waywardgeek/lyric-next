@@ -13,8 +13,8 @@ from tuples import main
 CASES = [
     ('typeof-uninitialized', '''func main() {
     var original:i32
-    let copy:typeof(original)=7
-    assert(copy==7)
+    let duplicate:typeof(original)=7
+    assert(duplicate==7)
     print("ok")
 }
 ''', b'ok'),
@@ -22,8 +22,8 @@ CASES = [
 func main() { let value:typeof(noisy())=3; assert(value==3); print("ok") }
 ''', b'ok'),
     ('typeof-dependent-body', '''func identity<T>(value:T)->T {
-    let copy:typeof(value)=value
-    return copy
+    let duplicate:typeof(value)=value
+    return duplicate
 }
 func main() { assert(identity(7)==7); assert(identity(true)); print("ok") }
 ''', b'ok'),
@@ -43,7 +43,7 @@ NEGATIVE_CASES = [
     # The query grants no initialization to a subsequent real read.
     ('typeof-does-not-initialize', '''func main() {
     var original:i32
-    let copy:typeof(original)=7
+    let duplicate:typeof(original)=7
     print(original)
 }
 ''', 'LYC307'),

@@ -20,7 +20,7 @@ struct Borrowed { target:ref i32 }
 struct Wrapper { inner:Borrowed=Borrowed { target:ref Box().n } }
 func main() {
     let holder=Wrapper {}
-    let copied=holder
+    let copied=copy holder
     assert(copied.inner.target==7)
     print("ok")
 }
@@ -34,7 +34,7 @@ func main() {
 struct Borrowed { target:ref i32=ref Box().n }
 func main() {
     let holder=Borrowed {}
-    let copied=holder
+    let copied=copy holder
     assert(copied.target==7)
     print("ok")
 }
@@ -48,7 +48,7 @@ func readDepth(link:Link, depth:i32)->i32 {
 }
 func main() { print("ok") }
 ''', b'ok'),
-    # A value copy isolates wrapper fields, not the referenced holder's storage.
+    # An ordinary parameter borrows the wrapper; holder assignment writes through.
     ('borrow-struct-value-parameter-write-through', '''struct Borrowed { target:ref i32 }
 struct Wrapper { holder:ref Borrowed }
 func replace(wrapper:Wrapper, replacement:Borrowed) { wrapper.holder=replacement }
@@ -67,7 +67,7 @@ func main() {
 func main() {
     var number=7
     let holder=Borrowed { target:ref number }
-    let copied=holder
+    let copied=copy holder
     number=9
     assert(copied.target==9)
     print("ok")
@@ -82,7 +82,7 @@ struct Wrapper { inner:Borrowed }
 func main() {
     var number=7
     let value=(Wrapper { inner:Borrowed { target:ref number } },)
-    let copied=value
+    let copied=copy value
     number=8
     assert(copied.0.inner.target==8)
     print("ok")
@@ -167,7 +167,7 @@ func main() {
     ('borrow-struct-caller-swap', '''struct Borrowed { target:ref i32 }
 struct Pair { first:Borrowed; second:Borrowed }
 func swap(pair:ref Pair) {
-    let saved=pair.first
+    let saved=copy pair.first
     pair.first=pair.second
     pair.second=saved
 }
@@ -200,7 +200,7 @@ func main() {
     var second=7
     var holder=Borrowed { target:ref first }
     let view=View { holder:ref holder }
-    let saved=view.holder
+    let saved=copy view.holder
     holder=Borrowed { target:ref second }
     assert(saved.target==3)
     assert(view.holder.target==7)
@@ -326,7 +326,7 @@ func main() {}
 func main() { var number=7; let values=[Borrowed { target:ref number }]; }
 ''', 'LYC343'),
     ('borrow-struct-copy-invalidated', '''struct Borrowed { target:ref i32 }
-func main() { var items=[7]; let holder=Borrowed { target:ref items[0] }; let copied=holder; items.resize(9); assert(copied.target==7); }
+func main() { var items=[7]; let holder=Borrowed { target:ref items[0] }; let copied=copy holder; items.resize(9); assert(copied.target==7); }
 ''', 'LYC326'),
     ('borrow-struct-call-invalidated', '''struct Borrowed { target:ref i32 }
 func readAfter(holder:Borrowed,items:ref [i32])->i32 { items.resize(9); return holder.target }

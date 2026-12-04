@@ -49,7 +49,7 @@ CASES = [
     ('destructure-singleton-var', 'func main() { var (x,)=(1,); x=2; assert(x==2); print("ok") }', b'ok'),
     ('destructure-array-copy', """func main() {
         var original=([1,2],true)
-        var (items,flag)=original
+        var (items,flag)=copy original
         items[0]=9
         assert(original.0[0]==1)
         assert(items[0]==9)
@@ -99,11 +99,11 @@ CASES = [
     ('tuple-array-copy', '''func make()->([i32],bool) { return ([1,2],true) }
     func main() {
         var original=make()
-        let copy=original
+        let duplicate=copy original
         original.0[0]=9
-        assert(copy.0[0]==1)
+        assert(duplicate.0[0]==1)
         assert(original.0[0]==9)
-        assert(copy.1)
+        assert(duplicate.1)
         print("ok")
     }''', b'ok'),
     ('tuple-component-borrow', '''func inc(x:ref i32) { x+=1 }
@@ -139,9 +139,9 @@ CASES = [
     func main() {
         let item=Item()
         let original=(item,true)
-        let copy=original
-        assert(copy.0.n==7)
-        assert(copy.1)
+        let duplicate=copy original
+        assert(duplicate.0.n==7)
+        assert(duplicate.1)
         item.destroy()
         print("ok")
     }''', b'ok'),
@@ -163,10 +163,10 @@ CASES = [
     }
     func use() {
         let original=choose(true)
-        let copy=original
-        assert(copy.0.0.n==3)
-        assert(copy.0.1.n==3)
-        assert(copy.1[0].n==5)
+        let duplicate=copy original
+        assert(duplicate.0.0.n==3)
+        assert(duplicate.0.1.n==3)
+        assert(duplicate.1[0].n==5)
         print("live")
     }
     func main() { use(); print("done") }''', b'liveXXXdone'),
@@ -177,8 +177,8 @@ CASES = [
     }
     func use() {
         let original=(Box(),)
-        let copy=original
-        assert(copy.0.n==7)
+        let duplicate=copy original
+        assert(duplicate.0.n==7)
         print("live")
     }
     func main() { use(); print("done") }''', b'livefinaldone'),
@@ -259,7 +259,7 @@ NEGATIVE_CASES = [
     }
     func main() { let result=make(); assert(result.n==7) }
     ''', 'LYC330'),
-    ('tuple-direct-immutable', 'func main() { let pair=(1,true); pair.0=2 }', 'LYC308'),
+    ('tuple-direct-immutable', 'func main() { let owner=(1,true); let pair=const ref owner; pair.0=2 }', 'LYC308'),
     ('tuple-direct-type', 'func main() { var pair=(1,true); pair.0=false }', 'LYC304'),
     ('tuple-partial-alias-empty', OBJECT + FINALIZER + '''func make()->Item {
         var pair=([1],Drop())
@@ -332,7 +332,7 @@ NEGATIVE_CASES = [
     ('tuple-component-type', 'func main() { let x:(i32,bool)=(1,2) }', 'LYC304'),
     ('tuple-order', 'func use(x:(i32,bool)) {}; func main() { use((true,1)) }', 'LYC304'),
     ('tuple-array-invalidated', 'func main() { var value=([1,2],true); let item=ref value.0[0]; value.0.resize(3); assert(item==1) }', 'LYC326'),
-    ('tuple-immutable-borrow', 'func inc(x:ref i32) { x+=1 }; func main() { let pair=(1,2); inc(ref pair.0) }', 'LYC308'),
+    ('tuple-immutable-borrow', 'func inc(x:ref i32) { x+=1 }; func main() { let owner=(1,2); let pair=const ref owner; inc(ref pair.0) }', 'LYC308'),
 ]
 
 

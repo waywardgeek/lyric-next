@@ -43,7 +43,7 @@ CASES += [
 }
 func main() { assert(countdown<i32>(4)==0); print("ok") }
 ''', b'ok'),
-    ('generic-aggregate-independent-copy', '''func identity<T>(value:T)->T { return value }
+    ('generic-aggregate-independent-copy', '''func identity<T>(value:T)->T { return copy value }
 func main() {
     var original=[1,2]
     var copied=identity<[i32]>(original)

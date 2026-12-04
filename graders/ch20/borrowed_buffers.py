@@ -101,7 +101,7 @@ def main():
         negatives = [
             ("untrusted", 'extern "C" func consume(bytes: [u8]) -> i32\nfunc main() { consume([1u8]) }', "LYC306", "trusted ffi"),
             ("missing-ref", 'extern "C" func fill(bytes: ref [u8]) -> i32\nffi func inspect() { var bytes=[1u8]; fill(bytes) }\nfunc main() {}', "LYC325", "explicit ref"),
-            ("immutable-write", 'extern "C" func fill(bytes: ref [u8]) -> i32\nffi func inspect() { let bytes=[1u8]; fill(ref bytes) }\nfunc main() {}', "LYC308", "immutable"),
+            ("immutable-write", 'extern "C" func fill(bytes: ref [u8]) -> i32\nffi func inspect() { let owner=[1u8]; let bytes=const ref owner; fill(ref bytes) }\nfunc main() {}', "LYC308", "immutable"),
         ]
         for writable in (False, True):
             mode = "ref " if writable else ""

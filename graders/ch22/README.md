@@ -72,10 +72,11 @@ the two wrong-arity cases). This checks
 field types and literal options, not formatting output or evaluation order.
 Maximum u32 width is admission-only, not a large-allocation test.
 
-`float-options`, `maximum-precision`, `all-widths`, and `to-string-float` are **Chapter-22-only**
-capability milestones: valid float fields must report that floating-point
-formatting is not implemented. Chapter 23 replaces those milestone expectations
-with successful admission and independently checked real numerical output.
+`float-options`, `maximum-precision`, `all-widths`, and `to-string-float` are temporary
+capability milestones introduced in Chapter 22 and still applicable in Chapter 23:
+valid float fields must report that floating-point formatting is not implemented.
+Float-formatting integration will replace these expectations with successful
+admission and independently checked real numerical output.
 Other semantic checks are retained, including invalid float-option diagnostics.
 `integer-widths` preserves successful admission across all eight integer widths.
 

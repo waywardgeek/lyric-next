@@ -7,7 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import peggy from 'peggy';
 
-export const root = fileURLToPath(new URL('../../', import.meta.url));
+// Public graders can be separate from the implementation being reconstructed.
+// Select its grammar and lexer together; an explicit choice never falls back.
+export const root = process.env.LYRIC_CANDIDATE_ROOT
+    ? path.resolve(process.env.LYRIC_CANDIDATE_ROOT)
+    : fileURLToPath(new URL('../../', import.meta.url));
 const grammarPath = path.join(root, 'lyric-grammar.peg');
 
 // Hooks describe consumption only during structural grammar validation. They

@@ -17,35 +17,35 @@ CASES = [
 struct Tree { children:[Tree], value:i32 }
 const tree:Tree = Tree { children:[Tree { children:[], value:9i32 }], value:7i32 }
 func main() {
-    var copy = tree
-    copy.children[0].value = 11i32
+    var duplicate = copy tree
+    duplicate.children[0].value = 11i32
     let original = const ref tree.children[0].value
     println(to_string(original))
-    println(to_string(copy.children[0].value))
-    println(to_string(copy.value))
+    println(to_string(duplicate.children[0].value))
+    println(to_string(duplicate.value))
 }
 """, b'9\n11\n7\n'),
     ('constant-tuple-independent-copy', """
 const row: (i32, [u8]) = (7i32, [65u8, 66u8])
 func main() {
-    var copy = row
-    copy.1[0] = 90u8
+    var duplicate = copy row
+    duplicate.1[0] = 90u8
     let original = const ref row.1[0]
     println(to_string(original))
-    println(to_string(copy.1[0]))
-    println(to_string(copy.0))
+    println(to_string(duplicate.1[0]))
+    println(to_string(duplicate.0))
 }
 """, b'65\n90\n7\n'),
     ('constant-struct-field-order-copy', """
 struct Row { count:i32, bytes:[u8] }
 const row:Row = Row { bytes:[65u8,66u8], count:7i32 }
 func main() {
-    var copy = row
-    copy.bytes[0] = 90u8
+    var duplicate = copy row
+    duplicate.bytes[0] = 90u8
     let original = const ref row.bytes[0]
     println(to_string(original))
-    println(to_string(copy.bytes[0]))
-    println(to_string(copy.count))
+    println(to_string(duplicate.bytes[0]))
+    println(to_string(duplicate.count))
 }
 """, b'65\n90\n7\n'),
     ('constant-explicit-field-no-default', """
@@ -65,20 +65,20 @@ const rows: [[u64]] = [empty, values]
 const empty: [u64] = []
 const values: [u64] = [42u64]
 func main() {
-    var copy = rows
-    println(to_string(len(copy[0])))
-    copy[1][0] = 99u64
+    var duplicate = copy rows
+    println(to_string(len(duplicate[0])))
+    duplicate[1][0] = 99u64
     let cell = const ref rows[1][0]
     println(to_string(cell))
-    println(to_string(copy[1][0]))
+    println(to_string(duplicate[1][0]))
 }
 ''', b'0\n42\n99\n'),
     ('constant-byte-value-copy', r'''
 const message: [u8] = "ABC"
 func main() {
-    var copy = message
-    copy[0] = 90u8
-    println(copy)
+    var duplicate = copy message
+    duplicate[0] = 90u8
+    println(duplicate)
     println(message)
 }
 ''', b'ZBC\nABC\n'),
@@ -93,9 +93,9 @@ func main() {
     ('constant-nested-independent-copy', '''
 const rows: [[u64]] = [[1u64, 2u64], [3u64, 4u64]]
 func main() {
-    var copy = rows
-    copy[0][1] = 99u64
-    println(to_string(copy[0][1]))
+    var duplicate = copy rows
+    duplicate[0][1] = 99u64
+    println(to_string(duplicate[0][1]))
     let row = const ref rows[0]
     let cell = const ref row[1]
     println(to_string(cell))

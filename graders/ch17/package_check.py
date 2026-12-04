@@ -217,7 +217,7 @@ def main():
             ("generic", "func identity<T>(value:T) -> T { return value; }\n",
              "func consume() -> u32 { return identity(7u32); }\n"),
             ("generator", "func once<T>(value:T) -> gen T { yield value; }\n",
-             "func consume() { for item in once(7u32) { let copy = item; } }\n"),
+             "func consume() { for item in once(7u32) { let observed = item; } }\n"),
         ]:
             for direct in [False, True]:
                 imports = 'import "bridge"\n'

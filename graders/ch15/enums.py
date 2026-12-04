@@ -56,7 +56,7 @@ func main() {
     original=true
     match saved {
         bytes:[u8] => {
-            var changed=bytes
+            var changed=copy bytes
             changed[0]=120u8
             print(changed)
             print(bytes)
@@ -156,7 +156,7 @@ func main() { let number:i32=identity(42); if number == 42 { print("S") } }
 """, b'S'),
     ('union-singleton-array', """func main() {
     var original:[u8] | ([u8] | [u8]) = "old";
-    let saved:[u8]=original;
+    let saved:[u8]=copy original;
     original[0]=110u8;
     print(saved); print(original)
 }
@@ -419,8 +419,8 @@ func show(value:Outer) {
 }
 func main() {
     let original = Outer.Wrapped(Inner.Number(42));
-    let copy = original;
-    show(copy); show(original); show(Outer.Wrapped(Inner.Empty())); show(Outer.Empty())
+    let duplicate = original;
+    show(duplicate); show(original); show(Outer.Wrapped(Inner.Empty())); show(Outer.Empty())
 }
 """, b'NNIO'),
     ('integer-pattern-tuple-correlations', """func show(pair:(i8,bool)) {
@@ -514,7 +514,7 @@ func main() { show((true,true)); show((true,false)); show((false,true)); show((f
 """, b'ABCD'),
     ('tuple-match-alias-helper-before-replace', """struct Borrowed { target:ref i32 }
 func use(holder:Borrowed,values:ref [i32]) { assert(holder.target==1); values=[2] }
-func main() { var values=[1]; match (Borrowed { target:ref values[0] },true) { (holder,_) => { use(holder,ref values) } }; print("ok") }
+func main() { var values=[1]; match (Borrowed { target:ref values[0] },true) { (holder,_) => { use(copy holder,ref values) } }; print("ok") }
 """, b'ok'),
     ('tuple-match-borrow-before-replace', """struct Borrowed { target:ref i32 }
 func main() {
@@ -536,7 +536,7 @@ func main() {
     ('tuple-match-guard-fallthrough', """func reject(bytes:[u8])->bool { print(bytes); return false }
 func main() {
     match ("copy",true) {
-        (bytes,flag) if reject(bytes) => { print("wrong") };
+        (bytes,flag) if reject(copy bytes) => { print("wrong") };
         (bytes,_) => { print(bytes) }
     }
 }""", b'copycopy'),
@@ -640,12 +640,12 @@ func main() {
 func inspect(bytes:[u8], accept:bool)->bool { return accept }
 func main() {
     match Text.Bytes("original") {
-        Bytes(bytes) if inspect(bytes,false) => { print("wrong") };
-        Bytes(bytes) if inspect(bytes,true) => { print(bytes) };
+        Bytes(bytes) if inspect(copy bytes,false) => { print("wrong") };
+        Bytes(bytes) if inspect(copy bytes,true) => { print(bytes) };
         _ => { print("wrong") }
     }
     match Text.Bytes("original") {
-        Bytes(bytes) if inspect(bytes,false) => { print("wrong") };
+        Bytes(bytes) if inspect(copy bytes,false) => { print("wrong") };
         Bytes(bytes) => { print(bytes) };
         _ => {}
     }
@@ -810,7 +810,7 @@ func main() { test(); print("done") }
     ('enum-array-in-tuple', """enum Text { Empty; Bytes(value:[u8]) }
 func main() {
     var pair=(Text.Bytes("old"),7i32)
-    let copied=pair
+    let copied=copy pair
     pair=(Text.Empty(),8i32)
     let (saved,number)=copied
     match saved { Empty => {}; Bytes(value) => { print(value) } }
@@ -834,7 +834,7 @@ func update(element:ref u8, bytes:ref [u8]) {
 func main() {
     match Text.Bytes("old") {
         Bytes(value) => {
-            var bytes=value
+            var bytes=copy value
             update(ref bytes[0],ref bytes)
             print(bytes)
             print(value)
@@ -850,7 +850,7 @@ func main() {
     match copied {
         Empty => { print("wrong") }
         Bytes(value) => {
-            var changed=value
+            var changed=copy value
             changed[0]=120u8
             print(changed)
             print(value)
@@ -901,7 +901,7 @@ func main() {
 """, b'right'),
     ('enum-payload-construction', """enum Shape { Empty; Rect(width:i32, height:i32) }
 func make()->Shape { return Rect(3, 4) }
-func main() { let shape=make(); let copy=shape; print("constructed") }
+func main() { let shape=make(); let duplicate=shape; print("constructed") }
 """, b'constructed'),
     ('enum-single-arm-effects', """enum Signal { Stop; Go }
 func choose()->Signal { print("once"); return Go() }
@@ -943,7 +943,7 @@ func label(signal:Signal)->[u8] {
         Stop => { return "stop" }
         Go => { "go" }
     }
-    return name
+    return copy name
 }
 func main() { print(label(Signal.Stop())); print(label(Signal.Go())) }
 """, b'stopgo'),
@@ -1200,7 +1200,7 @@ func main() { match Flag.Bit(false) { Bit(true) => {}; Empty => {} } }
     ('tuple-pattern-on-scalar-payload', 'enum E { Item(number:i32) }; func main() { match E.Item(1) { Item((x,y)) => {} } }', 'LYC304'),
     ('tuple-match-alias-helper-after-replace', """struct Borrowed { target:ref i32 }
 func use(holder:Borrowed,values:ref [i32]) { values=[2]; assert(holder.target==1) }
-func main() { var values=[1]; match (Borrowed { target:ref values[0] },true) { (holder,_) => { use(holder,ref values) } } }
+func main() { var values=[1]; match (Borrowed { target:ref values[0] },true) { (holder,_) => { use(copy holder,ref values) } } }
 """, 'LYC326'),
     ('tuple-match-alias-failed-guard', """struct Borrowed { target:ref i32 }
 func reject(values:ref [i32])->bool { values=[2]; return false }
@@ -1276,7 +1276,7 @@ func update(element:ref u8, bytes:ref [u8]) {
 func main() {
     match Text.Bytes("old") {
         Bytes(value) => {
-            var bytes=value
+            var bytes=copy value
             update(ref bytes[0],ref bytes)
         }
     }
@@ -1880,7 +1880,7 @@ func main() {
     var original:Choice=Bytes("abc")
     match original { Bytes(bytes) => {
         original=Empty
-        var changed=bytes
+        var changed=copy bytes
         changed[0]=120u8
         print(changed)
         print(bytes)
@@ -1997,7 +1997,7 @@ func main() {
     var original:Choice=Bytes("abc")
     let saved = match original { Bytes(savedSelected) => { savedSelected }; _ => { return } }
     original=Empty
-    var changed=saved
+    var changed=copy saved
     changed[0]=120u8
     print(changed); print(saved)
 }
@@ -2114,7 +2114,7 @@ func main() { show(42); show(true) }
     var source:[u8]|bool="abc"
     let bytes = match source { bytesSelected:[u8] => { bytesSelected }; _ => { return } }
     source=true
-    var changed=bytes
+    var changed=copy bytes
     changed[0]=120u8
     print(changed)
     print(bytes)
@@ -2123,7 +2123,7 @@ func main() { show(42); show(true) }
 ]
 NEGATIVE_CASES += [
     ('match-extraction-typed-wrong-alternative', """func main() { let value:i32|bool=1; let number = match value { numberSelected:i64 => { numberSelected }; _ => { return } } }""", 'LYC304'),
-    ('match-extraction-typed-failure-scope', """func main() { let value:i32|bool=true; let number = match value { numberSelected:i32 => { numberSelected }; _ => { let copy=number; return } } }""", 'LYC301'),
+    ('match-extraction-typed-failure-scope', """func main() { let value:i32|bool=true; let number = match value { numberSelected:i32 => { numberSelected }; _ => { let duplicate=number; return } } }""", 'LYC301'),
     ('match-extraction-typed-ordinary-annotation', 'func main() { let value:i32|bool=1; let number:i32=value }', 'LYC304'),
 ]
 
@@ -2376,7 +2376,7 @@ func main() {
         item:Item if false => { print("bad") };
         item:Item => {
             match item {
-                Bytes(bytes) => { var changed=bytes; changed[0]=120u8; print(changed); print(bytes) };
+                Bytes(bytes) => { var changed=copy bytes; changed[0]=120u8; print(changed); print(bytes) };
                 Empty => { print("bad") }
             }
         };
@@ -2460,7 +2460,7 @@ func main() {
     match saved {
         Held(payload) => { match payload {
             bytes:[u8] if false => { print("bad") };
-            bytes:[u8] => { var changed=bytes; changed[0]=120u8; print(changed); print(bytes) };
+            bytes:[u8] => { var changed=copy bytes; changed[0]=120u8; print(changed); print(bytes) };
             flag:bool => { print("bad") }
         } };
         Empty => { print("bad") }
@@ -2512,7 +2512,7 @@ func main() {
     source=Item.Empty
     match saved {
         Held((bytes,true)) if false => { print("wrong") };
-        Held((bytes,_)) => { var changed=bytes; changed[0]=120u8; print(changed); print(bytes) };
+        Held((bytes,_)) => { var changed=copy bytes; changed[0]=120u8; print(changed); print(bytes) };
         Empty => { print("wrong") }
     }
 }
@@ -2604,7 +2604,7 @@ enum Event { Held(value:Packet); Empty }
 func main() {
     var source=Event.Held(Packet { bytes:"abc", flag:true })
     var saved=match source { Held(packet)=>{ packet }; Empty=>{ Packet { bytes:"", flag:false } } }
-    let other=saved
+    let other=copy saved
     source=Event.Empty
     saved.bytes[0]=120u8
     assert(saved.flag)
@@ -2689,7 +2689,7 @@ CASES += [
         pair:([u8],bool) if false => { print("wrong") };
         pair:([u8],bool) => {
             let (bytes,flag)=pair
-            var changed=bytes
+            var changed=copy bytes
             changed[0]=120u8
             print(changed)
             print(bytes)
@@ -2774,7 +2774,7 @@ struct Packet { bytes:[u8] }
 func main() {
     var source:Packet|bool=Packet { bytes:"abc" }
     var saved=match source { packet:Packet => { packet }; flag:bool => { Packet { bytes:"bad" } }; }
-    let second=saved
+    let second=copy saved
     source=false
     saved.bytes[0]=120u8
     print(saved.bytes); print(second.bytes)

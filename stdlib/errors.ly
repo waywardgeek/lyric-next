@@ -67,7 +67,7 @@ pub struct Status {
         if self.details == null {
             return []
         }
-        return self.details!.message
+        return copy self.details!.message
     }
 }
 

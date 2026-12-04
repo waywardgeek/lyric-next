@@ -12,8 +12,8 @@ func walk_directory(path: const ref [u8], remaining_depth: u64) -> Status {
         let step = directory.next()?
         match step {
             std.io.DirectoryStep.Entry(entry) => {
-                // Ordinary value copy deliberately creates an independent path.
-                var child = path
+                // Explicit copy creates a writable independent child path.
+                var child = copy path
                 child.push(47)
                 for byte in entry.name {
                     child.push(byte)

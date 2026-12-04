@@ -38,7 +38,7 @@ func integer_digits(value: u64, radix: u64, upper: bool) -> [u8] {
         left = left + 1u64
         right = right - 1u64
     }
-    return digits
+    return copy digits
 }
 
 // Return a sign and magnitude without ever negating the minimum signed value.
@@ -55,7 +55,7 @@ func signed_digits(value: i64, radix: u64, upper: bool) -> [u8] {
     for digit in digits {
         result.push(digit)
     }
-    return result
+    return copy result
 }
 
 // Pad an already converted field. The caller selects text/numeric defaults and
@@ -103,7 +103,7 @@ func pad_field(value: const ref [u8], width: u32, left: bool, zero: bool) -> [u8
         source += 1u64
         destination += 1u64
     }
-    return result
+    return copy result
 }
 
 // Apply a checked numeric sign policy. Zero means the ordinary negative-only
@@ -146,11 +146,10 @@ func format_bool(value: bool, width: u32, left: bool) -> [u8] {
     return pad_field(ref text, width, left, false)
 }
 
-// Assembly starts only after all interpolation expressions have been captured
-// and converted. Own the pieces, but borrow each one during both passes: ordinary
-// nested-array indexing would otherwise copy its value. One final allocation
-// avoids repeatedly copying an ever-growing prefix.
-func join_fields(parts: [[u8]]) -> [u8] {
+// The compiler calls this only after capturing and converting every field.
+// Its scoped owner keeps the independent pieces alive while this function borrows
+// them. One final allocation avoids copying an ever-growing prefix.
+func join_fields(parts: const ref [[u8]]) -> [u8] {
     var total = 0u64
     var index = 0u64
     while index < len(parts) {
@@ -173,5 +172,5 @@ func join_fields(parts: [[u8]]) -> [u8] {
         }
         index = index + 1u64
     }
-    return result
+    return copy result
 }

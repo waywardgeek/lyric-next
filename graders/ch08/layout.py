@@ -27,7 +27,7 @@ CASES = [
     ('array-field-payload-survives-growth', 'class C { a:[i32]; b:[i32]; func C(self) { self.a=[1,2]; self.b=[3] } }; func grow() { var i=0; while i<257 { let c=C(); i=i+1 } }; func main() { let c=C(); let r=ref c.a[0]; grow(); r=9; assert(c.a[0]==9); print("ok") }'),
     ('array-field-descriptor-replacement', 'class C { a:[i32]; b:[i32]; func C(self) { self.a=[1,2]; self.b=[3] } }; func main() { let c=C(); let r=ref c.a; c.a=[9]; r.push(7); assert(c.a[0]==9 && c.a[1]==7); c.destroy(); print("ok") }'),
     ('array-field-other-field-helper', 'class C { a:[i32]; b:[i32]; func C(self) { self.a=[1,2]; self.b=[3] } }; func change(c:C,r:ref i32) { c.a=[9]; r=7 }; func main() { let c=C(); change(c,ref c.b[0]); assert(c.a[0]==9 && c.b[0]==7); c.destroy(); print("ok") }'),
-    ('array-field-capacity-reset', 'class C { a:[i32]; b:[i32]; func C(self) { self.a=[1,2]; self.b=[3] } }; func main() { let c=C(); c.a.reserve(100u64); assert(capacity(c.a)>=100u64); let copy=c.a; assert(capacity(copy)==2u64); let r=ref c.a; r.resize(0u64); assert(capacity(c.a)==0u64 && len(c.a)==0u64); c.destroy(); print("ok") }'),
+    ('array-field-capacity-reset', 'class C { a:[i32]; b:[i32]; func C(self) { self.a=[1,2]; self.b=[3] } }; func main() { let c=C(); c.a.reserve(100u64); assert(capacity(c.a)>=100u64); let duplicate=copy c.a; assert(capacity(duplicate)==2u64); let r=ref c.a; r.resize(0u64); assert(capacity(c.a)==0u64 && len(c.a)==0u64); c.destroy(); print("ok") }'),
     ('array-field-nested-descriptor', 'class C { a:[[i32]]; func C(self) { self.a=[[1]] } }; func grow() { var i=0; while i<257 { let c=C(); i=i+1 } }; func main() { let c=C(); let r=ref c.a[0]; grow(); r.push(7); assert(c.a[0][1]==7); print("ok") }'),
     ('field-reference-write', CLASS + 'func set(r:ref i32) { r=19 }; func main() { let c=Counter(7); let r=ref c.count; set(ref r); if c.count==19 { c.destroy(); print("ok") } }'),
     ('field-reference-last-use', CLASS + 'func readThenGrow(r:ref i32)->i32 { let answer=r; let other=Counter(9); return answer }; func main() { let c=Counter(7); let answer=readThenGrow(ref c.count); let fresh=ref c.count; if answer==7 && fresh==7 { print("ok") } }'),
@@ -44,12 +44,12 @@ CASES = [
     ('counted-method-holder', 'value class V { x:i32; func V(self) { self.x=7 }; func set(self) { self.x=9 }; final func finish(self) { if self.x==9 { print("ok") } } }; func main() { let a=V(); a.set() }'),
     ('counted-return-holder', 'value class V { func V(self) {}; final func finish(self) { print("ok") } }; func create()->V { return V() }; func main() { let a=create() }'),
     ('counted-conditional-holder', 'value class V { func V(self) {}; final func finish(self) { print("ok") } }; func choose(b:bool)->V { return if b { V() } else { V() } }; func main() { let a=choose(true) }'),
-    ('array-field-rhs-growth', 'class C { a:[i32]; func C(self) { self.a=[7] } }; func grow()->[i32] { var i=0; while i<257 { let c=C(); i=i+1 }; return [19] }; func main() { let c=C(); c.a=grow(); let a=c.a; c.destroy(); if a[0]==19 { print("ok") } }'),
+    ('array-field-rhs-growth', 'class C { a:[i32]; func C(self) { self.a=[7] } }; func grow()->[i32] { var i=0; while i<257 { let c=C(); i=i+1 }; return [19] }; func main() { let c=C(); c.a=grow(); let a=copy c.a; c.destroy(); if a[0]==19 { print("ok") } }'),
     ('final-owned-field-growth', 'class C { a:string; func C(self) { self.a="ok" }; final func finish(self) { grow(); print(self.a) } }; func grow() { var i=0; while i<257 { let c=C(); i=i+1 } }; func main() { let c=C(); c.destroy() }'),
-    ('array-field-copy', 'class C { a:[i32]; func C(self) { self.a=[7,9] } }; func main() { let c=C(); var a=c.a; a[0]=19; let b=c.a; if b[0]==7 { c.destroy(); print("ok") } }'),
-    ('nested-field-copy', 'class C { a:[[i32]]; func C(self) { self.a=[[7]] } }; func main() { let c=C(); var a=c.a; a[0][0]=19; let b=c.a; if b[0][0]==7 { c.destroy(); print("ok") } }'),
-    ('field-return-survives', 'class C { a:[i32]; func C(self) { self.a=[7] }; func read(self)->[i32] { return self.a } }; func main() { let c=C(); let a=c.read(); c.destroy(); if a[0]==7 { print("ok") } }'),
-    ('field-self-assignment', 'class C { a:[[i32]]; func C(self) { self.a=[[7]] } }; func main() { let c=C(); c.a=c.a; let a=c.a; c.destroy(); if a[0][0]==7 { print("ok") } }'),
+    ('array-field-copy', 'class C { a:[i32]; func C(self) { self.a=[7,9] } }; func main() { let c=C(); var a=copy c.a; a[0]=19; let b=c.a; if b[0]==7 { c.destroy(); print("ok") } }'),
+    ('nested-field-copy', 'class C { a:[[i32]]; func C(self) { self.a=[[7]] } }; func main() { let c=C(); var a=copy c.a; a[0][0]=19; let b=c.a; if b[0][0]==7 { c.destroy(); print("ok") } }'),
+    ('field-return-survives', 'class C { a:[i32]; func C(self) { self.a=[7] }; func read(self)->[i32] { return copy self.a } }; func main() { let c=C(); let a=c.read(); c.destroy(); if a[0]==7 { print("ok") } }'),
+    ('field-self-assignment', 'class C { a:[[i32]]; func C(self) { self.a=[[7]] } }; func main() { let c=C(); c.a=c.a; let a=copy c.a; c.destroy(); if a[0][0]==7 { print("ok") } }'),
     ('final-string-field', 'class C { a:string; func C(self) { self.a="ok" }; final func finish(self) { print(self.a) } }; func main() { let c=C(); c.destroy() }'),
     ('array-field-reuse', 'class C { a:[[i32]]; func C(self,n:i32) { self.a=[[n]] } }; func main() { var i=0; var sum=0; while i<257 { let c=C(i); let a=c.a; sum=sum+a[0][0]; c.destroy(); i=i+1 }; if sum==32896 { print("ok") } }'),
     ('final-reads-field', 'class C { x:i32; func C(self) { self.x=7 }; final func finish(self) { if self.x==7 { print("ok") } } }; func main() { let c=C(); c.destroy() }'),
@@ -80,7 +80,7 @@ def run(command):
 # Object-array ownership: slot copies preserve identity, not object clones.
 CASES += [('object-array-shared-identity',
   'class C { x:i32; func C(self,n:i32) { self.x=n }; func set(self,n:i32) { self.x=n } }; func '
-  'main() { let c=C(1); var a=[c]; var b=a; b[0].set(7); assert(a[0].x==7); b=[]; '
+  'main() { let c=C(1); var a=[c]; var b=copy a; b[0].set(7); assert(a[0].x==7); b=[]; '
   'assert(len(a)==1u64); c.destroy(); print("ok") }'),
  ('object-array-reserve-push-shrink',
   'class C { x:i32; func C(self,n:i32) { self.x=n }; func set(self,n:i32) { self.x=n } }; func '
@@ -92,7 +92,7 @@ CASES += [('object-array-shared-identity',
   '&& len(b[1])==0u64); c.destroy(); print("ok") }'),
  ('counted-array-copies',
   'value class V { x:i32; func V(self,n:i32) { self.x=n }; final func finish(self) { print("o") } '
-  '}; func use() { let v=V(1); var a=[v]; var b=a; b[0].x=7; assert(a[0].x==7); a=[]; '
+  '}; func use() { let v=V(1); var a=[v]; var b=copy a; b[0].x=7; assert(a[0].x==7); a=[]; '
   'assert(b[0].x==7) }; func main() { use(); print("k") }'),
  ('counted-array-nested',
   'value class V { x:i32; func V(self,n:i32) { self.x=n }; final func finish(self) { print("o") } '

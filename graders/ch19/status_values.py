@@ -31,7 +31,7 @@ func main() {
     assert(success.is_ok())
     assert(success.code() is StatusCode.Ok)
     let failure = Status.error(StatusCode.NotFound, "missing")
-    let copied = failure
+    let copied = copy failure
     assert(!copied.is_ok())
     assert(copied.code() is StatusCode.NotFound)
     var message = copied.message()

@@ -32,7 +32,7 @@ func main() { let value=Outer { flag:true,inner:Inner { n:7 } }; assert(value.in
     ('struct-array-copy', """struct Buffer { items:[i32] }
 func main() {
     var original=Buffer { items:[1,2] }
-    var copied=original
+    var copied=copy original
     copied.items[0]=9
     assert(original.items[0]==1)
     assert(copied.items[0]==9)
@@ -51,7 +51,7 @@ func main() { var p=Point { x:1 }; p.x=7; assert(p.x==7); print("ok") }
     final func finish(self) { print("drop") }
 }
 struct Holder { item:Box }
-func use() { let first=Holder { item:Box() }; let second=first; assert(second.item.n==7); print("live") }
+func use() { let first=Holder { item:Box() }; let second=copy first; assert(second.item.n==7); print("live") }
 func main() { use(); print("done") }
 """, b'livedropdone'),
     ('struct-last-use-before-resize', """struct Buffer { items:[i32] }
@@ -66,7 +66,7 @@ NEGATIVE_CASES = [
     ('struct-unknown-field', 'struct P { x:i32 }; func main() { let p=P { y:1 } }', 'LYC329'),
     ('struct-field-type', 'struct P { x:i32 }; func main() { let p=P { x:false } }', 'LYC304'),
     ('struct-nominal-mismatch', 'struct P { x:i32 }; struct Q { x:i32 }; struct H { p:P }; func main() { let h=H { p:Q { x:1 } } }', 'LYC304'),
-    ('struct-immutable-field', 'struct P { x:i32 }; func main() { let p=P { x:1 }; p.x=2 }', 'LYC308'),
+    ('struct-immutable-field', 'struct P { x:i32 }; func main() { let owner=P { x:1 }; let p=const ref owner; p.x=2 }', 'LYC308'),
     ('struct-array-borrow-invalidated', 'struct B { items:[i32] }; func main() { var b=B { items:[1] }; let item=ref b.items[0]; b.items.resize(3); assert(item==1) }', 'LYC326'),
 ]
 
@@ -92,10 +92,10 @@ NEGATIVE_CASES.extend([
 CASES.extend([
     ('struct-typed-local', 'struct P { x:i32 }; func main() { let p:P=P { x:7 }; assert(p.x==7); print("ok") }', b'ok'),
     ('struct-value-return-copy', """struct B { items:[i32] }
-func copy(value:B)->B { return value }
+func duplicate(value:B)->B { return copy value }
 func main() {
     let original:B=B { items:[1,2] }
-    var result:B=copy(original)
+    var result:B=duplicate(original)
     result.items[0]=9
     assert(original.items[0]==1)
     assert(result.items[0]==9)
@@ -119,8 +119,8 @@ CASES.append(('struct-counted-return', """value class Box {
 }
 struct H { item:Box }
 func make()->H { return H { item:Box() } }
-func copy(value:H)->H { return value }
-func use() { let first:H=make(); let second:H=copy(first); assert(second.item.n==7); print("live") }
+func duplicate(value:H)->H { return copy value }
+func use() { let first:H=make(); let second:H=duplicate(first); assert(second.item.n==7); print("live") }
 func main() { use(); print("done") }
 """, b'livedropdone'))
 NEGATIVE_CASES.append(('struct-return-parameter-cleanup', OBJECT + FINALIZER +
@@ -131,10 +131,10 @@ NEGATIVE_CASES.append(('struct-return-parameter-cleanup', OBJECT + FINALIZER +
 CASES.extend([
     ('struct-typed-tuple-destructure', 'struct P { x:i32 }; func main() { let (p,n):(P,i32)=(P { x:7 },2); assert(p.x==7); assert(n==2); print("ok") }', b'ok'),
     ('struct-array-value-interface', """struct B { items:[i32] }
-func copy(values:[B])->[B] { return values }
+func duplicate(values:[B])->[B] { return copy values }
 func main() {
     let original:[B]=[B { items:[1] }]
-    var result:[B]=copy(original)
+    var result:[B]=duplicate(original)
     result[0].items[0]=9
     assert(original[0].items[0]==1)
     assert(result[0].items[0]==9)
@@ -178,7 +178,7 @@ NEGATIVE_CASES.extend([
 # Negative cases are checked only: stale-handle programs must never execute.
 CASES.extend([
     ('struct-default-nested', 'struct Inner { x:i32=7 }; struct Outer { inner:Inner=Inner {} }; func main() { let o=Outer {}; assert(o.inner.x==7); print("ok") }', b'ok'),
-    ('struct-default-counted', 'value class Box { func Box(self) {}; final func finish(self) { print("drop") } }; struct H { item:Box=Box() }; func use() { let a=H {}; let b=a; print("live") }; func main() { use(); print("done") }', b'livedropdone'),
+    ('struct-default-counted', 'value class Box { func Box(self) {}; final func finish(self) { print("drop") } }; struct H { item:Box=Box() }; func use() { let a=H {}; let b=copy a; print("live") }; func main() { use(); print("done") }', b'livedropdone'),
     ('struct-default-skipped-effect', OBJECT + 'func damage()->i32 { let other=Item(); other.destroy(); return 0 }; struct H { item:Item; n:i32=damage() }; func main() { let item=Item(); let h=H { item:item,n:7 }; assert(h.item.n==7); item.destroy(); print("ok") }', b'ok'),
 ])
 NEGATIVE_CASES.extend([
@@ -224,7 +224,7 @@ func main() { let p=Point.origin(); assert(p.x==0); print("ok") }
 ''', b'ok'),
     ('struct-method-owned-copy', '''struct Buffer {
     items:[i32]
-    func changed(self)->[i32] { var copy=self; copy.items[0]=9; return copy.items }
+    func changed(self)->[i32] { var duplicate=copy self; duplicate.items[0]=9; return copy duplicate.items }
 }
 func main() {
     let original=Buffer { items:[1] }
@@ -245,7 +245,7 @@ func main() { var p=P { x:1 }; p.set(2) }
 func main() { var p=P { x:1 }; (ref p).get() }
 ''', 'LYC325'),
     ('struct-method-immutable-ref', '''struct P { x:i32; func set(self:ref P,n:i32) { self.x=n } }
-func main() { let p=P { x:1 }; (ref p).set(2) }
+func main() { let owner=P { x:1 }; let p=const ref owner; (ref p).set(2) }
 ''', 'LYC308'),
     ('struct-method-type-needs-receiver', '''struct P { x:i32; func get(self)->i32 { return self.x } }
 func main() { P.get() }
@@ -277,9 +277,9 @@ func main() { var p=P { x:1 }; (ref p).set(8); assert(p.x==8); print("ok") }
 struct P { x:i32; func make(value:i32)->P; }
 func main() { let p=P.make(6); assert(p.x==6); print("ok") }
 """, b'ok'),
-    ('struct-separate-owned', """struct Buffer { items:[i32]; func copy(self)->[i32]; }
-func Buffer.copy(self)->[i32] { return self.items }
-func main() { let b=Buffer { items:[2] }; var a=b.copy(); a[0]=9; assert(b.items[0]==2); print("ok") }
+    ('struct-separate-owned', """struct Buffer { items:[i32]; func duplicate(self)->[i32]; }
+func Buffer.duplicate(self)->[i32] { return copy self.items }
+func main() { let b=Buffer { items:[2] }; var a=b.duplicate(); a[0]=9; assert(b.items[0]==2); print("ok") }
 """, b'ok'),
 ])
 

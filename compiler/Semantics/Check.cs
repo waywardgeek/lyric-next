@@ -211,7 +211,14 @@ internal sealed partial class Compilation
                 function.Specialization is null && function.MultiClass is null
                     && function.ExpansionOwner is null
                     ? function.Scope! : function.FunctionScope!, true);
+            // Foreign signatures retain their explicit native ABI modes.
+            reference = reference || (!function.IsForeignFunction() && AggregateStorage(resolved));
             return (resolved, reference, readOnly);
+        }
+        bool AggregateStorage(SemanticType type)
+        {
+            return type.ArrayDepth != 0 || type.Kind == SemanticTypeKind.Tuple
+                || type.Declaration?.Kind == SymbolKind.Struct;
         }
         // A lookup view is orthogonal to canonical compatibility. Explicit type
         // syntax selects the view; it cannot make an incompatible value legal.
@@ -1792,11 +1799,28 @@ internal sealed partial class Compilation
                  bool Expired, List<HashSet<int>> Referents, bool Repeated)>> initializerResults,
             bool diagnose, Func<SemanticSymbol, bool>? destructionWritesLinks = null)
         {
+            // Storage identity is value-like analysis data, not a cleanup owner.
+            // Named contracts cross function boundaries; temporary expression roots
+            // remain local to this invocation's graph.
+            ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) NamedPath(
+                (SemanticSymbol Root, int Depth, int Component) path)
+            {
+                return ((path.Root, null), path.Depth, path.Component);
+            }
+
+            (SemanticSymbol Root, int Depth, int Component) SymbolicPath(
+                ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) path)
+            {
+                SemanticSymbol symbol = path.Root.Symbol
+                    ?? throw new InvalidOperationException("A temporary storage root cannot be exported.");
+                return (symbol, path.Depth, path.Component);
+            }
+
             bool summaryChanged = false;
             // Component -1 denotes ordinary storage. Nonnegative components name
             // ordered reference occurrences inside a formal aggregate, not field
             // names: repeated nested types can designate different actual targets.
-            List<(SemanticSymbol Root, int Depth, int Component)> paths = new();
+            List<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)> paths = new();
             Dictionary<SemanticSymbol, int> aliases = new();
             // Slots are ordered reference occurrences, not distinct field symbols:
             // two inline copies of the same struct still contain separate aliases.
@@ -2067,8 +2091,8 @@ internal sealed partial class Compilation
             // Keep the cause, not just an invalid bit: distinct formal roots may
             // overlap only at a caller. Acquisition kills this handle's history,
             // but does not revive any other alias to the previous allocation.
-            HashSet<(int Borrow, (SemanticSymbol Root, int Depth, int Component) Cause)>?[] incoming =
-                new HashSet<(int Borrow, (SemanticSymbol Root, int Depth, int Component) Cause)>?[graph.Count];
+            HashSet<(int Borrow, ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) Cause)>?[] incoming =
+                new HashSet<(int Borrow, ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) Cause)>?[graph.Count];
             incoming[entry] = new();
             HashSet<int>?[] invalidObjects = new HashSet<int>?[graph.Count];
             invalidObjects[entry] = new();
@@ -2083,8 +2107,8 @@ internal sealed partial class Compilation
             // Target identities are flow state, not lexical alias substitutions.
             // Each event owns its incoming sets; outgoing changes never mutate a
             // predecessor. Union at joins preserves every possible branch target.
-            Dictionary<int, HashSet<(SemanticSymbol Root, int Depth, int Component)>>?[] targets =
-                new Dictionary<int, HashSet<(SemanticSymbol Root, int Depth, int Component)>>?[graph.Count];
+            Dictionary<int, HashSet<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)>>?[] targets =
+                new Dictionary<int, HashSet<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)>>?[graph.Count];
             targets[entry] = new();
             Dictionary<int, List<HashSet<int>>>?[] referentSlots =
                 new Dictionary<int, List<HashSet<int>>>?[graph.Count];
@@ -2095,7 +2119,7 @@ internal sealed partial class Compilation
             {
                 int index = pending.Dequeue();
                 var step = graph[index];
-                var state = new HashSet<(int Borrow, (SemanticSymbol Root, int Depth, int Component) Cause)>(incoming[index]!);
+                var state = new HashSet<(int Borrow, ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) Cause)>(incoming[index]!);
                 HashSet<int> objectState = new(invalidObjects[index]!);
                 HashSet<int> holderState = new(occupiedHolders[index]!);
                 HashSet<int> expiredState = new(expiredStorage[index]!);
@@ -2107,8 +2131,8 @@ internal sealed partial class Compilation
                     List<int> outputCauses,
                     bool outputExpired)
                 {
-                    var replacement = new HashSet<(SemanticSymbol Root, int Depth, int Component)>();
-                    var causes = new HashSet<(SemanticSymbol Root, int Depth, int Component)>();
+                    var replacement = new HashSet<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)>();
+                    var causes = new HashSet<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)>();
                     bool expired = outputExpired;
                     List<HashSet<int>> storage = new();
                     foreach (int source in sources)
@@ -2188,7 +2212,7 @@ internal sealed partial class Compilation
                             continue;
                         }
                         summaryChanged |= classEffects[function].Add(current);
-                        ApplyMutation((current, classDestruction, -1));
+                        ApplyMutation(NamedPath((current, classDestruction, -1)));
                         // Generated destruction invokes these actual checked
                         // functions. Include their effects in the same fixed point
                         // as ordinary calls; hidden syntax grants no safety waiver.
@@ -2202,7 +2226,7 @@ internal sealed partial class Compilation
                             {
                                 if (effect.Depth == classGrowth || effect.Root.Kind == SymbolKind.Field)
                                 {
-                                    ApplyMutation(effect);
+                                    ApplyMutation(NamedPath(effect));
                                 }
                             }
                             foreach (SemanticSymbol affected in classEffects[hook])
@@ -2236,16 +2260,16 @@ internal sealed partial class Compilation
                         }
                     }
                 }
-                void ApplyMutation((SemanticSymbol Root, int Depth, int Component) mutation, bool export = true)
+                void ApplyMutation(((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) mutation, bool export = true)
                 {
                     bool classWide = mutation.Depth < 0;
                     // Global storage keeps its canonical root across call boundaries.
                     // Export its mutations just as we export caller-visible formals.
-                    if (export && (IsFormal(mutation) || mutation.Root.Kind == SymbolKind.Field
-                        || mutation.Root.Kind == SymbolKind.Global
+                    if (export && (IsFormal(mutation) || mutation.Root.Symbol?.Kind == SymbolKind.Field
+                        || mutation.Root.Symbol?.Kind == SymbolKind.Global
                         || mutation.Depth == classGrowth))
                     {
-                        summaryChanged |= effects[function].Add(mutation);
+                        summaryChanged |= effects[function].Add(SymbolicPath(mutation));
                     }
                     for (int i = 0; i < paths.Count; i += 1)
                     {
@@ -2259,8 +2283,8 @@ internal sealed partial class Compilation
                             if (classWide)
                             {
                                 affected = IsFormal(borrowed)
-                                    || (borrowed.Root.Kind == SymbolKind.Field
-                                        && borrowed.Root.Scope!.Class == mutation.Root
+                                    || (borrowed.Root.Symbol?.Kind == SymbolKind.Field
+                                        && borrowed.Root.Symbol?.Scope!.Class == mutation.Root.Symbol
                                         && (mutation.Depth == classDestruction || borrowed.Depth == 0));
                                 // A plain field store saves an index, not a pointer.
                                 if (indexedFieldDestinations.Contains(i))
@@ -2273,8 +2297,8 @@ internal sealed partial class Compilation
                                 affected = (SameTarget(borrowed, mutation) && borrowed.Depth > mutation.Depth)
                                     || (!SameTarget(borrowed, mutation)
                                         && ((IsFormal(borrowed)
-                                                && (IsFormal(mutation) || mutation.Root.Kind is SymbolKind.Field or SymbolKind.Global))
-                                            || (IsFormal(mutation) && borrowed.Root.Kind is SymbolKind.Field or SymbolKind.Global)));
+                                                && (IsFormal(mutation) || mutation.Root.Symbol?.Kind is SymbolKind.Field or SymbolKind.Global))
+                                            || (IsFormal(mutation) && borrowed.Root.Symbol?.Kind is SymbolKind.Field or SymbolKind.Global)));
                             }
                             if (affected)
                             {
@@ -2342,7 +2366,7 @@ internal sealed partial class Compilation
                 {
                     var copy = copiedTargets[index];
                     // Snapshot before replacement also makes self-copy well-defined.
-                    var replacement = new HashSet<(SemanticSymbol Root, int Depth, int Component)>();
+                    var replacement = new HashSet<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)>();
                     if (targetState.TryGetValue(copy.Source, out var sourceTargets))
                     {
                         foreach (var source in sourceTargets)
@@ -2350,7 +2374,7 @@ internal sealed partial class Compilation
                             replacement.Add((source.Root, source.Depth + copy.DepthDelta, source.Component));
                         }
                     }
-                    var causes = new List<(SemanticSymbol Root, int Depth, int Component)>();
+                    var causes = new List<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)>();
                     foreach (var item in state)
                     {
                         if (item.Borrow == copy.Source)
@@ -2433,11 +2457,15 @@ internal sealed partial class Compilation
                     {
                         int handle = import.Slots[position];
                         var result = summary[position];
-                        targetState[handle] = new(result.Targets);
+                        targetState[handle] = new();
+                        foreach (var target in result.Targets)
+                        {
+                            targetState[handle].Add(NamedPath(target));
+                        }
                         state.RemoveWhere(invalidation => invalidation.Borrow == handle);
                         foreach (var cause in result.Causes)
                         {
-                            state.Add((handle, cause));
+                            state.Add((handle, NamedPath(cause)));
                         }
                         expiredState.Remove(handle);
                         if (result.Expired)
@@ -2605,7 +2633,7 @@ internal sealed partial class Compilation
                         {
                             foreach (var target in possibleTargets)
                             {
-                                if (target.Root == local && target.Component == -1)
+                                if (target.Root.Symbol == local && target.Component == -1)
                                 {
                                     expiredState.Add(borrow);
                                 }
@@ -2659,10 +2687,10 @@ internal sealed partial class Compilation
                     var requirement = callRequirements[index];
                     var changedTargets = targetState.TryGetValue(requirement.Changed, out var changedActuals)
                         ? changedActuals
-                        : new HashSet<(SemanticSymbol Root, int Depth, int Component)> { paths[requirement.Changed] };
+                        : new HashSet<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)> { paths[requirement.Changed] };
                     var usedTargets = targetState.TryGetValue(requirement.Used, out var usedActuals)
                         ? usedActuals
-                        : new HashSet<(SemanticSymbol Root, int Depth, int Component)> { paths[requirement.Used] };
+                        : new HashSet<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)> { paths[requirement.Used] };
                     foreach (var changedTarget in changedTargets)
                     {
                         foreach (var usedTarget in usedTargets)
@@ -2685,14 +2713,34 @@ internal sealed partial class Compilation
                             {
                                 foreach (var target in resultTargets)
                                 {
-                                    summaryChanged |= result.Targets.Add(target);
+                                    if (target.Root.Symbol is not null)
+                                    {
+                                        summaryChanged |= result.Targets.Add(SymbolicPath(target));
+                                    }
+                                    else if (!result.Expired)
+                                    {
+                                        // A caller cannot retain storage owned by this call.
+                                        // Preserve the lost lifetime as an expired slot, not an absent dependency.
+                                        result.Expired = true;
+                                        summaryChanged = true;
+                                    }
                                 }
                             }
                             foreach (var invalidation in state)
                             {
                                 if (invalidation.Borrow == handle)
                                 {
-                                    summaryChanged |= result.Causes.Add(invalidation.Cause);
+                                    if (invalidation.Cause.Root.Symbol is not null)
+                                    {
+                                        summaryChanged |= result.Causes.Add(SymbolicPath(invalidation.Cause));
+                                    }
+                                    else if (!result.Expired)
+                                    {
+                                        // A caller cannot retain storage owned by this call.
+                                        // Preserve the lost lifetime as an expired slot, not an absent dependency.
+                                        result.Expired = true;
+                                        summaryChanged = true;
+                                    }
                                 }
                             }
                             if (expiredState.Contains(handle) && !result.Expired)
@@ -2758,14 +2806,34 @@ internal sealed partial class Compilation
                         {
                             foreach (var target in exitTargets)
                             {
-                                summaryChanged |= result.Targets.Add(target);
+                                if (target.Root.Symbol is not null)
+                                {
+                                    summaryChanged |= result.Targets.Add(SymbolicPath(target));
+                                }
+                                else if (!result.Expired)
+                                {
+                                    // A caller cannot retain storage owned by this call.
+                                    // Preserve the lost lifetime as an expired slot, not an absent dependency.
+                                    result.Expired = true;
+                                    summaryChanged = true;
+                                }
                             }
                         }
                         foreach (var invalidation in state)
                         {
                             if (invalidation.Borrow == slot)
                             {
-                                summaryChanged |= result.Causes.Add(invalidation.Cause);
+                                if (invalidation.Cause.Root.Symbol is not null)
+                                {
+                                    summaryChanged |= result.Causes.Add(SymbolicPath(invalidation.Cause));
+                                }
+                                else if (!result.Expired)
+                                {
+                                    // A caller cannot retain storage owned by this call.
+                                    // Preserve the lost lifetime as an expired slot, not an absent dependency.
+                                    result.Expired = true;
+                                    summaryChanged = true;
+                                }
                             }
                         }
                         if (expiredState.Contains(slot) && !result.Expired)
@@ -2831,10 +2899,10 @@ internal sealed partial class Compilation
             }
             return summaryChanged;
 
-            Dictionary<int, HashSet<(SemanticSymbol Root, int Depth, int Component)>> CopyTargets(
-                Dictionary<int, HashSet<(SemanticSymbol Root, int Depth, int Component)>> source)
+            Dictionary<int, HashSet<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)>> CopyTargets(
+                Dictionary<int, HashSet<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)>> source)
             {
-                var copy = new Dictionary<int, HashSet<(SemanticSymbol Root, int Depth, int Component)>>();
+                var copy = new Dictionary<int, HashSet<((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component)>>();
                 foreach (var pair in source)
                 {
                     copy.Add(pair.Key, new(pair.Value));
@@ -2883,28 +2951,28 @@ internal sealed partial class Compilation
                 }
                 return changed;
             }
-            bool IsFormal((SemanticSymbol Root, int Depth, int Component) path)
+            bool IsFormal(((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) path)
             {
-                return path.Root.Kind == SymbolKind.Parameter
-                    && (path.Root.IsReference || path.Component >= 0)
-                    && path.Root.Scope == function.FunctionScope;
+                return path.Root.Symbol?.Kind == SymbolKind.Parameter
+                    && (path.Root.Symbol!.IsReference || path.Component >= 0)
+                    && path.Root.Symbol?.Scope == function.FunctionScope;
             }
-            bool SameTarget((SemanticSymbol Root, int Depth, int Component) first,
-                (SemanticSymbol Root, int Depth, int Component) second)
+            bool SameTarget(((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) first,
+                ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) second)
             {
                 return first.Root == second.Root && first.Component == second.Component;
             }
-            void RequireSafe(SyntaxNode node, (SemanticSymbol Root, int Depth, int Component) mutation,
-                (SemanticSymbol Root, int Depth, int Component) used)
+            void RequireSafe(SyntaxNode node, ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) mutation,
+                ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) used)
             {
                 if (mutation.Depth < 0)
                 {
                     if (IsFormal(used))
                     {
-                        summaryChanged |= obligations[function].Add((mutation, used));
+                        summaryChanged |= obligations[function].Add((SymbolicPath(mutation), SymbolicPath(used)));
                     }
-                    else if (diagnose && used.Root.Kind == SymbolKind.Field
-                        && used.Root.Scope!.Class == mutation.Root
+                    else if (diagnose && used.Root.Symbol?.Kind == SymbolKind.Field
+                        && used.Root.Symbol?.Scope!.Class == mutation.Root.Symbol
                         && (mutation.Depth == classDestruction || used.Depth == 0))
                     {
                         Fail(node, "LYC326", "Borrowed storage may have been invalidated.");
@@ -2919,10 +2987,10 @@ internal sealed partial class Compilation
                 }
                 else if (!SameTarget(mutation, used)
                     && ((IsFormal(mutation)
-                            && (IsFormal(used) || used.Root.Kind is SymbolKind.Field or SymbolKind.Global))
-                        || (IsFormal(used) && mutation.Root.Kind is SymbolKind.Field or SymbolKind.Global)))
+                            && (IsFormal(used) || used.Root.Symbol?.Kind is SymbolKind.Field or SymbolKind.Global))
+                        || (IsFormal(used) && mutation.Root.Symbol?.Kind is SymbolKind.Field or SymbolKind.Global)))
                 {
-                    summaryChanged |= obligations[function].Add((mutation, used));
+                    summaryChanged |= obligations[function].Add((SymbolicPath(mutation), SymbolicPath(used)));
                 }
             }
 
@@ -3062,6 +3130,24 @@ internal sealed partial class Compilation
                         }
                     }
                 }
+            }
+            // Storage identity is not cleanup ownership. Reuse the existing
+            // holder when this storage can contain counted references; scalar-only
+            // aggregates have storage identities without counted cleanup holders.
+            bool TryStorageHolder(
+                (SemanticSymbol? Symbol, SyntaxNode? Temporary) root,
+                out int holder)
+            {
+                if (root.Symbol is SemanticSymbol symbol)
+                {
+                    return localHolders.TryGetValue(symbol, out holder);
+                }
+                if (root.Temporary is SyntaxNode temporary)
+                {
+                    return aggregateTemporaries.TryGetValue(temporary, out holder);
+                }
+                holder = -1;
+                return false;
             }
             int RegisterHolder(SyntaxNode node, SemanticType type, bool initialized)
             {
@@ -3314,6 +3400,11 @@ internal sealed partial class Compilation
             }
             int FixedTarget((SemanticSymbol Root, int Depth, int Component) path)
             {
+                return FixedStorageTarget(NamedPath(path));
+            }
+            int FixedStorageTarget(
+                ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) path)
+            {
                 // A summary descriptor is not an acquired address. Its fixed
                 // identity remains meaningful without a worklist acquisition.
                 int handle = paths.Count;
@@ -3323,9 +3414,36 @@ internal sealed partial class Compilation
             int Acquire(SyntaxNode node, (SemanticSymbol Root, int Depth, int Component) path)
             {
                 int handle = paths.Count;
-                paths.Add(path);
+                paths.Add(((path.Root, null), path.Depth, path.Component));
                 Event(node, 1, handle);
                 return handle;
+            }
+            // Evaluation already owns the computed value. This checker-local
+            // storage identity creates no cleanup owner and is needed even when
+            // an integer array has no counted contents and thus no holder entry.
+            int AcquireTemporary(SyntaxNode node)
+            {
+                int result = paths.Count;
+                paths.Add(((null, node), 0, -1));
+                Event(node, 1, result);
+
+                // Seed referent slots exactly as for an initialized named local.
+                // Copying these analysis occurrences does not extend a borrow.
+                List<int> occurrences = new();
+                foreach (SemanticSymbol field in ReferenceOccurrences(node.Fact!.Type))
+                {
+                    occurrences.Add(FixedStorageTarget(((null, node), 0, occurrences.Count)));
+                }
+                if (containedValues.TryGetValue(node, out var values))
+                {
+                    StoreContained(node, occurrences, values);
+                }
+                if (occurrences.Count != 0)
+                {
+                    // Projections need the live storage-to-slot relationship too.
+                    attachedStorage.Add(Event(node, 16, result), occurrences);
+                }
+                return result;
             }
             int AcquireDerived(SyntaxNode node, int parent, int depth)
             {
@@ -3356,7 +3474,7 @@ internal sealed partial class Compilation
             {
                 // This path is bookkeeping only: event 17 supplies the actual
                 // targets and history without acquiring a fresh valid borrow.
-                int handle = FixedTarget(paths[address]);
+                int handle = FixedStorageTarget(paths[address]);
                 int read = Event(node, 17, handle);
                 dereferencedStorage.Add(read, (address, occurrence));
                 return handle;
@@ -3388,11 +3506,11 @@ internal sealed partial class Compilation
             void Use(SyntaxNode node, int handle)
             {
                 Event(node, 2, handle);
-                SemanticSymbol root = paths[handle].Root;
+                SemanticSymbol? root = paths[handle].Root.Symbol;
                 // Selecting the local descriptor for whole-value replacement
                 // does not read its old object elements. Deeper selections do.
                 if (paths[handle].Depth > 0
-                    && root.Type is SemanticType rootType && rootType.ArrayDepth > 0
+                    && root?.Type is SemanticType rootType && rootType.ArrayDepth > 0
                     && objectBindings.TryGetValue(root, out List<int>? arrayObjects))
                 {
                     ObjectEvents(node, 6, arrayObjects);
@@ -3434,29 +3552,7 @@ internal sealed partial class Compilation
                         // Inline selection crosses no backing allocation. Keep
                         // the storage root/depth and its last-use obligations.
                         int tupleParent = Select(node.ChildAt(0));
-                        Use(node, tupleParent);
-                        var projection = ContainedProjection(node);
-                        if (projection.IsReference)
-                        {
-                            // The field holds an address elsewhere. Selecting it
-                            // does not select the pointer slot inside this holder.
-                            int target = ReadReferentOccurrence(node, tupleParent, projection.Offset);
-                            Use(node, target);
-                            return target;
-                        }
-                        int selectedComponent = AcquireDerived(node, tupleParent, paths[tupleParent].Depth);
-                        projectedStorage.Add(Event(node, 18, selectedComponent),
-                            (tupleParent, projection.Offset, projection.Count));
-                        partialHolders.Add(selectedComponent);
-                        if (objectBindings.TryGetValue(paths[tupleParent].Root, out List<int>? tupleObjects))
-                        {
-                            // Storage selection does not evaluate a copied tuple.
-                            // Carry its saved identities so a later effect cannot
-                            // revive a handle by selecting the component again.
-                            selectedObjects[selectedComponent] = tupleObjects;
-                            ObjectEvents(node, 6, tupleObjects);
-                        }
-                        return selectedComponent;
+                        return SelectInlineComponent(node, tupleParent);
                     }
                     // Direct field assignment currently keeps no escaping borrow.
                     // A field is the root of any owned array backing, distinct
@@ -3475,6 +3571,33 @@ internal sealed partial class Compilation
                 var path = paths[parent];
                 return AcquireDerived(node, parent, path.Depth + 1);
             }
+            int SelectInlineComponent(SyntaxNode node, int tupleParent)
+            {
+                Use(node, tupleParent);
+                var projection = ContainedProjection(node);
+                if (projection.IsReference)
+                {
+                    // The field holds an address elsewhere. Selecting it
+                    // does not select the pointer slot inside this holder.
+                    int target = ReadReferentOccurrence(node, tupleParent, projection.Offset);
+                    Use(node, target);
+                    return target;
+                }
+                int selectedComponent = AcquireDerived(node, tupleParent, paths[tupleParent].Depth);
+                projectedStorage.Add(Event(node, 18, selectedComponent),
+                    (tupleParent, projection.Offset, projection.Count));
+                partialHolders.Add(selectedComponent);
+                if (paths[tupleParent].Root.Symbol is SemanticSymbol arraySymbol
+                && objectBindings.TryGetValue(arraySymbol, out List<int>? tupleObjects))
+                {
+                    // Storage selection does not evaluate a copied tuple.
+                    // Carry its saved identities so a later effect cannot
+                    // revive a handle by selecting the component again.
+                    selectedObjects[selectedComponent] = tupleObjects;
+                    ObjectEvents(node, 6, tupleObjects);
+                }
+                return selectedComponent;
+            }
             // Descriptor observation borrows selected storage instead of making
             // the independent array copies used by ordinary value expressions.
             // A computed array's owned temporary has no external storage root.
@@ -3483,6 +3606,16 @@ internal sealed partial class Compilation
                 if (node.Kind == SyntaxKind.Group)
                 {
                     return ObserveArray(node.ChildAt(0));
+                }
+                if (node.Kind == SyntaxKind.Member
+                    && (node.ChildAt(0).Fact!.Type.Kind == SemanticTypeKind.Tuple
+                        || node.ChildAt(0).Fact!.Type.Declaration?.Kind == SymbolKind.Struct))
+                {
+                    // Follow inline projections without copying their receiver.
+                    // Computed owners retain normal cleanup and carry a private
+                    // temporary root so projections preserve the same identity.
+                    int parent = ObserveArray(node.ChildAt(0));
+                    return parent >= 0 ? SelectInlineComponent(node, parent) : -1;
                 }
                 if (node.Kind is SyntaxKind.Name or SyntaxKind.Member)
                 {
@@ -3501,7 +3634,7 @@ internal sealed partial class Compilation
                     return -1;
                 }
                 BuildExpression(node);
-                return -1;
+                return AcquireTemporary(node);
             }
             void RegisterComputedReceiver(SyntaxNode receiver)
             {
@@ -3575,6 +3708,22 @@ internal sealed partial class Compilation
                         work.Push(() => Visit(receiver));
                         return;
                     }
+                    List<int> callBorrowedStorage = new();
+                    work.Push(() =>
+                    {
+                        // Result registration precedes argument finalizer effects.
+                        HashSet<int> released = new();
+                        for (int index = callBorrowedStorage.Count - 1; index >= 0; index -= 1)
+                        {
+                            var root = paths[callBorrowedStorage[index]].Root;
+                            if (root.Temporary is not null
+                                && TryStorageHolder(root, out int holder)
+                                && released.Add(holder))
+                            {
+                                Event(node, 9, holder);
+                            }
+                        }
+                    });
                     // Completion runs after children. Each saved class-valued
                     // expression has its own identity across later effects.
                     if (node.Fact is SemanticFact fact && node.Kind is not (SyntaxKind.If or SyntaxKind.Match))
@@ -3629,9 +3778,41 @@ internal sealed partial class Compilation
                         BuildMatch(node);
                         return;
                     }
+                    if (node.Kind == SyntaxKind.Member
+                        && node.Fact is { } memberFact
+                        && memberFact.Type.Kind == SemanticTypeKind.Scalar
+                        && memberFact.Type.ArrayDepth == 0
+                        && node.ChildAt(0).Fact is { } receiverFact
+                        && (receiverFact.Type.Kind == SemanticTypeKind.Tuple
+                            || receiverFact.Type.Declaration?.Kind == SymbolKind.Struct))
+                    {
+                        // Observe the selected field, not only its containing record.
+                        // A reference-valued field must use its referent dependency.
+                        int observed = ObserveArray(node);
+                        if (observed >= 0)
+                        {
+                            Use(node, observed);
+                        }
+                        return;
+                    }
+                    if (node.Kind == SyntaxKind.Index
+                        && node.Fact!.Type.Kind == SemanticTypeKind.Scalar
+                        && node.Fact.Type.ArrayDepth == 0
+                        && node.ChildAt(0).Fact!.Type.Kind != SemanticTypeKind.NativePointer)
+                    {
+                        // Observe the original descriptor before index effects,
+                        // then verify that its storage still exists before use.
+                        int observed = ObserveArray(node.ChildAt(0));
+                        BuildExpression(node.ChildAt(1));
+                        if (observed >= 0)
+                        {
+                            Use(node, observed);
+                        }
+                        return;
+                    }
                     if (node.Kind == SyntaxKind.Call)
                     {
-                        if (node.Fact!.Symbol?.Builtin == BuiltinKind.Capacity)
+                        if (node.Fact!.Symbol?.Builtin is BuiltinKind.Capacity or BuiltinKind.Length)
                         {
                             int observed = ObserveArray(node.ChildAt(1));
                             if (observed >= 0)
@@ -3651,7 +3832,7 @@ internal sealed partial class Compilation
                                 UseObject(node.ChildAt(1));
                                 MoveAggregate(node.ChildAt(1));
                                 if (!KnownEmptyArray(node.ChildAt(1))
-                                    && localHolders.TryGetValue(paths[receiver].Root, out int filledHolder))
+                                    && TryStorageHolder(paths[receiver].Root, out int filledHolder))
                                 {
                                     Event(node, 8, filledHolder);
                                 }
@@ -3661,7 +3842,8 @@ internal sealed partial class Compilation
                                 // Shrink can release any removed counted leaf,
                                 // including leaves inside nested arrays.
                                 if (!partialHolders.Contains(receiver)
-                                    && localHolders.TryGetValue(paths[receiver].Root, out int arrayHolder))
+                                    && paths[receiver].Root.Symbol is SemanticSymbol ownerSymbol
+                                    && localHolders.TryGetValue(ownerSymbol, out int arrayHolder))
                                 {
                                     Event(node, 11, arrayHolder);
                                     if (paths[receiver].Depth == 0
@@ -3749,8 +3931,20 @@ internal sealed partial class Compilation
                             SemanticSymbol parameter = target.FunctionScope!.ParameterAt(i - 1 + parameterOffset);
                             if (parameter.IsReference)
                             {
-                                int selected = Select(argument.ChildAt(0));
+                                SyntaxNode acquisition = argument;
+                                while (acquisition.Kind == SyntaxKind.Group)
+                                {
+                                    acquisition = acquisition.ChildAt(0);
+                                }
+                                bool explicitReference = acquisition.Kind == SyntaxKind.Unary
+                                    && (Text(acquisition) == "ref" || Text(acquisition) == "const");
+                                int selected = explicitReference
+                                    ? Select(acquisition.ChildAt(0)) : ObserveArray(argument);
                                 arguments.Add((argument, selected));
+                                if (!target.IsForeignFunction() && selected >= 0)
+                                {
+                                    callBorrowedStorage.Add(selected);
+                                }
                                 if (parameter.IsForeignByteBuffer() && selected >= 0)
                                 {
                                     int backing = AcquireDerived(argument, selected, paths[selected].Depth + 1);
@@ -3833,8 +4027,8 @@ internal sealed partial class Compilation
                                     referents.Add(formal.Nodes[referent].Slots);
                                     // Event 20 supplies real targets; these paths are
                                     // bookkeeping only, never a fallback callee identity.
-                                    int value = FixedTarget(paths[argumentTargets[0]]);
-                                    int destination = FixedTarget(paths[argumentTargets[0]]);
+                                    int value = FixedStorageTarget(paths[argumentTargets[0]]);
+                                    int destination = FixedStorageTarget(paths[argumentTargets[0]]);
                                     values.Add(value);
                                     destinations.Add(destination);
                                     actuals.Add((parameter, component), value);
@@ -3880,7 +4074,7 @@ internal sealed partial class Compilation
                         {
                             // Arguments are evaluated before constructor allocation.
                             int growth = paths.Count;
-                            paths.Add((constructedClass, classGrowth, -1));
+                            paths.Add(NamedPath((constructedClass, classGrowth, -1)));
                             Event(node, 3, growth);
                             // Selected reference arguments must survive the
                             // allocation before the constructor body can use them.
@@ -3942,7 +4136,7 @@ internal sealed partial class Compilation
                                 // Its path summary deliberately does not promise
                                 // exact length or count after the call.
                                 if (actualEffect.Depth >= 0
-                                    && localHolders.TryGetValue(actualEffect.Root, out int changedHolder))
+                                    && TryStorageHolder(actualEffect.Root, out int changedHolder))
                                 {
                                     Event(node, 8, changedHolder);
                                 }
@@ -3987,7 +4181,10 @@ internal sealed partial class Compilation
                             }
                             for (int i = 1; i < node.ChildCount(); i += 1)
                             {
-                                MoveAggregate(node.ChildAt(i));
+                                if (!target.FunctionScope!.ParameterAt(i - 1 + parameterOffset).IsReference)
+                                {
+                                    MoveAggregate(node.ChildAt(i));
+                                }
                             }
                         }
                         if (effects.ContainsKey(target) && !returningFunctions.Contains(target))
@@ -4032,7 +4229,7 @@ internal sealed partial class Compilation
                                 foreach (var effect in effects[field])
                                 {
                                     int handle = paths.Count;
-                                    paths.Add(effect);
+                                    paths.Add(NamedPath(effect));
                                     Event(node, 3, handle);
                                 }
                                 defaultObjects.AddRange(NewObjects(node, field.Type!));
@@ -4169,9 +4366,13 @@ internal sealed partial class Compilation
                         {
                             UseObject(node.ChildAt(i));
                         }
-                        if (node.Kind == SyntaxKind.Group
+                        if ((node.Kind == SyntaxKind.Group ||
+                             node.Kind == SyntaxKind.Unary && Text(node) == "copy")
                             && containedValues.TryGetValue(node.ChildAt(0), out List<int>? groupedTargets))
                         {
+                            // Independent aggregate storage still contains references
+                            // to the original referents. Copy their dependency facts
+                            // as well, rather than losing invalidation across copy.
                             containedValues[node] = SnapshotContained(node, groupedTargets);
                         }
                         if (node.Kind == SyntaxKind.Tuple)
@@ -4411,15 +4612,32 @@ internal sealed partial class Compilation
                 }
                 if (entryExpansion is not null)
                 {
-                    // Expanded parameters are local copies, not additional caller
-                    // formals. Their frame must exist before registering storage
-                    // so every generation exit performs the same cleanup.
+                    // Expanded parameters are local captures, not additional caller
+                    // formals. Owned captures join this cleanup frame; reference
+                    // captures keep the caller's path without owning its storage.
                     SemanticScope parameters = entryExpansion.Declaration!.FunctionScope!;
                     SyntaxNode call = entryExpansion.Site!.ChildAt(1).ChildAt(0);
                     for (int index = 0; index < parameters.ParameterCount(); index += 1)
                     {
                         SemanticSymbol parameter = parameters.ParameterAt(index);
                         SyntaxNode argument = call.ChildAt(index + 1);
+                        if (parameter.IsReference)
+                        {
+                            // Expanded reference parameters share the caller's
+                            // storage path across yields. They own no cleanup.
+                            SyntaxNode acquisition = argument;
+                            while (acquisition.Kind == SyntaxKind.Group)
+                            {
+                                acquisition = acquisition.ChildAt(0);
+                            }
+                            bool explicitReference = acquisition.Kind == SyntaxKind.Unary
+                                && (Text(acquisition) == "ref" || Text(acquisition) == "const");
+                            int selected = explicitReference
+                                ? Select(acquisition.ChildAt(0)) : ObserveArray(argument);
+                            aliases.Add(parameter, selected);
+                            Use(argument, selected);
+                            continue;
+                        }
                         BuildExpression(argument);
                         UseObject(argument);
                         MoveAggregate(argument);
@@ -4555,7 +4773,12 @@ internal sealed partial class Compilation
                             SyntaxNode initializer = statement.ChildAt(statement.ChildCount() - 1);
                             if (symbol.IsReference)
                             {
-                                int selected = Select(initializer.ChildAt(0));
+                                SyntaxNode borrowTarget = initializer;
+                                if (borrowTarget.Kind == SyntaxKind.Unary && Text(borrowTarget) is "ref" or "const")
+                                {
+                                    borrowTarget = borrowTarget.ChildAt(0);
+                                }
+                                int selected = Select(borrowTarget);
                                 aliases.Add(symbol, selected);
                             }
                             else if (initializer.Fact is not null)
@@ -4637,7 +4860,7 @@ internal sealed partial class Compilation
                             // A component alias must never disarm sibling cleanup.
                             if (paths[destination].Depth == 0
                                 && !partialHolders.Contains(destination)
-                                && localHolders.TryGetValue(paths[destination].Root, out int replacedHolder))
+                                && TryStorageHolder(paths[destination].Root, out int replacedHolder))
                             {
                                 Event(target, 9, replacedHolder);
                                 Event(target, KnownEmptyArray(statement.ChildAt(1)) ? 10 : 8, replacedHolder);
@@ -4648,7 +4871,7 @@ internal sealed partial class Compilation
                             }
                             if ((paths[destination].Depth > 0 || partialHolders.Contains(destination))
                                 && !KnownEmptyArray(statement.ChildAt(1))
-                                && localHolders.TryGetValue(paths[destination].Root, out int containingHolder))
+                                && TryStorageHolder(paths[destination].Root, out int containingHolder))
                             {
                                 Event(target, 8, containingHolder);
                             }
@@ -4950,7 +5173,12 @@ internal sealed partial class Compilation
             for (int index = 0; index < producer!.FunctionScope!.ParameterCount(); index += 1)
             {
                 SemanticSymbol parameter = producer.FunctionScope.ParameterAt(index);
-                if (parameter.IsReference || !GeneratorValue(parameter.Type!))
+                SemanticType parameterType = parameter.Type!;
+                bool aggregateParameter = parameterType.ArrayDepth != 0
+                    || parameterType.Kind == SemanticTypeKind.Tuple
+                    || parameterType.Declaration?.Kind == SymbolKind.Struct;
+                if ((parameter.IsReference && !aggregateParameter)
+                    || !GeneratorValue(parameterType))
                 {
                     Fail(call, "LYC306", "This generator parameter type or reference mode is unsupported.");
                 }
@@ -5194,6 +5422,13 @@ internal sealed partial class Compilation
                         }
                         RequireType(statement.ChildCount() == 0 ? function.Declaration! : statement.ChildAt(0),
                             actual, function.Type!);
+                        // Named aggregate storage needs explicit ownership intent.
+                        if (statement.ChildCount() != 0 && AggregateStorage(actual)
+                            && ExistingStorage(statement.ChildAt(0)))
+                        {
+                            Fail(statement.ChildAt(0), "LYC306",
+                                "Existing aggregate storage requires explicit 'copy'.");
+                        }
                         RequireInitializedReceiver(function.Declaration!);
                         continues = false;
                         break;
@@ -7065,9 +7300,30 @@ internal sealed partial class Compilation
                 {
                     declaredType = actual;
                 }
+
+                bool aggregateInitializer = actual.Kind is SemanticTypeKind.Array or SemanticTypeKind.Tuple
+                    || actual.Declaration?.Kind == SymbolKind.Struct;
+                // Payload wrapping constructs a new value, not an alias of a
+                // differently typed source. Borrow only identical storage types.
+                if (!isReference && aggregateInitializer && actual == declaredType
+                    && ExistingStorage(initializer))
+                {
+                    if (NativeStorageIndex(initializer) is not null)
+                    {
+                        Fail(initializer, "LYC323", "Native pointer storage cannot produce a Lyric reference.");
+                    }
+                    // Readonly/static paths need an explicit const ref or copy;
+                    // the default alias must not manufacture write permission.
+                    _ = WritableRoot(initializer, scope, true);
+                    isReference = true;
+                }
             }
+            bool aggregateOwner = !isReference
+                && (declaredType!.Kind is SemanticTypeKind.Array or SemanticTypeKind.Tuple
+                    || declaredType.Declaration?.Kind == SymbolKind.Struct);
             SemanticSymbol symbol = new(scope, node, name, SymbolKind.Local,
-                declaredType!, (isReference && !readOnlyReference) || Text(node) == "var", isReference: isReference);
+                declaredType!, (isReference && !readOnlyReference) || aggregateOwner
+                    || Text(node) == "var", isReference: isReference);
             ParticipantBinding? localView = hasAnnotation ? declaredView : initializer?.Fact?.ParticipantView;
             localView?.AddViewSymbol(symbol);
             if (initializer is not null)
@@ -7075,6 +7331,40 @@ internal sealed partial class Compilation
                 MarkAssigned(symbol);
             }
         }
+        // Follow selections to their existing storage. Aggregate results
+        // of calls, construction, and explicit copy remain owned values.
+        bool ExistingStorage(SyntaxNode value)
+        {
+            // Native indexed reads produce detached values. Their unchecked
+            // addresses cannot become managed aliases through default borrowing.
+            if (NativeStorageIndex(value) is not null)
+            {
+                return false;
+            }
+            if (value.Kind == SyntaxKind.Group)
+            {
+                return ExistingStorage(value.ChildAt(0));
+            }
+            if (value.Kind == SyntaxKind.Name
+                || value.Fact?.Symbol?.Kind is SymbolKind.Global or SymbolKind.Constant)
+            {
+                return true;
+            }
+            if (value.Kind == SyntaxKind.Member)
+            {
+                SyntaxNode receiver = value.ChildAt(0);
+                return receiver.Fact?.Type.Declaration?.Kind == SymbolKind.Class
+                    || ExistingStorage(receiver);
+            }
+            if (value.Kind == SyntaxKind.Index)
+            {
+                SyntaxNode container = value.ChildAt(0);
+                return container.Fact?.Type.Kind == SemanticTypeKind.NativePointer
+                    || ExistingStorage(container);
+            }
+            return false;
+        }
+
         // Constructor bodies initialize the actual self object. Other objects of
         // the same class do not share its definite-assignment state.
         bool IsConstructor()
@@ -7377,6 +7667,13 @@ internal sealed partial class Compilation
             else
             {
                 RequireType(value, actual, symbol.Type!);
+                // A global owns its aggregate; borrowing does not transfer ownership.
+                if (symbol.Kind == SymbolKind.Global && AggregateStorage(actual)
+                    && ExistingStorage(value))
+                {
+                    Fail(value, "LYC306",
+                        "Existing aggregate storage requires explicit 'copy'.");
+                }
             }
             // Resolving the destination did not perform the store. RHS branches
             // may have initialized it meanwhile; only continuing paths reach this
@@ -8722,6 +9019,13 @@ internal sealed partial class Compilation
                     work.Push((node, item.Expected, 2));
                     work.Push((node.ChildAt(0), hints[node.ChildAt(0)] ?? item.Expected, 0));
                 }
+                else if (item.Stage == 0 && node.Kind == SyntaxKind.Unary && Text(node) == "copy")
+                {
+                    // Copy preserves the operand's type context, including empty
+                    // aggregate literals whose element type comes from the binding.
+                    work.Push((node, item.Expected, 2));
+                    work.Push((node.ChildAt(0), item.Expected, 0));
+                }
                 else if (item.Stage == 0 && node.Kind == SyntaxKind.Unary && Text(node) == "!")
                 {
                     work.Push((node, item.Expected, 2));
@@ -9019,19 +9323,41 @@ internal sealed partial class Compilation
                 SemanticType expected = parameter.Type!;
                 if (parameter.IsReference)
                 {
-                    SemanticType referenced = checkedArguments is null
-                        ? CheckReference(argument, scope, parameter.Mutable) : checkedArguments[i];
                     SyntaxNode acquisition = argument;
                     while (acquisition.Kind == SyntaxKind.Group)
                     {
                         acquisition = acquisition.ChildAt(0);
                     }
-                    if (parameter.Mutable && Text(acquisition) == "const")
+                    bool explicitReference = acquisition.Kind == SyntaxKind.Unary
+                        && (Text(acquisition) == "ref" || Text(acquisition) == "const");
+                    SemanticType referenced;
+                    if (!target.IsForeignFunction() && AggregateStorage(expected) && !explicitReference)
+                    {
+                        referenced = checkedArguments is null
+                            ? CheckExpression(argument, scope, expected) : checkedArguments[i];
+                        if (ExistingStorage(argument))
+                        {
+                            WritableRoot(argument, scope, parameter.Mutable);
+                        }
+                    }
+                    else
+                    {
+                        referenced = checkedArguments is null
+                            ? CheckReference(argument, scope, parameter.Mutable) : checkedArguments[i];
+                    }
+                    if (parameter.Mutable && explicitReference && Text(acquisition) == "const")
                     {
                         Fail(argument, "LYC325", "A read-only reference cannot provide writable access.");
                     }
                     if (referenced != expected)
                     {
+                        // Default borrowing preserves ordinary argument type diagnostics.
+                        // Explicit acquisitions still report the exact-storage contract.
+                        if (!target.IsForeignFunction() && AggregateStorage(expected)
+                            && !explicitReference)
+                        {
+                            RequireType(argument, referenced, expected);
+                        }
                         Fail(argument, "LYC325", "Reference storage type must match exactly.");
                     }
                     continue;
@@ -9238,7 +9564,7 @@ internal sealed partial class Compilation
             while (index < function.FunctionScope!.ParameterCount())
             {
                 SemanticSymbol parameter = function.FunctionScope.ParameterAt(index);
-                bool borrowed = name == "format_bytes" && index == 0;
+                bool borrowed = (name == "format_bytes" || name == "join_fields") && index == 0;
                 if (index >= expected.Length || parameter.Type != expected[index]
                     || parameter.IsReference != borrowed || (borrowed && parameter.Mutable))
                 {
@@ -9514,6 +9840,10 @@ internal sealed partial class Compilation
                 case SyntaxKind.Integer:
                     type = CheckInteger(node, node, false, expectedType, out BigInteger positive);
                     constant = positive;
+                    break;
+                case SyntaxKind.Unary when Text(node) == "copy":
+                    // Ownership selection does not change the value's type.
+                    type = node.ChildAt(0).Fact!.Type;
                     break;
                 case SyntaxKind.Unary when Text(node) == "-" && node.ChildAt(0).Kind == SyntaxKind.Integer:
                     // The signed literal is checked as a whole. Its magnitude

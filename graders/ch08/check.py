@@ -81,7 +81,7 @@ CASES = [
     ("partial-self-helper", "class C { x:i32; func C(self) { take(self); self.x=1 } }; func take(c:C) {}", "LYC328: Field 'x' is not definitely initialized."),
     ("initialized-self-helper", "class C { x:i32; func C(self) { self.x=1; take(self) } }; func take(c:C) {}", None),
     ("other-object-not-self", "class C { x:i32; func C(self,other:C) { other.x=1 } }", "LYC328: Field 'x' is not definitely initialized."),
-    ("owned-array-field", "class C { values:[i32]; func C(self) { self.values=[1,2] }; func read(self)->[i32] { return self.values } }", None),
+    ("owned-array-field", "class C { values:[i32]; func C(self) { self.values=[1,2] }; func read(self)->[i32] { return copy self.values } }", None),
     ("field-hint", "class C { x:u8; func C(self) { self.x=1 }; func read(self)->u8 { return self.x+1 } }", None),
     ("unknown-field", "class C { func C(self) {}; func read(self)->i32 { return self.missing } }", "LYC329: No field 'missing' exists on C."),
     ("constructor-call", "class C { x:i32; func C(self,n:i32) { self.x=n } }; func use() { let c=C(7); c.x=8 }", None),
@@ -206,7 +206,7 @@ CASES += [('object-array-explicit',
   'LYC330: Object reference may have been invalidated.'),
  ('object-array-stale-copy',
   'class C { x:i32; func C(self,n:i32) { self.x=n }; func set(self,n:i32) { self.x=n } }; func '
-  'use() { let c=C(1); let a=[c]; c.destroy(); let b=a }',
+  'use() { let c=C(1); let a=[c]; c.destroy(); let b=copy a }',
   'LYC330: Object reference may have been invalidated.'),
  ('object-array-helper-destroy',
   'class C { x:i32; func C(self,n:i32) { self.x=n }; func set(self,n:i32) { self.x=n } }; func '

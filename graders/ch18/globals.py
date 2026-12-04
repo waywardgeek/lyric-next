@@ -51,7 +51,7 @@ func initialize() { values = [1i32, 2i32] }
 func replace() { values = [9i32] }
 func main() {
     initialize()
-    let saved = values
+    let saved = copy values
     replace()
     assert(saved[0u64] == 1i32)
     assert(saved[1u64] == 2i32)

@@ -105,7 +105,7 @@ CASES += [
     ''', b'saveddropdone'),
     ('object-field-counted-struct-holder', COUNTED + '''struct Holder { item:Box }
     func make()->Holder { return Holder { item:Box() } }
-    func use() { let h=make(); let copy=h; print("saved") }
+    func use() { let h=make(); let duplicate=h; print("saved") }
     func main() { use(); print("done") }
     ''', b'saveddropdone'),
 ]

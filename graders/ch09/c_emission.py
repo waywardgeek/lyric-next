@@ -42,15 +42,15 @@ CASES = [
 
     ('class-place', 'class Box { n:i32; func Box(self,n:i32) { self.n=n }; func read(self)->i32 { return self.n } }; func main() { let a=Box(1); a.n=if true { let b=Box(2); b.n+7 } else { 3 }; assert(a.read()==9); let r=ref a.n; r=7; assert(a.n==7); a.destroy() }', 4, False),
     ('class-final-array', 'class Box { a:[i32]; func Box(self) { self.a=[1,2] }; final func finish(self) { assert(self.a[1]==2); print("done") } }; func main() { let a=Box(); a.destroy() }', 4, False),
-    ('counted-array-final', 'value class Box { n:i32; func Box(self,n:i32) { self.n=n }; final func finish(self) { print("done") } }; func main() { let a=Box(1); var b=[a]; let c=b; b.resize(0u64); assert(c[0].n==1) }', 4, False),
+    ('counted-array-final', 'value class Box { n:i32; func Box(self,n:i32) { self.n=n }; final func finish(self) { print("done") } }; func main() { let a=Box(1); var b=[a]; let c=copy b; b.resize(0u64); assert(c[0].n==1) }', 4, False),
     ('mutation-capacity', 'func main() { var a=[7]; a.reserve(20u64); assert(capacity(a)>=20); a.truncate(0u64); assert(len(a)==0); assert(capacity(a)>=20); a.resize(0u64); assert(capacity(a)==0); a.resize(2u64); assert(a[0]==0); assert(a[1]==0) }', 1, False),
     ('mutation-nested', 'func main() { var child=[1]; var a:[[i32]]=[]; a.push(child); child[0]=9; a[0].push(2); assert(a[0][0]==1); assert(a[0][1]==2); a.resize(3u64); assert(len(a[1])==0); a.truncate(0u64) }', 1, False),
     ('mutation-argument', 'func main() { var a=[1]; a.push(if true { a.resize(2u64); 3 } else { 4 }); assert(len(a)==3); assert(a[0]==1); assert(a[1]==0); assert(a[2]==3) }', 1, False),
     ('output-borrows', 'func main() { let a="abc"; print(a); println(a); print(a) }', 1, False),
-    ('index-copy', 'func main() { var a=[[1,2],[3]]; let b=a; a[0][1]=9; assert(b[0][1]==2); assert(a[0][1]==9) }', 1, False),
+    ('index-copy', 'func main() { var a=[[1,2],[3]]; let b=copy a; a[0][1]=9; assert(b[0][1]==2); assert(a[0][1]==9) }', 1, False),
     ('ref-forward', 'func inc(n:ref i32) { n+=1 }; func main() { var n=1; let a=ref n; let b=ref a; inc(ref b); assert(n==2) }', 2, False),
     ('ref-array', 'func replace(a:ref [i32]) { a=[8,9] }; func main() { var a=[1]; replace(ref a); assert(a[1]==9) }', 2, False),
-    ('ref-return', 'func snapshot(a:ref [[i32]])->[[i32]] { return a }; func main() { var a=[[1]]; let b=snapshot(ref a); a[0][0]=9; assert(b[0][0]==1) }', 2, False),
+    ('ref-return', 'func snapshot(a:ref [[i32]])->[[i32]] { return copy a }; func main() { var a=[[1]]; let b=snapshot(ref a); a[0][0]=9; assert(b[0][0]==1) }', 2, False),
     ('ref-index-order', 'func change(i:ref i32)->i32 { i=1; return 9 }; func set(a:ref i32,v:i32) { a=v }; func main() { var a=[1,2]; var i=0; set(ref a[i],change(ref i)); assert(a[0]==9); assert(a[1]==2) }', 3, False),
     ('index-bounds', 'func fail(i:i32)->i32 { let a=[1]; return a[i] }; func main() { fail(-1) }', 2, 'LYR006: array index out of bounds'),
 

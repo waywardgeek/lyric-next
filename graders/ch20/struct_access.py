@@ -32,7 +32,13 @@ extern "C" func verify_packets() -> i32
         root = pathlib.Path(directory)
         source = root / "main.ly"
         adapter = root / "adapter.c"
-        source.write_text(declarations + '''ffi func exercise() -> i32 {
+        source.write_text(declarations + '''func change_packet(value:Packet) {
+    value.tag = 42;
+}
+func change_pair(value:Pair) {
+    value.signed = 111;
+}
+ffi func exercise() -> i32 {
     let resource = packets();
     let snapshot = resource[0];
     resource[1] = snapshot;
@@ -40,6 +46,10 @@ extern "C" func verify_packets() -> i32
     resource[1].tag = 9;
     if snapshot.pair.signed != -123 { return 0; }
     if snapshot.tag != 7 { return 0; }
+    // Native reads are detached values even when an ordinary parameter borrows
+    // its argument. Neither helper may acquire the native storage address.
+    change_packet(resource[0]);
+    change_pair((resource[1].pair));
     return verify_packets();
 }
 func main() {
