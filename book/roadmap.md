@@ -3,11 +3,13 @@
 ## Pre-self-hosting checklist
 
 - [x] Chapter 17: modules, packages, separate implementations, and native compilation.
-- [ ] Chapter 18: globals, default values, and explicit program lifetime.
-- [ ] Error foundations: `Result<T>`, `Status`, and checked propagation.
-- [ ] NFI and basic raw I/O, including ownership, borrow lifetimes, and errors.
-- [ ] Floating-point support: `f32`/`f64` semantics and execution conformance.
+- [X] Chapter 18: globals, default values, and explicit program lifetime.
+- [X] Error foundations: `Result<T>`, `Status`, and checked propagation.
+- [X] Chapter 20: small C FFI/NFI, native C wrappers and usable Lyric APIs, with
+      basic raw I/O, ownership, borrow lifetimes, and errors.
+- [X] Floating-point support: `f32`/`f64` semantics and execution conformance.
 - [ ] Typed string formatting and convenient output, including floating point.
+- [ ] Constant initialization for basic data types.
 - [ ] Relation declarations and standard-library basics: Rune-style relationships
       that do not require generic classes, plus compiler byte/string utilities.
 - [ ] Generic classes demonstrated through real container behavior.
@@ -42,6 +44,19 @@ one full language review:
 The goal remains a maintainable self-hosted compiler, not an early fixed point
 achieved by architectural workarounds. Reusable graph mapping and dynamic class
 extensions remain after the self-hosting crossover.
+
+## Post-self-hosting ecosystem milestones
+
+- [ ] Build **lyriclang.org** in a dedicated chapter using knowledge patches,
+      after self-hosting—not as a bootstrap prerequisite.
+- [ ] Immediately afterward, build major Lyric libraries at the scale Bill chooses
+      to fund: **cryptography, HTTP, WebSockets, JSON**, and more.
+
+Chapter 20 supplies the small native interface and pleasant Lyric APIs, not the
+website or distribution infrastructure. The later website chapter establishes
+the contribution, release, and maintenance workflow. Library expansion follows
+immediately; its scope is determined by Bill's priorities and funding, not a
+fixed package quota. Post-self-hosting chapter numbers remain provisional.
 
 
 This is the dependency spine agreed with Bill, not a fixed table of contents or authorization to skip verification. Chapters 8 through 11 are complete through reviews, independent reconstruction, and Bill’s acceptance of their walkthroughs. Chapter 10 supplies composite types and canonical identity; Chapter 11 supplies generic functions, typeof, and matchtype. Chapter 12 implements explicit multi-class generic instantiation; its reviews are incorporated and independent reconstruction has passed cumulative checks, five PEG comparisons, and the walkthrough with runtime setup assistance. Bill has accepted the Chapter 12 text and `spin12` walkthrough. Later relationship chapter boundaries remain provisional.
@@ -319,6 +334,41 @@ self-compilation, and repeatable conformance/fixed-point evidence are separate
 milestones. Edition 2 teaches the Lyric construction as it is developed; Edition 1
 remains a maintained foundation, not a frozen artifact that cannot accept lessons.
 This planning decision does not authorize starting that reconstruction now.
+
+## Build lyriclang.org with knowledge patches, after self-hosting
+
+Build the library ecosystem after the guided self-hosting work has produced a
+maintainable working compiler. Use knowledge patches to develop the site and its
+workflow, preserving canonical source, an executable construction book,
+verification records, and visible spec-debt. This is a separate chapter from
+Chapter 20's small C interface, native wrappers, and usable Lyric APIs.
+
+Start from the [library ecosystem design](../docs/library-ecosystem.md): library
+discovery and links to source repositories, usable pinned releases, executable
+codebooks, attributed knowledge-patch contributions, and explicit ownership of
+maintenance and release decisions. Distinguish ordinary CI from owner-authorized,
+funded reconstruction. Official release admission validates recorded provenance
+rather than automatically blessing repository HEAD. Exact hosting and service
+implementation choices remain to be earned by this chapter; the design note is
+not an already deployed service.
+
+## Major library expansion, immediately after lyriclang.org
+
+With that foundation working, build as many major Lyric libraries as Bill chooses
+to fund. Initial ambitions include **cryptography, HTTP, WebSockets, JSON, and
+more**. This is an ecosystem-building phase, not an assumption that one developer
+must implement every library serially. Funded agents can work in parallel where
+dependency and integration boundaries permit; priorities, budgets, and individual
+execution authorization remain Bill's decisions.
+
+Choose per library between a native wrapper with a usable Lyric API, a port, or
+an original implementation. Compare upstream quality, licensing, safety, and
+long-term maintenance cost rather than assuming translation is always best.
+Cryptography should expose a secure usable API over appropriately vetted
+implementations, not require inventing cryptographic primitives. Each library
+carries its executable codebook, canonical source, tests and evidence,
+knowledge-patch history, and a responsible maintenance owner. The website chapter
+provides the workflow; these real libraries demonstrate it at useful scale.
 
 ## Performance storage after bootstrap
 
