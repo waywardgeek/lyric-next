@@ -56,7 +56,7 @@ SepOpt <- (NL / ";")*
 NLs <- (NL)*
 MemberSep <- Sep / "," SepOpt
 File <- SepOpt (PackageDecl (Sep / &EOF))? (TopItem (Sep TopItem)* (Sep)?)? EOF
-TopItem <- OpaqueDecl / ImportDecl / PackageAlias / TypeAlias / StructDecl / ClassDecl / EnumDecl / InterfaceDecl / ImplDecl / RelationDecl / FunctionDecl / GlobalBinding
+TopItem <- OpaqueDecl / ImportDecl / PackageAlias / TypeAlias / StructDecl / ClassDecl / EnumDecl / InterfaceDecl / ImplDecl / RelationDecl / FunctionDecl / ConstantBinding / GlobalBinding
 OpaqueDecl <- Visibility "extern" StringLiteral "opaque" Ident
 Visibility <- ("pub")?
 PackageDecl <- "package" PackageName
@@ -65,6 +65,7 @@ PackageAlias <- "alias" PackageName "as" Ident
 ImportDecl <- "import" StringLiteral
 TypeAlias <- Visibility "type" Ident "=" Type
 GlobalBinding <- Visibility "var" Ident ":" Type
+ConstantBinding <- Visibility "const" Ident ":" Type "=" Expr
 StructDecl <- Visibility "struct" Ident (TypeParams)? StructBody
 StructBody <- "{" SepOpt (AggregateMember (MemberSep AggregateMember)* (MemberSep)?)? "}"
 ClassDecl <- Visibility ("value")? "class" Ident (TypeParams)? ClassBody

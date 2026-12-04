@@ -71,12 +71,14 @@ internal sealed partial class Compilation
             }
         }
         List<SemanticSymbol> globals = new();
+        List<SemanticSymbol> constants = new();
         List<SemanticSymbol> classes = new();
         // Backend names are transient views of canonical identities. Component-first
         // ordering makes inline tuple fields complete C types before their use.
         Dictionary<SemanticType, string> aggregateNames = new();
         List<SemanticType> aggregateTypes = new();
         int temporary = 0;
+        int staticBackingSequence = 0;
         int indentation = 0;
         SemanticSymbol? entry = null;
         foreach (SourceFile source in Sources)
@@ -90,6 +92,13 @@ internal sealed partial class Compilation
                 {
                     globals.Add(global);
                     Name(global);
+                    continue;
+                }
+                if (declaration.DeclaredSymbol is SemanticSymbol constant
+                    && constant.Kind == SymbolKind.Constant)
+                {
+                    constants.Add(constant);
+                    Name(constant);
                     continue;
                 }
                 if (declaration.Kind is SyntaxKind.Class or SyntaxKind.Struct)
@@ -167,6 +176,39 @@ internal sealed partial class Compilation
                 #error "Lyric requires add/sub/mul overflow builtins"
                 #endif
                 #endif
+
+                /* Numeric shape assertions above do not establish integer/float byte
+                   ordering. Check a known encoding before exposing representation bits.
+                   memcpy avoids strict-aliasing violations and does no numeric conversion. */
+                static uint32_t ly_f32_bits(float value)
+                {
+                    float probe = -2.5;
+                    uint32_t encoding;
+                    memcpy(&encoding, &probe, sizeof encoding);
+                    if (encoding != UINT32_C(0xc0200000))
+                    {
+                        fputs("Lyric requires IEEE binary32 integer-compatible bit encoding\n", stderr);
+                        exit(1);
+                    }
+                    uint32_t bits;
+                    memcpy(&bits, &value, sizeof bits);
+                    return bits;
+                }
+
+                static uint64_t ly_f64_bits(double value)
+                {
+                    double probe = -2.5;
+                    uint64_t encoding;
+                    memcpy(&encoding, &probe, sizeof encoding);
+                    if (encoding != UINT64_C(0xc004000000000000))
+                    {
+                        fputs("Lyric requires IEEE binary64 integer-compatible bit encoding\n", stderr);
+                        exit(1);
+                    }
+                    uint64_t bits;
+                    memcpy(&bits, &value, sizeof bits);
+                    return bits;
+                }
 
                 typedef struct { unsigned char unused; } ly_unit;
                 typedef struct { void *data; uint64_t length; uint64_t capacity; } ly_array;
@@ -439,6 +481,12 @@ internal sealed partial class Compilation
             {
                 Line($"static {CType(global.Type!)} {Name(global)};");
             }
+            foreach (SemanticSymbol constant in constants)
+            {
+                // Static backing has no startup assignment or cleanup registration.
+                string initializer = StaticInitializer(constant.Declaration!.ChildAt(2));
+                Line($"static const {CType(constant.Type!)} {Name(constant)} = {initializer};");
+            }
             foreach (SemanticSymbol classSymbol in classes)
             {
                 Line($"static ly_unit {Name(classSymbol)}_destroy_body({HandleType(classSymbol)} index)");
@@ -498,7 +546,7 @@ internal sealed partial class Compilation
             {
                 IrNode node = function.NodeAt(i);
                 if (node.Kind is not (IrKind.Region or IrKind.Constant or IrKind.EnumValue or IrKind.EnumIs or IrKind.EnumPayload
-                    or IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload or IrKind.Local or IrKind.Global
+                    or IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload or IrKind.Local or IrKind.Global or IrKind.StaticConstant
                     or IrKind.Load or IrKind.Store or IrKind.Call or IrKind.CallInitializer or IrKind.Return
                     or IrKind.NullHandle or IrKind.NullPointer or IrKind.WrapNullable or IrKind.UnwrapNullable
                     or IrKind.Unary or IrKind.Binary or IrKind.Convert
@@ -607,6 +655,13 @@ internal sealed partial class Compilation
                 if (node.Kind == IrKind.Global)
                 {
                     Line($"{labels[node]} = &{Name(node.Symbol!)};");
+                    return;
+                }
+                if (node.Kind == IrKind.StaticConstant)
+                {
+                    // Internal references erase C qualifiers. Semantic permissions
+                    // forbid writes; the actual static backing remains const.
+                    Line($"{labels[node]} = ({CType(node.Type!)} *)&{Name(node.Symbol!)};");
                     return;
                 }
                 if (node.Kind == IrKind.Local)
@@ -988,6 +1043,8 @@ internal sealed partial class Compilation
                     expression = target.Builtin switch
                     {
                         BuiltinKind.Assert => $"ly_assert({arguments[0]}, {Location(node.Origin!)})",
+                    BuiltinKind.F32Bits => $"ly_f32_bits({arguments[0]})",
+                    BuiltinKind.F64Bits => $"ly_f64_bits({arguments[0]})",
                         BuiltinKind.Print => $"ly_print({arguments[0]}, false, {Location(node.Origin!)})",
                         BuiltinKind.Println => $"ly_print({arguments[0]}, true, {Location(node.Origin!)})",
                         _ => $"{Name(target)}({string.Join(", ", arguments)})",
@@ -2317,6 +2374,108 @@ internal sealed partial class Compilation
             string arguments = parameters.Count == 0 ? "void" : string.Join(", ", parameters);
             string linkage = function.IsForeignFunction() ? "extern" : "static";
             return $"{linkage} {CType(function.Type!)} {Name(function)}({arguments})";
+        }
+        string StaticInitializer(SyntaxNode expression)
+        {
+            // Eligibility and acyclicity were checked before IR construction.
+            // C const objects are not themselves integer constant expressions.
+            if (expression.Kind == SyntaxKind.Group)
+            {
+                return StaticInitializer(expression.ChildAt(0));
+            }
+            SemanticFact fact = expression.Fact!;
+            if (fact.Symbol is SemanticSymbol referenced
+                && referenced.Kind == SymbolKind.Constant)
+            {
+                return StaticInitializer(referenced.Declaration!.ChildAt(2));
+            }
+            if (expression.Kind == SyntaxKind.Tuple)
+            {
+                List<string> items = new();
+                for (int index = 0; index < expression.ChildCount(); index++)
+                {
+                    items.Add(StaticInitializer(expression.ChildAt(index)));
+                }
+                return "{ " + string.Join(", ", items) + " }";
+            }
+            if (expression.Kind == SyntaxKind.Record)
+            {
+                List<string> items = new();
+                // Named source fields may appear in any order; C storage uses
+                // canonical declaration order, as does ordinary record lowering.
+                foreach (SemanticSymbol field in Fields(fact.Type!.Declaration!))
+                {
+                    SyntaxNode? initializer = null;
+                    for (int index = 1; index < expression.ChildCount(); index++)
+                    {
+                        SyntaxNode candidate = expression.ChildAt(index);
+                        if (candidate.Fact!.Symbol == field)
+                        {
+                            initializer = candidate.ChildAt(0);
+                            break;
+                        }
+                    }
+                    if (initializer is null)
+                    {
+                        throw new InvalidOperationException("Checked static field is missing.");
+                    }
+                    items.Add(StaticInitializer(initializer));
+                }
+                if (items.Count == 0)
+                {
+                    items.Add("0");
+                }
+                return "{ " + string.Join(", ", items) + " }";
+            }
+            if (expression.Kind is SyntaxKind.Array or SyntaxKind.String)
+            {
+                // Children precede parents in C declaration order. Static backing
+                // is borrowed only; value reads use the ordinary recursive copy.
+                SemanticType element = fact.Type!.Element!;
+                List<string> items = new();
+                if (expression.Kind == SyntaxKind.String)
+                {
+                    foreach (byte item in expression.Source!.LiteralBytes(expression.TextOffset, expression.TextLength))
+                    {
+                        items.Add(item.ToString(CultureInfo.InvariantCulture));
+                    }
+                }
+                else
+                {
+                    for (int index = 0; index < expression.ChildCount(); index++)
+                    {
+                        items.Add(StaticInitializer(expression.ChildAt(index)));
+                    }
+                }
+                if (items.Count == 0)
+                {
+                    return "{ NULL, UINT64_C(0), UINT64_C(0) }";
+                }
+                string backing = $"ly_static_backing_{staticBackingSequence++}";
+                Line($"static const {CType(element)} {backing}[] = {{ {string.Join(", ", items)} }};");
+                return $"{{ (void *){backing}, UINT64_C({items.Count}), UINT64_C({items.Count}) }}";
+            }
+            if (fact.IntegerConstant is BigInteger integer)
+            {
+                return Integer(integer);
+            }
+            if (fact.FloatingConstant is double floating)
+            {
+                // Match executable literal spelling without runtime initialization.
+                // The checked fact preserves original-width rounding and signed zero.
+                return fact.Type!.Scalar == ScalarKind.F32
+                    ? ((float)floating).ToString("E9", CultureInfo.InvariantCulture) + "f"
+                    : floating.ToString("E17", CultureInfo.InvariantCulture);
+            }
+            if (expression.Kind == SyntaxKind.Literal)
+            {
+                string spelling = expression.Source!.SourceText(expression.TextOffset, expression.TextLength);
+                if (spelling is "true" or "false")
+                {
+                    return spelling == "true" ? "1" : "0";
+                }
+            }
+            throw new InvalidOperationException("A checked scalar constant requires a static literal.");
         }
         string Integer(BigInteger value)
         {

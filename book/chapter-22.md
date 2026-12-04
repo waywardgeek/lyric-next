@@ -355,8 +355,9 @@ DOTNET="$DOTNET" node tools/peg/test.mjs \
 ```
 
 All applicable checks must pass. The four valid-float capability rejections in
-this chapter are explicitly chapter-only; Chapter 23 replaces them with real
-conversion successes. Invalid-option, capture, ownership, packaging, binary
+this chapter are explicitly chapter-only; the later float-formatting integration
+chapter replaces them with real conversion successes. Chapter 23 supplies static
+data and bit extraction, not float formatting. Invalid-option, capture, ownership, packaging, binary
 output, and I/O checks remain retained. Automated checks do not establish
 exhaustive allocation reclamation, all platforms, or human acceptance. Complete
 the practical walkthrough below and report any human-only check still pending.

@@ -738,6 +738,37 @@ Inert defaults are recursively valid values: scalar zero/false, nullable null, a
 
 No program-exit teardown mechanism is required. Ordinary replacement and explicit destruction still perform their specified cleanup during execution; reaching process exit does not run a global release sweep or user finalizers.
 
+### Immutable static constants
+
+A module may declare `const name: Type = initializer`, optionally prefixed by
+`pub`. The type and initializer are mandatory. This is distinct from mutable
+`var` globals: constants do not introduce startup execution or permit global
+`let` declarations. `const` retains its contextual uses, including `const ref`.
+
+Supported constant values are booleans, fixed-width integers, `f32`, `f64`, byte
+strings, and recursively eligible arrays, tuples, and value structs. Every stored
+component must be eligible. Class handles, embedded storage borrows, native
+pointers, and other unsupported value kinds are excluded. A recursive type through
+array indirection is not itself an initializer cycle: finite values of such types
+are permitted when all stored component types satisfy eligibility.
+
+Initializers comprise typed literals, direct unary minus on numeric literals,
+grouping, aggregate literals, and references to declared constants, including
+qualified references. Ordinary type/range and import/privacy rules apply. Forward
+references are permitted; constant dependency cycles are rejected. Every stored
+struct field must be supplied explicitly, even if its declaration has a default
+initializer. No field initializer, function call, constructor body, loop, or
+arbitrary compile-time arithmetic is executed to produce constant data.
+
+Constant backing is recursively immutable static storage. Establishing that
+backing requires no runtime initialization, heap allocation, reference counting,
+or shutdown cleanup. An explicit `const ref` can borrow it without copying;
+writable acquisition and assignment through the constant are rejected. Ordinary
+value reads retain ordinary value semantics: arrays and aggregates containing
+arrays produce independent owned copies, which may subsequently be changed and
+cleaned up without changing or freeing the static backing. Static storage does
+not imply a new native ABI representation or a general constant-propagation rule.
+
 ### No name shadowing
 
 A declaration must not hide a name already visible through unqualified lookup at its declaration site. This applies to local bindings, function parameters, pattern-bound names, generic type parameters, and other declarations that introduce names, including import aliases. Visible builtin and standard-library type names receive the same protection as other visible names; they are not a special lexical keyword category. Duplicate declarations in the same scope remain errors except for explicitly supported declaration/body matching or other separately specified declaration groups.
@@ -2384,6 +2415,21 @@ NaN compares unequal to every value, including itself. Equality with NaN is fals
 
 The backend must not silently enable fast-math assumptions that discard NaNs, infinities, signed zero, or subnormal behavior. C is a suitable lowering language on conforming supported targets, but portable C alone does not promise these properties. A C backend must verify that its float/double representations match binary32/binary64 and select compiler/runtime settings preserving the specified behavior. Targets or configurations that cannot provide it must be rejected or use an explicitly specified conforming implementation, not silently change the language.
 
+### Original-width floating-point bit extraction
+
+The builtins `f32_bits(value: f32) -> u32` and
+`f64_bits(value: f64) -> u64` return the IEEE binary32 or binary64 encoding of
+their parameter value. They evaluate their argument once. This is representation
+extraction, not numeric conversion: in particular, the sign of negative zero is
+preserved. Normal call conversions still apply; an f32 argument to `f64_bits`
+is first widened under the ordinary f32-to-f64 rule. Use `f32_bits` to inspect
+the original binary32 representation.
+
+No reverse bit constructor or general reinterpretation operation is implied.
+Unsupported target encodings must be rejected rather than silently return a
+host-dependent integer. NaN payload preservation across preceding computations,
+argument conversions, or platform ABI operations is not newly guaranteed.
+
 ### Implicit floating-point conversions
 
 `f32` converts implicitly to `f64`. Finite binary32 values are exactly representable in binary64; widening preserves infinities and signed zero and preserves NaN classification without promising preservation of a particular NaN payload encoding. Mixed f32/f64 arithmetic and comparisons widen the f32 operand to f64 and use f64 operations.
@@ -2797,7 +2843,7 @@ let progress = file.write_all(ref text);
 
 The caller must inspect `progress.status` and preserve `progress.written` on failure. The ordinary WriteProgress struct does not inherit Status's mandatory-handling rule. No hidden write occurs during interpolation, and retrying the entire string after partial failure may duplicate the prefix.
 
-Implementation status: Chapter 22's reference implementation now supports option suffixes, eager byte-string/bool/integer interpolation, matching `to_string` conversion, and promoted `std.io` adapters. Focused public graders cover both parser paths, intended semantic rejections, evaluation order/value snapshots, exact formatted bytes, and real formatted-file output. Reference retained verification, one code review, one text review, and one clarification- and setup-assisted student reconstruction are complete; Bill has approved the chapter and walkthrough and authorized its scoped completion commit. The stopped student candidate has not replaced the reference implementation. Floating-point formatting is deliberately rejected rather than approximated; Chapter 23 must replace the published temporary capability rejections with successful numerical checks after its immutable-data prerequisites and accepted conversion library are available.
+Implementation status: Chapter 22's reference implementation now supports option suffixes, eager byte-string/bool/integer interpolation, matching `to_string` conversion, and promoted `std.io` adapters. Focused public graders cover both parser paths, intended semantic rejections, evaluation order/value snapshots, exact formatted bytes, and real formatted-file output. Reference retained verification, one code review, one text review, and one clarification- and setup-assisted student reconstruction are complete; Bill has approved the chapter and walkthrough and authorized its scoped completion commit. The stopped student candidate has not replaced the reference implementation. Floating-point formatting is deliberately rejected rather than approximated; Chapter 23 supplies immutable static data and exact-width bit extraction. A later float-formatting integration chapter must replace the temporary capability rejections with successful numerical checks after the separately developed conversion library is accepted.
 
 ### Text display and streaming-library scope
 

@@ -22,6 +22,8 @@ internal enum IrKind
     UnionValue, UnionIs, UnionPayload,
     // Global is a non-owning address of canonical package-owned storage.
     Global,
+    // Address of immutable module data with a checked static initializer.
+    StaticConstant,
     Constant, Local, Borrow, SelectField, AddressOf, SelectIndex, Load, Store, Call, CallInitializer,
     Unary, Binary, Convert, Copy, Move, Clear,
     NullHandle,

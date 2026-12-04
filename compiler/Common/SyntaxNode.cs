@@ -45,6 +45,8 @@ internal enum SyntaxKind
     FunctionType,
     Generic,
     Global,
+    // Immutable module data, distinct from inert mutable globals.
+    Constant,
     Group,
     Guard,
     If,

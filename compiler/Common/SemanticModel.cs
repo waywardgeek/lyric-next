@@ -75,6 +75,9 @@ internal enum BuiltinKind
     Length,
     Capacity,
     ToString,
+    // Original-width IEEE representation extraction, not numeric conversion.
+    F32Bits,
+    F64Bits,
     Assert,
 }
 
@@ -104,6 +107,8 @@ internal enum SymbolKind
     Local,
     // Package-owned mutable storage with an inert default and program lifetime.
     Global,
+    // Immutable module storage with a checked static initializer.
+    Constant,
     Type,
     Class,
     Struct,

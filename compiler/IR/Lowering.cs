@@ -62,10 +62,10 @@ internal sealed partial class Compilation
                         continue;
                     }
                     if (declaration.Kind is SyntaxKind.Package or SyntaxKind.PackageAlias or SyntaxKind.Import
-                        or SyntaxKind.Global)
+                        or SyntaxKind.Global or SyntaxKind.Constant)
                     {
                         // Discovery and checking consumed these declarations.
-                        // Globals receive shared storage in emission; none of these
+                        // Module values receive shared storage in emission; none of these
                         // declarations introduces a function-body operation.
                         continue;
                     }
@@ -632,9 +632,12 @@ internal sealed partial class Compilation
                 {
                     node = node.ChildAt(0);
                 }
-                if (node.Fact?.Symbol is SemanticSymbol global && global.Kind == SymbolKind.Global)
+                if (node.Fact?.Symbol is SemanticSymbol global
+                    && global.Kind is SymbolKind.Global or SymbolKind.Constant)
                 {
-                    IrNode address = Add(region, IrKind.Global, node, global.Type!, IrResult.Address);
+                    IrKind storageKind = global.Kind == SymbolKind.Constant
+                        ? IrKind.StaticConstant : IrKind.Global;
+                    IrNode address = Add(region, storageKind, node, global.Type!, IrResult.Address);
                     global.AddIrSymbol(address);
                     return address;
                 }
@@ -658,7 +661,7 @@ internal sealed partial class Compilation
                     {
                         SelectStorage(node.ChildAt(0), region, loop, done, allowComputed);
                     }
-                    else if (node.Fact?.Symbol?.Kind == SymbolKind.Global)
+                    else if (node.Fact?.Symbol?.Kind is SymbolKind.Global or SymbolKind.Constant)
                     {
                         done(Storage(node, region));
                     }
@@ -1041,7 +1044,7 @@ internal sealed partial class Compilation
                             done(Add(region, IrKind.NewArray, node, fact.Type,
                                 IrResult.Value, literal: new IrLiteral(bytes)));
                             return;
-                        case SyntaxKind.Member when fact.Symbol?.Kind == SymbolKind.Global:
+                        case SyntaxKind.Member when fact.Symbol?.Kind is SymbolKind.Global or SymbolKind.Constant:
                         case SyntaxKind.Name:
                             // Participant values and aliases to their borrowed
                             // storage observe without acquiring ownership. Follow

@@ -1547,6 +1547,16 @@ internal sealed partial class SourceFile
             {
                 item = Interface();
             }
+            else if (At("const"))
+            {
+                // Static data declarations do not relax mutable-global initialization.
+                item = Node(SyntaxKind.Constant, Take());
+                item.AddChild(Node(SyntaxKind.Name, Name()));
+                Expect(":");
+                item.AddChild(Type());
+                Expect("=");
+                item.AddChild(Expression());
+            }
             else if (At("let") || At("var"))
             {
                 item = Binding(true);

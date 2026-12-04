@@ -226,7 +226,7 @@ internal sealed partial class IrProgram
                 int required = node.Kind switch
                 {
                     IrKind.Region or IrKind.While or IrKind.Scope or IrKind.Leave or IrKind.Break or IrKind.Continue
-                        or IrKind.Constant or IrKind.NullHandle or IrKind.NullPointer or IrKind.Local or IrKind.Global or IrKind.NewObject
+                        or IrKind.Constant or IrKind.NullHandle or IrKind.NullPointer or IrKind.Local or IrKind.Global or IrKind.StaticConstant or IrKind.NewObject
                         or IrKind.CallInitializer => 0,
                     IrKind.EnumValue => payloadCount,
                     IrKind.UnionValue or IrKind.UnionIs or IrKind.UnionPayload
@@ -297,7 +297,7 @@ internal sealed partial class IrProgram
                         or IrKind.MembershipRetain or IrKind.MembershipRelease
                         or IrKind.FreeArray or IrKind.DropTuple or IrKind.DropStruct or IrKind.DropEnum or IrKind.DropUnion
                         or IrKind.ReclaimObject => IrResult.None,
-                    IrKind.Local or IrKind.Global or IrKind.Borrow or IrKind.AddressOf or IrKind.SelectIndex or IrKind.SelectNativeIndex or IrKind.SelectTuple or IrKind.SelectStruct
+                    IrKind.Local or IrKind.Global or IrKind.StaticConstant or IrKind.Borrow or IrKind.AddressOf or IrKind.SelectIndex or IrKind.SelectNativeIndex or IrKind.SelectTuple or IrKind.SelectStruct
                         => IrResult.Address,
                     IrKind.SelectField => IrResult.Place,
                     IrKind.CallInitializer when node.Symbol!.IsReference => IrResult.Address,
@@ -434,6 +434,17 @@ internal sealed partial class IrProgram
                         && ReferenceEquals(global.Scope.Analysis, Analysis)
                         && ReferenceEquals(global.Type, node.Type),
                         "global storage requires a live same-analysis global symbol and matching type");
+                }
+                if (node.Kind == IrKind.StaticConstant)
+                {
+                    // An address use does not own or initialize the static backing.
+                    SemanticSymbol? constant = node.Symbol;
+                    Require(constant is not null && !constant.Destroyed
+                        && constant.Kind == SymbolKind.Constant && !constant.Mutable
+                        && constant.Scope is not null && !constant.Scope.Destroyed
+                        && ReferenceEquals(constant.Scope.Analysis, Analysis)
+                        && ReferenceEquals(constant.Type, node.Type),
+                        "constant storage requires a live same-analysis immutable symbol and matching type");
                 }
                 if (node.Kind == IrKind.NullPointer)
                 {

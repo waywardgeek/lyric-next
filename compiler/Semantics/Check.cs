@@ -70,6 +70,10 @@ internal sealed partial class Compilation
         List<SemanticSymbol> functions = new();
         // Temporary admission order; package scopes own the canonical bindings.
         List<SemanticSymbol> globals = new();
+        // Traversal state only: package scopes own the canonical declarations.
+        var constants = new List<SemanticSymbol>();
+        var checkingConstants = new HashSet<SemanticSymbol>();
+        var checkedConstants = new HashSet<SemanticSymbol>();
         // Complete facts make this shallow proof independent of declaration order.
         List<(SyntaxNode Site, SyntaxNode Status)> errorConstructions = new();
         // Discovery depth bounds growing monomorphization, not the number of
@@ -524,6 +528,20 @@ internal sealed partial class Compilation
             SemanticScope assertionParameters = new(assertion);
             _ = new SemanticSymbol(assertionParameters, null, "condition", SymbolKind.Parameter,
                 analysis.ScalarType(ScalarKind.Bool), false);
+            // Fixed-width extraction retains ordinary argument checking.
+            SemanticSymbol f32_bits = new(global, null, "f32_bits", SymbolKind.Function,
+                analysis.ScalarType(ScalarKind.U32), false, BuiltinKind.F32Bits);
+            SemanticScope f32_bitsScope = new(f32_bits);
+            _ = new SemanticSymbol(f32_bitsScope, null, "value", SymbolKind.Parameter,
+                analysis.ScalarType(ScalarKind.F32), false);
+
+            // Fixed-width extraction retains ordinary argument checking.
+            SemanticSymbol f64_bits = new(global, null, "f64_bits", SymbolKind.Function,
+                analysis.ScalarType(ScalarKind.U64), false, BuiltinKind.F64Bits);
+            SemanticScope f64_bitsScope = new(f64_bits);
+            _ = new SemanticSymbol(f64_bitsScope, null, "value", SymbolKind.Parameter,
+                analysis.ScalarType(ScalarKind.F64), false);
+
             SemanticSymbol toString = new(global, null, "to_string", SymbolKind.Function,
                 SemanticTypes.ArrayOf(analysis.ScalarType(ScalarKind.U8)), false, BuiltinKind.ToString);
             SemanticScope toStringScope = new(toString);
@@ -724,6 +742,16 @@ internal sealed partial class Compilation
                             _ = new SemanticScope(classSymbol);
                             classes.Add(classSymbol);
                         }
+                        continue;
+                    }
+                    if (declaration.Kind == SyntaxKind.Constant)
+                    {
+                        SyntaxNode constantName = declaration.ChildAt(0);
+                        string spelling = Text(constantName);
+                        RefuseDuplicate(declarationScope, constantName, spelling);
+                        SemanticSymbol symbol = new(declarationScope, declaration,
+                            spelling, SymbolKind.Constant, null, false);
+                        constants.Add(symbol);
                         continue;
                     }
                     if (declaration.Kind == SyntaxKind.Global)
@@ -1253,6 +1281,22 @@ internal sealed partial class Compilation
                     Fail(annotation, "LYC304", "Global storage requires a type with an inert default value.");
                 }
                 globalSymbol.SetType(type);
+            }
+            // Publish every declared type before following initializer dependencies.
+            // Forward references therefore obey the same rules as earlier names.
+            foreach (SemanticSymbol symbol in constants)
+            {
+                SyntaxNode annotation = symbol.Declaration!.ChildAt(1);
+                SemanticType type = ReadType(annotation, symbol.Scope!, true);
+                if (!StaticTypeSupported(type))
+                {
+                    Fail(annotation, "LYC306", "This static initializer type is not implemented.");
+                }
+                symbol.SetType(type);
+            }
+            foreach (SemanticSymbol symbol in constants)
+            {
+                CheckConstant(symbol);
             }
             functions.RemoveAll(function => function.GenericParameters() is not null);
             // A signature's typeof operand can discover concrete functions.
@@ -3366,7 +3410,8 @@ internal sealed partial class Compilation
                 {
                     return Select(node.ChildAt(0));
                 }
-                if (node.Kind == SyntaxKind.Name || node.Fact?.Symbol?.Kind == SymbolKind.Global)
+                if (node.Kind == SyntaxKind.Name
+                    || node.Fact?.Symbol?.Kind is SymbolKind.Global or SymbolKind.Constant)
                 {
                     SemanticSymbol symbol = node.Fact!.Symbol!;
                     if (aliases.TryGetValue(symbol, out int alias))
@@ -6618,6 +6663,179 @@ internal sealed partial class Compilation
                 && IsNullStatusRecord(statement.ChildAt(0));
         }
 
+        void CheckConstant(SemanticSymbol symbol)
+        {
+            if (checkedConstants.Contains(symbol))
+            {
+                return;
+            }
+            if (!checkingConstants.Add(symbol))
+            {
+                Fail(symbol.Declaration!, "LYC306", "Constant initializer dependency cycle.");
+            }
+            try
+            {
+                SyntaxNode initializer = symbol.Declaration!.ChildAt(2);
+                CheckStaticData(initializer, symbol.Scope!);
+                SemanticType actual = CheckExpression(initializer, symbol.Scope!, symbol.Type);
+                RequireType(initializer, actual, symbol.Type!);
+                CheckExplicitStaticFields(initializer);
+                checkedConstants.Add(symbol);
+            }
+            finally
+            {
+                checkingConstants.Remove(symbol);
+            }
+        }
+
+        bool StaticTypeSupported(SemanticType type)
+        {
+            HashSet<SemanticType> path = new();
+            return Visit(type);
+
+            bool Visit(SemanticType current)
+            {
+                // Array indirection permits recursive types with finite values.
+                // The first visit still checks every field; revisiting that type
+                // adds no new eligibility obligations. Value-dependency cycles
+                // are rejected separately by CheckConstant.
+                if (!path.Add(current))
+                {
+                    return true;
+                }
+                try
+                {
+                    if (current.Kind == SemanticTypeKind.Array)
+                    {
+                        return Visit(current.Element!);
+                    }
+                    if (current.Kind == SemanticTypeKind.Tuple)
+                    {
+                        for (int index = 0; index < current.ComponentCount(); index++)
+                        {
+                            if (!Visit(current.ComponentAt(index)))
+                            {
+                                return false;
+                            }
+                        }
+                        return true;
+                    }
+                    if (current.Declaration?.Kind == SymbolKind.Struct)
+                    {
+                        foreach (SemanticSymbol field in current.Declaration.MemberScope!.Fields())
+                        {
+                            if (field.IsReference || !Visit(field.Type!))
+                            {
+                                return false;
+                            }
+                        }
+                        return true;
+                    }
+                    return SemanticTypes.IsInteger(current)
+                        || current == analysis.ScalarType(ScalarKind.Bool)
+                        || current == analysis.ScalarType(ScalarKind.F32)
+                        || current == analysis.ScalarType(ScalarKind.F64);
+                }
+                finally
+                {
+                    path.Remove(current);
+                }
+            }
+        }
+
+        void CheckExplicitStaticFields(SyntaxNode node)
+        {
+            if (node.Kind == SyntaxKind.Record)
+            {
+                SemanticType type = node.Fact!.Type!;
+                int fields = 0;
+                foreach (SemanticSymbol field in type.Declaration!.MemberScope!.Fields())
+                {
+                    fields++;
+                }
+                // Ordinary record checking has already rejected duplicate or
+                // unknown fields. Static data must not run omitted defaults.
+                if (node.ChildCount() - 1 != fields)
+                {
+                    Fail(node, "LYC306", "Static record initializers require every field explicitly.");
+                }
+                for (int index = 1; index < node.ChildCount(); index++)
+                {
+                    CheckExplicitStaticFields(node.ChildAt(index).ChildAt(0));
+                }
+            }
+            else if (node.Kind is SyntaxKind.Array or SyntaxKind.Tuple or SyntaxKind.Group)
+            {
+                for (int index = 0; index < node.ChildCount(); index++)
+                {
+                    CheckExplicitStaticFields(node.ChildAt(index));
+                }
+            }
+        }
+
+        void CheckStaticData(SyntaxNode node, SemanticScope scope)
+        {
+            if (node.Kind is SyntaxKind.Array or SyntaxKind.Tuple)
+            {
+                for (int index = 0; index < node.ChildCount(); index++)
+                {
+                    CheckStaticData(node.ChildAt(index), scope);
+                }
+                return;
+            }
+            if (node.Kind == SyntaxKind.Record)
+            {
+                for (int index = 1; index < node.ChildCount(); index++)
+                {
+                    CheckStaticData(node.ChildAt(index).ChildAt(0), scope);
+                }
+                return;
+            }
+            if (node.Kind == SyntaxKind.String)
+            {
+                return;
+            }
+            if (node.Kind == SyntaxKind.Group)
+            {
+                CheckStaticData(node.ChildAt(0), scope);
+                return;
+            }
+            if (node.Kind is SyntaxKind.Integer or SyntaxKind.Float
+                || (node.Kind == SyntaxKind.Literal && Text(node) is "true" or "false"))
+            {
+                return;
+            }
+            if (node.Kind == SyntaxKind.Unary && Text(node) == "-"
+                && node.ChildAt(0).Kind is SyntaxKind.Integer or SyntaxKind.Float)
+            {
+                return;
+            }
+            if (node.Kind == SyntaxKind.Name)
+            {
+                SemanticSymbol? dependency = scope.LookupVisible(Text(node), node.Source);
+                if (dependency?.Kind == SymbolKind.Constant)
+                {
+                    CheckConstant(dependency);
+                    return;
+                }
+            }
+            if (node.Kind == SyntaxKind.Member)
+            {
+                SemanticSymbol? dependency = ResolveQualifiedDeclaration(node, scope,
+                    out bool packageQualifier);
+                if (packageQualifier && dependency?.Kind == SymbolKind.Constant)
+                {
+                    CheckConstant(dependency);
+                    return;
+                }
+                if (packageQualifier && dependency is null)
+                {
+                    Fail(node, "LYC301", $"Unknown constant '{Text(node)}'.");
+                }
+            }
+            Fail(node, "LYC306", "A constant initializer requires static literal data or another constant.");
+        }
+
         void RequireType(SyntaxNode node, SemanticType actual, SemanticType expected)
         {
             if (!SemanticTypes.CanWiden(actual, expected)
@@ -6675,6 +6893,16 @@ internal sealed partial class Compilation
             SyntaxNode storage = node.ChildAt(0);
             if (storage.Kind == SyntaxKind.Member)
             {
+                // Package storage is not an object field. Resolve it with the
+                // ordinary visibility rules, then apply the same borrow permission.
+                _ = ResolveQualifiedDeclaration(storage, scope, out bool packageQualifier);
+                if (packageQualifier)
+                {
+                    SemanticType selectedType = CheckExpression(storage, scope);
+                    SemanticSymbol selected = WritableRoot(storage, scope, writable);
+                    _ = new SemanticFact(analysis, node, selectedType, selected);
+                    return selectedType;
+                }
                 if (int.TryParse(Text(storage), out _))
                 {
                     SemanticType component = CheckExpression(storage, scope);
@@ -7035,7 +7263,7 @@ internal sealed partial class Compilation
                     out bool packageQualifier);
                 if (packageQualifier)
                 {
-                    if (declaration?.Kind != SymbolKind.Global)
+                    if (declaration?.Kind is not (SymbolKind.Global or SymbolKind.Constant))
                     {
                         Fail(target, "LYC301", $"Unknown global '{Text(target)}'.");
                     }
@@ -7099,6 +7327,10 @@ internal sealed partial class Compilation
             if (symbol is null)
             {
                 Fail(target, "LYC301", $"Unknown name '{Text(target)}'.");
+            }
+            if (symbol!.Kind == SymbolKind.Constant)
+            {
+                Fail(target, "LYC308", "Cannot assign a constant.");
             }
             if (symbol!.Kind is not (SymbolKind.Local or SymbolKind.Parameter or SymbolKind.Global))
             {
@@ -9688,13 +9920,17 @@ internal sealed partial class Compilation
                     break;
                 case SyntaxKind.Member:
                     resolved = ResolveQualifiedDeclaration(node, scope, out bool globalQualifier);
-                    if (globalQualifier && (resolved is null || resolved.Kind == SymbolKind.Global))
+                    if (globalQualifier && (resolved is null || resolved.Kind is SymbolKind.Global or SymbolKind.Constant))
                     {
-                        if (resolved?.Kind != SymbolKind.Global)
+                        if (resolved?.Kind is not (SymbolKind.Global or SymbolKind.Constant))
                         {
                             Fail(node, "LYC301", $"Unknown global '{Text(node)}'.");
                         }
-                        type = resolved!.Type!;
+                        if (resolved!.Kind == SymbolKind.Constant)
+                        {
+                            CheckConstant(resolved);
+                        }
+                        type = resolved.Type!;
                         break;
                     }
                     SemanticType? memberHint = DiscoverHints(node.ChildAt(0), scope)[node.ChildAt(0)];
@@ -9720,11 +9956,11 @@ internal sealed partial class Compilation
                     {
                         Fail(node, "LYC301", $"Unknown name '{Text(node)}'.");
                     }
-                    if (resolved!.Kind is not (SymbolKind.Parameter or SymbolKind.Local or SymbolKind.Global))
+                    if (resolved!.Kind is not (SymbolKind.Parameter or SymbolKind.Local or SymbolKind.Global or SymbolKind.Constant))
                     {
                         Unsupported(node);
                     }
-                    if (!unevaluated && resolved.Kind != SymbolKind.Global
+                    if (!unevaluated && resolved.Kind is not (SymbolKind.Global or SymbolKind.Constant)
                         && !definitelyAssigned.Contains(resolved))
                     {
                         Fail(node, "LYC307", $"Local '{resolved.Name}' is not definitely assigned.");
