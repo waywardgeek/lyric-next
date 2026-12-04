@@ -175,7 +175,9 @@ func main() {
 def main():
     if len(sys.argv) < 3:
         raise SystemExit("usage: posix_files.py CANDIDATE_ROOT COMPILER [ARG ...]")
-    example = Path(sys.argv[1]).resolve() / "examples/ch20/files"
+    candidate = Path(sys.argv[1]).resolve()
+    example = candidate / "examples/ch20/files"
+    promoted = (candidate / "stdlib/io-files.ly").is_file()
     compiler = sys.argv[2:]
     with tempfile.TemporaryDirectory(prefix="lyric-posix-files-") as temporary:
         root = Path(temporary)
@@ -185,11 +187,18 @@ def main():
         for index, flags in enumerate(LAYOUTS):
             source = root / f"case{index}"
             source.mkdir()
-            (source / "files.ly").write_bytes((example / "files.ly").read_bytes())
-            (source / "main.ly").write_text(MAIN)
+            native_arguments = []
+            client = MAIN
+            if promoted:
+                client = client.replace("open_file(", "std.io.open_file(")
+                client = client.replace("create_file(", "std.io.create_file(")
+            else:
+                (source / "files.ly").write_bytes((example / "files.ly").read_bytes())
+                native_arguments = ["--c-source", str(example / "adapter.c")]
+            (source / "main.ly").write_text(client)
             output = root / f"files{index}"
             compiled = subprocess.run(
-                [*compiler, str(source), *flags, "--c-source", str(example / "adapter.c"),
+                [*compiler, str(source), *flags, *native_arguments,
                  "--c-source", str(observer), "-o", str(output)],
                 cwd=root, capture_output=True, timeout=60)
             assert (compiled.returncode, compiled.stdout, compiled.stderr) == (0, b"", b""), compiled

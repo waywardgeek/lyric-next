@@ -550,11 +550,20 @@ def main():
                         ordered.insert(ordered.index(place)+1, address['id'])
                         store['operands'][0] = address['id']
                     elif name == 'class-method-identities':
-                        targets = [f['symbolId'] for f in broken['functions'] if f['name'] == 'read']
-                        for function in broken['functions']:
-                            for node in function['nodes']:
-                                if node['kind'] == 'Call' and node['symbolId'] == targets[0]:
-                                    node['symbolId'] = targets[1]
+                        # Library methods may share this spelling. Mutate only a
+                        # method actually called by this fixture's use function.
+                        caller = next(f for f in broken['functions'] if f['name'] == 'use')
+                        calls = [n for n in caller['nodes'] if n['kind'] == 'Call']
+                        called = {n['symbolId'] for n in calls}
+                        targets = [f['symbolId'] for f in broken['functions']
+                                   if f['name'] == 'read' and f['symbolId'] in called]
+                        assert len(targets) == 2
+                        changed = 0
+                        for node in calls:
+                            if node['symbolId'] == targets[0]:
+                                node['symbolId'] = targets[1]
+                                changed += 1
+                        assert changed == 1, 'Mutation must change a fixture method call.'
                     else:
                         for function in broken['functions']:
                             for node in function['nodes']:

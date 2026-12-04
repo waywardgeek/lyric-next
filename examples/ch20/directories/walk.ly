@@ -6,12 +6,12 @@ package main
 // The root itself is explicitly supplied by the caller and may be a symlink.
 // Output order follows native enumeration; byte paths are not text-normalized.
 func walk_directory(path: const ref [u8], remaining_depth: u64) -> Status {
-    let directory = open_directory(ref path)?
+    let directory = std.io.open_directory(ref path)?
     var done = false
     while !done {
         let step = directory.next()?
         match step {
-            DirectoryStep.Entry(entry) => {
+            std.io.DirectoryStep.Entry(entry) => {
                 // Ordinary value copy deliberately creates an independent path.
                 var child = path
                 child.push(47)
@@ -26,7 +26,7 @@ func walk_directory(path: const ref [u8], remaining_depth: u64) -> Status {
                     walk_directory(ref child, remaining_depth - 1)?
                 }
             }
-            DirectoryStep.End => { done = true }
+            std.io.DirectoryStep.End => { done = true }
         }
     }
     return directory.close()

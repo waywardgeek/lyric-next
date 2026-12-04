@@ -1,9 +1,12 @@
 # Owned POSIX files: first increment
 
-`files.ly` and `adapter.c` demonstrate read-only open, exclusive creation, borrowed-buffer read/write, and
-owned descriptor cleanup. This is a Chapter 20 development example, not an
-installed standard-library API. Requires POSIX, a C compiler, and the built Lyric
-Debug apphost plus its .NET runtime. No network or credentials are used.
+These clients use `std.io` for read-only open, exclusive creation, borrowed-buffer
+read/write, and shared file ownership. Chapter 22 promoted the implementations to
+`stdlib/io-files.ly` and `stdlib/native/files.c`. Requires POSIX, a C compiler,
+and a built Lyric compiler.
+
+Native builds automatically link compiler-adjacent standard-library adapters;
+these examples no longer carry duplicate implementations.
 
 `open_file(ref path)` returns `Result<File>`. Path bytes may be non-UTF-8,
 but embedded NUL is rejected; C makes a temporary terminated copy. Open is
@@ -55,7 +58,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 printf 'hello\n' > "$work/sample.dat"
 "$DOTNET" "$root/compiler/bin/Debug/net10.0/Lyric.dll" "$root/examples/ch20/files" \
-  --c-source "$root/examples/ch20/files/adapter.c" -o "$work/read-file"
+  -o "$work/read-file"
 (cd "$work" && ./read-file)
 ```
 
@@ -67,7 +70,7 @@ writes, and rejection of writes through read-only or closed owners. Run from the
 
 ```sh
 : "${DOTNET:=dotnet}"
-python3 graders/ch20/posix_files.py \
+python3 graders/ch20/posix_files.py "$PWD" \
   "$DOTNET" \
   "$PWD/compiler/bin/Debug/net10.0/Lyric.dll"
 ```
@@ -112,9 +115,8 @@ repo="$PWD"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/source"
-cp examples/ch20/files/files.ly "$work/source/files.ly"
 cp examples/ch20/write-all/main.ly "$work/source/main.ly"
-"$DOTNET" "$repo/compiler/bin/Debug/net10.0/Lyric.dll" "$work/source" --c-source "$repo/examples/ch20/files/adapter.c" -o "$work/write-all"
+"$DOTNET" "$repo/compiler/bin/Debug/net10.0/Lyric.dll" "$work/source" -o "$work/write-all"
 (cd "$work" && ./write-all)
 python3 - "$work/written.dat" <<'PY_BYTES'
 from pathlib import Path

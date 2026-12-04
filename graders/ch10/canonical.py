@@ -26,6 +26,11 @@ def verify(document):
         assert all(type(value) is int for value in components), 'component IDs must be integers'
     types = {record['id']: record for record in records}
     assert len(types) == len(records), 'duplicate type ID'
+    # Class destruction owners distinguish handles from other nominal values.
+    # Library promotion must not require a whitelist of record/enum names.
+    class_ids = {function['ownerClass'] for function in document['functions']
+                 if function.get('kind') == 'Destruction'}
+    assert None not in class_ids
     keys = set()
     for record in records:
         kind = record['kind']
@@ -45,6 +50,11 @@ def verify(document):
                 assert record['name'] == '[' + types[element]['name'] + ']'
             else:
                 assert record['name'] == types[element]['name'] + '?'
+        elif kind == 'NativePointer':
+            assert scalar is None and declaration is None and record['componentTypeIds'] == []
+            assert type(element) is int and element in types
+            # The current inspection name is not a pointer spelling contract.
+            key = ('native-pointer', element)
         elif kind == 'Tuple':
             components = record['componentTypeIds']
             assert components and all(component in types for component in components)
@@ -102,17 +112,16 @@ def verify(document):
                     continue
                 used.add(current)
                 component = types[current]
-                if component['kind'] == 'Array':
+                if component['kind'] in ('Array', 'NativePointer'):
                     pending.append(component['elementTypeId'])
                 else:
                     pending.extend(component['componentTypeIds'])
             while record['kind'] in ('Array', 'Nullable'):
                 record = types[record['elementTypeId']]
-            # Library value aggregates have nominal declaration IDs in the
-            # type table, but are not object classes. Keep fixture class checks
-            # strict; this is the explicit ambient-library vocabulary here.
+            # Only class declarations have object-class metadata. Value and
+            # opaque declarations retain canonical nominal IDs in the table.
             expected_class = record['classId']
-            if record['kind'] == 'Nominal' and record['name'] in ('Status', 'StatusCode'):
+            if expected_class not in class_ids:
                 expected_class = None
             assert node['classId'] == expected_class
     assert used == set(types), 'unreferenced inspection records'
@@ -154,6 +163,7 @@ def selfcheck():
         {'id': 4, 'kind': 'Nominal', 'scalar': None, 'name': 'Point',
          'elementTypeId': None, 'classId': 8, 'componentTypeIds': []}],
         'functions': [{'nodes': [{'typeId': 4, 'type': 'Point', 'classId': 8}]}]}
+    nominal['functions'].append({'kind': 'Destruction', 'ownerClass': 8, 'nodes': []})
     verify(nominal)
     nullable = copy.deepcopy(nominal)
     nullable['types'].append({
@@ -169,6 +179,7 @@ def selfcheck():
     wrong_nullable_class['functions'][0]['nodes'][-1]['classId'] = None
     broken.append(wrong_nullable_class)
     aggregate = copy.deepcopy(nominal)
+    aggregate['functions'].pop()  # A value declaration has no class destructor.
     aggregate['types'][0]['name'] = 'Status'
     aggregate['functions'][0]['nodes'][0].update(type='Status', classId=None)
     verify(aggregate)
@@ -204,6 +215,25 @@ def selfcheck():
         wrong_node_declaration = copy.deepcopy(nominal)
         wrong_node_declaration['functions'][0]['nodes'][0]['classId'] = malformed
         broken.append(wrong_node_declaration)
+    # Native-pointer identity is its canonical pointee, not display spelling.
+    pointer = copy.deepcopy(good)
+    pointer_id = max(record['id'] for record in pointer['types']) + 1
+    scalar_id = next(record['id'] for record in pointer['types'] if record['kind'] == 'Scalar')
+    pointer['types'].append({'id': pointer_id, 'name': 'unit', 'kind': 'NativePointer',
+                             'scalar': None, 'classId': None, 'elementTypeId': scalar_id,
+                             'componentTypeIds': []})
+    pointer['functions'][0]['nodes'].append(
+        {'typeId': pointer_id, 'type': 'unit', 'classId': None})
+    verify(pointer)
+    dangling_pointer = copy.deepcopy(pointer)
+    dangling_pointer['types'][-1]['elementTypeId'] = 999
+    broken.append(dangling_pointer)
+    duplicate_pointer = copy.deepcopy(pointer)
+    duplicate_pointer['types'].append(dict(pointer['types'][-1], id=pointer_id + 1))
+    broken.append(duplicate_pointer)
+    pointer_components = copy.deepcopy(pointer)
+    pointer_components['types'][-1]['componentTypeIds'] = [scalar_id]
+    broken.append(pointer_components)
     for document in broken:
         try:
             verify(document)

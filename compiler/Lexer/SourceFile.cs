@@ -398,6 +398,26 @@ internal sealed partial class SourceFile
                 literalValue = value.ToArray();
                 kind = closing == '\'' ? "byte" : closing == '`' ? "symbol" : "string";
             }
+            // A colon at the outer field level begins literal format options.
+            // Nested record/call delimiters keep their colons in the expression.
+            else if (scalar == ':' && delimiters.Count != 0 && delimiters[^1] == -1)
+            {
+                Advance();
+                while (offset < Bytes.Length && Scalar() is not ('}' or '"' or 10 or 13))
+                {
+                    Advance();
+                }
+                string options = Encoding.UTF8.GetString(Bytes, begin, offset - begin);
+                // Check spelling only. Numeric limits, type applicability and
+                // cross-option constraints are checked during semantic analysis.
+                if (options.Length == 1 || !System.Text.RegularExpressions.Regex.IsMatch(options,
+                    @"\A:[<>]?[+ ]?0?(?:[1-9][0-9]*)?(?:\.(?:0|[1-9][0-9]*))?[sdxXobfeg]?\z"))
+                {
+                    return LiteralError("Malformed interpolation format options.",
+                        begin, beginLine, beginColumn);
+                }
+                kind = "format-options";
+            }
             else if (scalar == '}' && delimiters.Count != 0 && delimiters[^1] == -1)
             {
                 Advance();

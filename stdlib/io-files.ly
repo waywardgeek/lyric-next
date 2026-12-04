@@ -1,3 +1,5 @@
+package std.io
+
 // A small POSIX file API with read-only open and exclusive creation. The native descriptor never escapes File.
 struct NativeOpen {
     descriptor:i32
@@ -13,9 +15,9 @@ struct NativeWrite {
 }
 // Value-like progress report: failure retains the prefix already written.
 // Callers must inspect status; this is not the canonical Result type.
-struct WriteProgress {
-    written:u64
-    status:Status
+pub struct WriteProgress {
+    pub written:u64
+    pub status:Status
 }
 extern "C" func lyric_file_open(path:[u8], mode:i32)->NativeOpen;
 extern "C" func lyric_file_read(descriptor:i32, bytes:ref [u8])->NativeRead;
@@ -24,7 +26,7 @@ extern "C" func lyric_file_close(descriptor:i32)->i32;
 
 // Copies share this owner, not independently closeable copies of its descriptor.
 // -1 means closed. Explicit close reports failure; finalization cannot do so.
-value class File {
+pub value class File {
     descriptor:i32
     // Adopt the successfully opened descriptor; this owner alone closes it.
     func File(self, descriptor:i32) {
@@ -117,7 +119,7 @@ ffi func close_descriptor(descriptor:i32)->Status {
     return Status.ok()
 }
 
-ffi func open_file(path:const ref [u8])->Result<File> {
+pub ffi func open_file(path:const ref [u8])->Result<File> {
     let outcome = lyric_file_open(path, 0)
     if outcome.error != 0 {
         return Result<File>.Err(file_error(outcome.error))
@@ -126,7 +128,7 @@ ffi func open_file(path:const ref [u8])->Result<File> {
 }
 
 // Create a write-only file; an existing path is never truncated or replaced.
-ffi func create_file(path:const ref [u8])->Result<File> {
+pub ffi func create_file(path:const ref [u8])->Result<File> {
     let outcome = lyric_file_open(path, 1)
     if outcome.error != 0 {
         return Result<File>.Err(file_error(outcome.error))

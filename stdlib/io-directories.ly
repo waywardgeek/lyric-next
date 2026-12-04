@@ -1,4 +1,4 @@
-package main
+package std.io
 
 // Native state owns one DIR stream and captures errors before any Lyric work.
 extern "C" opaque NativeDirectory

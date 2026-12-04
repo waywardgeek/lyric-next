@@ -1,6 +1,6 @@
 func show_file()->Status {
     let path = "sample.dat"
-    let file = open_file(ref path)?
+    let file = std.io.open_file(ref path)?
     var bytes:[u8] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8]
     let count = file.read(ref bytes)?
     // This walkthrough creates exactly six bytes. General callers handle short reads.

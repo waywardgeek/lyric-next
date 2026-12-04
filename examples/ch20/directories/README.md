@@ -1,9 +1,12 @@
 # POSIX directory reading and recursive traversal
 
-`directories.ly` owns directory streams; `adapter.c` handles the POSIX boundary.
-`walk.ly` demonstrates bounded recursive traversal in Lyric. No operation changes
-working directory internally. This example requires POSIX `opendir`, `readdir`,
+`std.io` owns directory streams; its installed native adapter handles POSIX.
+`walk.ly` remains an application-level bounded recursive traversal. No operation
+changes working directory internally. Requires POSIX `opendir`, `readdir`,
 `closedir`, and `fstatat` with `AT_SYMLINK_NOFOLLOW`.
+
+Native builds automatically link compiler-adjacent standard-library adapters;
+these examples no longer carry duplicate implementations.
 
 ## Ownership and results
 
@@ -60,7 +63,6 @@ printf 'nested\n' > "$work/tree/sub/child"
 ln -s sub "$work/tree/link"
 "$repo/compiler/bin/Debug/net10.0/lyric" \
   "$repo/examples/ch20/directories" \
-  --c-source "$repo/examples/ch20/directories/adapter.c" \
   -o "$work/walk"
 (cd "$work" && ./walk) > "$work/actual"
 printf '%s\n' tree/plain tree/sub tree/sub/child tree/link | LC_ALL=C sort > "$work/expected"

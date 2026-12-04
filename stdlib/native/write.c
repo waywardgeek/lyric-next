@@ -9,10 +9,10 @@
 _Static_assert(sizeof(size_t) <= sizeof(uint64_t), "size_t envelope");
 _Static_assert(sizeof(ssize_t) <= sizeof(int64_t), "ssize_t envelope");
 
-ly_native_main__NativeWrite lyric_posix_write(
+ly_native_std_2eio__NativeWrite lyric_posix_write(
     int32_t fd, const uint8_t *bytes, uint64_t count)
 {
-    ly_native_main__NativeWrite outcome = {0, 0};
+    ly_native_std_2eio__NativeWrite outcome = {0, 0};
     if (fd < INT_MIN || fd > INT_MAX) {
         outcome.item1 = 1;
         return outcome;

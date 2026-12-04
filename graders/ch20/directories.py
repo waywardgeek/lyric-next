@@ -5,6 +5,7 @@ Successful compile/run: exit 0, exact unordered entry lines, empty stderr.
 No filesystem ordering assumption; symlink targets must not be enumerated here.
 """
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -125,14 +126,27 @@ def main():
     if len(sys.argv) < 3:
         raise SystemExit("usage: directories.py CANDIDATE_ROOT COMPILER [ARG...]")
     compiler = sys.argv[2:]
-    example = pathlib.Path(sys.argv[1]).resolve() / "examples/ch20/directories"
+    candidate = pathlib.Path(sys.argv[1]).resolve()
+    example = candidate / "examples/ch20/directories"
+    promoted = (candidate / "stdlib/io-directories.ly").is_file()
     with tempfile.TemporaryDirectory(prefix="lyric-directories-") as temporary:
         root = pathlib.Path(temporary)
         source = root / "source"
         source.mkdir()
-        (source / "directories.ly").write_bytes((example / "directories.ly").read_bytes())
-        (source / "main.ly").write_text(SOURCE)
-        (source / "walk.ly").write_bytes((example / "walk.ly").read_bytes())
+        client = SOURCE
+        walker = (example / "walk.ly").read_text()
+        native_arguments = []
+        if promoted:
+            # Keep traversal in the candidate application, not the library.
+            for name in ("open_directory", "DirectoryStep", "EntryKind"):
+                client = client.replace(name, "std.io." + name)
+                # Chapter 22 clients already qualify these public names.
+                walker = re.sub(r"(?<![\w.])" + name + r"\b", "std.io." + name, walker)
+        else:
+            (source / "directories.ly").write_bytes((example / "directories.ly").read_bytes())
+            native_arguments = ["--c-source", str(example / "adapter.c")]
+        (source / "main.ly").write_text(client)
+        (source / "walk.ly").write_text(walker)
         observer = root / "observer.c"
         observer.write_text("#include <stdint.h>\n#include <stdlib.h>\n#include <fcntl.h>\n"
                             "int32_t directory_test_fail(void) { exit(97); }\n"
@@ -151,7 +165,7 @@ def main():
         expected = sorted([b"F:plain", b"F:space name", b"D:sub", b"L:link", b"L:dangling"])
         for flags in ([], ["--soa"], ["--debug"], ["--soa", "--debug"]):
             output = root / "program"
-            command = compiler + [str(source), "--c-source", str(example / "adapter.c"), "--c-source", str(observer), "-o", str(output)] + flags
+            command = compiler + [str(source), *native_arguments, "--c-source", str(observer), "-o", str(output)] + flags
             built = subprocess.run(command, cwd=root, capture_output=True, timeout=90)
             assert built.returncode == 0, (command, built.stdout, built.stderr)
             assert built.stdout == b"" and built.stderr == b"", (built.stdout, built.stderr)

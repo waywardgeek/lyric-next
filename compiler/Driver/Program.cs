@@ -348,6 +348,18 @@ internal static class Program
             start.ArgumentList.Add(cPath);
             start.ArgumentList.Add("-I");
             start.ArgumentList.Add(temporaryDirectory);
+            // Standard-library adapters travel with the compiler, never cwd.
+            // Minimal libraries may omit native code. Keep enumeration stable.
+            string nativeDirectory = Path.Combine(AppContext.BaseDirectory, "stdlib", "native");
+            if (Directory.Exists(nativeDirectory))
+            {
+                string[] adapters = Directory.GetFiles(nativeDirectory, "*.c");
+                Array.Sort(adapters, StringComparer.Ordinal);
+                foreach (string adapter in adapters)
+                {
+                    start.ArgumentList.Add(adapter);
+                }
+            }
             foreach (string argument in sourceArguments)
             {
                 start.ArgumentList.Add(argument);

@@ -164,7 +164,7 @@ The literal forms are:
 | Byte character | `'a'`, `'\n'`, `'\xFF'` | A `u8` byte |
 | String | `"hello"` | Byte string, normally UTF-8 text |
 | Triple string | `"""..."""` | Preserves internal newlines and trims boundary whitespace, retaining the original baseline |
-| Interpolated string | `f"value={value}"` | Evaluate expressions and stringify; `{{` and `}}` escape braces |
+| Interpolated string | `f"value={value:options}"` | Optional literal format suffix; produces a byte-string value. `{{` and `}}` escape braces. See the typed formatting contract below. |
 | Symbol | `` `name` `` | Equivalent to `sym("name")` |
 | Boolean | `true`, `false` | Boolean values |
 | Absence | `null` | Optional absence; needs a nullable target type |
@@ -2558,9 +2558,8 @@ Porting does not copy every old behavior. In particular, equal hashes cannot sub
 |---|---|
 | `len(array_or_string)` | Return byte/element count as `u64` |
 | `append(array, element)` | Return an independent array value with element appended; no mutation of the input array. Use writable array push/append for in-place mutation |
-| `print`, `println`, `eprint`, `eprintln` | Format supplied values; select stdout/stderr and newline behavior |
-| `to_string(value)` | Generate or dispatch a textual representation |
-| `format(pattern, ...)` | Format values; exact format grammar must be defined |
+| `print(text)`, `println(text)`, `eprint(text)`, `eprintln(text)` | Write one byte string to stdout/stderr; the `ln` forms append LF. Construct formatted text with an f-string. |
+| `to_string(value)` | Default typed formatting of bytes, bool, integers, or f32/f64; no implicit user-object display. |
 | `isnull(optional)` | Return whether absent |
 | `panic(message)` | Report a checked programming failure with source location and stack trace, then terminate the process under Section 8 |
 | `exit(code)` | Terminate process with explicit status |
@@ -2577,7 +2576,7 @@ Porting does not copy every old behavior. In particular, equal hashes cannot sub
 
 The initial output convenience functions accept exactly one byte-string value: `func print(text: string)` and `func println(text: string)`. Both return unit. `print` writes the supplied bytes to standard output without interpreting a format string or adding separators; `println` additionally writes LF. Output failure must report a diagnostic and terminate with a nonzero process status rather than silently succeed. These convenience operations are not recoverable Writer operations; the latter retain their Result-based contract. General formatting, multiple arguments, and the remaining output functions require their own completed contracts before implementation.
 
-The original used `any...` to describe printing, but that does not by itself specify a general dynamic `any` type. Formatting can be compiler-specialized. Dynamic interface representation and lifetime must be explicit wherever runtime erasure is supported.
+The original `any...` printing sketch is superseded by one-byte-string output and typed f-string construction. This increment introduces neither variadic arguments nor a dynamic `any` type. Application formatting remains explicit ordinary calls.
 
 ### Concatenation
 
@@ -2688,9 +2687,123 @@ Retain `push_bytes(destination: ref string, source: string) -> unit` as an expli
 
 Length/allocation overflow or resource failure in these unit-returning operations produces checked failure rather than invalid memory access. Recoverable variants can be designed separately. Ordinary borrow/effect and concurrency checks apply to all methods.
 
+### Typed string formatting and f-strings
+
+This subsection defines the formatting contract. An f-string is a byte-string value expression, not an output operation, lazy template, dynamic format string, or variadic argument list. The same expression has the same meaning when assigned to a variable, returned, printed, or passed to a file writer. Its result has the ordinary `string` / `[u8]` value semantics; it carries no borrowed references to interpolation operands.
+
+#### Fields and literal text
+
+The source form is `f"literal {expression:options} literal"`. The `:options` part is optional. A field contains one ordinary value expression. Empty fields, positional placeholders such as `{}`, implicit variable capture beyond normal name lookup, and conversion prefixes such as Python's `!r` are not supported.
+
+Literal text uses the existing string escapes. `{{` and `}}` emit literal opening and closing braces; a lone closing brace is a syntax error. An interpolation's closing brace is not part of its value expression. Nested parentheses, brackets, braces, quoted strings, and nested f-strings belong to the expression and must be balanced by the normal lexical/parser rules. A colon at the interpolation's outer delimiter level starts format options; colons inside nested expression delimiters do not. This does not restrict the expression language to names or simple arithmetic. If an expression form needs an outer-level colon, parentheses keep it inside the expression.
+
+Whitespace belonging to the expression follows the ordinary expression rules. After the format colon, every character belongs to the option spelling: whitespace is not silently trimmed, and a single ASCII space can be a sign option. No escapes, replacement fields, comments, or runtime expressions occur in an option suffix. The suffix ends at the field's closing brace. An empty suffix (`{value:}`) is rejected; omit the colon for default formatting.
+
+#### Evaluation, capture, and effects
+
+Evaluate the fields' expressions exactly once, in source order, and capture their ordinary values before assembling the outer f-string. This is eager evaluation, not deferred execution when a writer later consumes the result. Captures obey ordinary value semantics: an array-valued field is an independent byte-array value, and later field evaluation cannot change that captured value through another alias. The compiler may elide copies only when observationally equivalent; formatting introduces no new borrowing or copy-on-write exemption.
+
+After all expressions succeed, format the captured values and combine them with the literal bytes in source order. Do not reevaluate expressions while measuring output, allocating, or rendering. Nested f-strings are evaluated as part of their containing expression. Ordinary calls, side effects, and `?` propagation keep their existing semantics: an early propagated error prevents later field expressions from running, and normal cleanup applies. Effects already performed are not rolled back. Allocation failure and output-size overflow follow the existing checked allocation policy, not a new hidden `Status` result.
+
+F-string construction does not write to a file or standard stream. Application code explicitly called by a field may do I/O; that is an ordinary visible call, not automatic display dispatch. `file.write_all(ref text)` begins after `text` has been constructed and uses the existing partial-progress/error contract. Constructing a string before writing does not make the subsequent write atomic or durable.
+
+#### Supported values and customization
+
+A field directly supports:
+
+- `string` / `[u8]`: append its exact bytes, including embedded NUL and non-UTF-8 bytes. Do not add quotes, escapes, terminators, or encoding conversion.
+- `bool`: lowercase `true` or `false`.
+- Fixed-width signed and unsigned integers: decimal by default.
+- `f32` and `f64`: the default float representation specified below, using the original operand's width.
+
+There is no implicit pointer, nullable, symbol, tuple, enum, struct, class, unit, or other-array display. Such a field is a compile-time type error. There is no address-based fallback or recursive object-graph traversal. Acquire-and-forward reference expressions are not formatting operands; an ordinary value read through an existing reference uses the referent's value type and normal semantics.
+
+Application formatting is explicit: write `f"{describe(node)}"` when `describe` returns bytes, or `f"{describe(node)?}"` when it returns `Result<string>`. A method returning bytes works the same way. These are ordinary calls with ordinary visibility and error handling. Naming a method `to_string` does not cause hidden dispatch. A symbol's name or an enum's chosen display can similarly be obtained explicitly. This keeps custom effects visible and avoids a formatter interface, dynamic erasure, or variadic prerequisite.
+
+The standard `to_string(value)` operation uses these same default representations for the supported types; a byte-string input returns an independent value. It is not an implicit coercion for arbitrary user types. F-string construction and this operation must agree on bytes; implementations should share the conversion algorithms rather than develop separate formatting policies.
+
+#### Literal option syntax
+
+The option suffix has this order, with each component optional but at least one required after a colon:
+
+```text
+[alignment] [sign] [zero] [width] [.precision] [presentation]
+alignment    = "<" | ">"
+sign         = "+" | " "
+zero         = "0"
+width        = nonzero decimal digit followed by zero or more decimal digits
+precision    = "0" or a nonzero decimal digit followed by zero or more decimal digits
+presentation = "s" | "d" | "x" | "X" | "o" | "b" | "f" | "e" | "g"
+```
+
+The spaces separating components above are explanatory, not literal. Width and precision are unsigned decimal integer literals, without separators, signs, or leading zeros. Each must fit `u32`; width, when present, is at least one. A zero-padding option requires a width. Options and their applicability are checked at compile time, including inside generic instantiations. Unknown characters, duplicate components, wrong order, invalid combinations, or numeric overflow are diagnostics in safe and unsafe modes alike.
+
+- Byte strings accept optional `s`, width, and alignment. They do not accept precision, sign, or zero-padding. There is no implicit truncation that might split text or discard binary bytes.
+- Booleans accept only width and alignment; their spelling remains `true` or `false`.
+- Integers accept optional `d`, `x`, `X`, `o`, or `b`, width, alignment, sign, and zero-padding. Precision and floating presentations are errors. Hexadecimal letters are lowercase for `x` and uppercase for `X`. Radix prefixes are not added. Negative values use a minus sign and the magnitude in the selected radix, not a two's-complement dump; signed minima must format correctly without overflowing a same-width signed negation.
+- Floats accept optional `f`, `e`, or `g`, width, alignment, sign, zero-padding, and precision. Without presentation or precision, use shortest round-trip formatting. With precision but no presentation, use `g`.
+
+An absent sign option prints `-` only for negative numeric values. `+` prints `+` for nonnegative values; the space option prints one ASCII space instead. These options apply to signed integers, unsigned integers, and floats. Explicit `-` is not another option spelling. Numeric zero-padding cannot be combined with an explicit alignment option. Arbitrary fill characters, centering, grouping, locale options, alternate-radix prefixes, percent conversion, and dynamic widths/precisions are outside this contract; reject them rather than guess.
+
+#### Width and padding
+
+Width is a minimum **byte count** for the complete field, including its sign. It is not Unicode code-point count, grapheme count, or terminal display width. A value longer than the minimum is not truncated. Literal bytes outside the field do not count toward its width.
+
+Byte strings and booleans default to left alignment; numbers default to right alignment. `<` places any ASCII-space padding after the value, and `>` places it before the value. Numeric zero-padding places ASCII `0` bytes after the sign and before the magnitude. For NaN and infinity, zero-padding instead uses ordinary right-aligned ASCII spaces. Output-length arithmetic and allocation remain checked under the existing allocation rules; large literal options do not authorize overflow or unlimited resources.
+
+#### Floating-point text
+
+All numeric output is locale-independent ASCII. Decimal punctuation is `.`; digits are `0` through `9`; no grouping or localized names are used. Formatting uses the exact stored binary32 or binary64 value, not an assumed original decimal source spelling. It must not change the operand or depend on the process's current floating-point rounding mode. Decimal rounding is nearest, with exact ties going to an even final retained decimal digit.
+
+Finite default formatting chooses the shortest significant decimal digit sequence that, when converted to the operand's original binary width with nearest/ties-to-even rounding, recovers the same value. Among equally short sequences, choose the one numerically closest to the exact magnitude; an exact tie chooses the sequence whose final digit is even. Use a canonical sequence without redundant leading or trailing zeros. This is a decimal conversion guarantee, not permission to narrow f64 or format f32 merely as an arbitrary double. It is also not a guarantee that emitted text is a Lyric source literal: source exponent syntax is a separate language decision.
+
+Render that sequence in both ordinary decimal notation and scientific notation, and choose the shorter byte spelling; ties choose ordinary notation. Ordinary notation has a leading `0` before a fractional decimal point and no trailing decimal point. Scientific notation has one digit before the point, omits the point if there are no following digits, and uses lowercase `e`, an explicit exponent sign, and at least two exponent digits. Do not add a redundant `.0` to an integer-valued result. Examples of default output include `1`, `0.5`, and `1e+06`.
+
+Explicit floating presentations have these rules:
+
+- `f`: fixed-point, with exactly `precision` digits after the decimal point; default precision is six. Precision zero omits the point. No exponent notation is used.
+- `e`: scientific, with exactly `precision` digits after the one leading digit; default precision is six. Precision zero omits the point. Use lowercase `e`, explicit exponent sign, and at least two exponent digits, including for zero. Rounding carry can change the exponent.
+- `g`: round to `precision` significant digits; default precision is six and explicit precision must be at least one. Let `k` be the base-ten exponent of the rounded nonzero magnitude, or zero for zero. Use scientific form when `k < -4` or `k >= precision`, otherwise ordinary form. Remove trailing fractional zeros and a now-empty decimal point. Scientific exponent spelling is the same as `e`. This explicit `g` behavior is distinct from the default shortest-round-trip form.
+
+Rounding is applied to the exact stored value; do not obtain fixed or scientific output by rounding an already rounded shortest-default string. Preserve a negative sign when a negative finite value rounds to zero. Negative zero has a negative sign in every float presentation: default `-0`, fixed precision two `-0.00`, and scientific precision two `-0.00e+00`. An exponent sign is not controlled by the field's sign option.
+
+Positive and negative infinity use `inf` and `-inf`. Every NaN uses `nan`; its payload and sign bit are not exposed. The `+` or space sign option may prefix positive infinity and `nan`, as it does other nonnegative spellings. Precision and presentation do not add digits to these words. Width and padding still apply. All IEEE values, including NaN, infinity, subnormals, and negative zero, are valid formatting inputs in safe and unsafe mode; unsafe mode does not weaken these output rules.
+
+#### Examples and boundaries
+
+These examples define expected fields, not already-implemented compiler support:
+
+```text
+name = "Ada"       {name:<6}       -> "Ada   "
+count = 42         {count:6d}      -> "    42"
+count = 42         {count:06d}     -> "000042"
+count = -42        {count:06d}     -> "-00042"
+value = 3.5f64     {value:8.2f}    -> "    3.50"
+value = 12.5f64    {value:.1e}     -> "1.2e+01"   // decimal tie goes to even
+value = -0.0f64    {value}         -> "-0"
+value = true       {value:>6}      -> "  true"
+```
+
+For example, `f"Name: {name:<12} Count: {count:6d} Value: {value:9.3f}"` uses a single type-checked field syntax without matching a separate argument tuple to placeholders. `f"{{{count}}}"` encloses the default count text in literal braces. No `%`-tuple alternative or runtime `format(pattern, ...)` API is introduced.
+
+Rejected examples include a byte string with `.3s` (no implicit truncation), a boolean with `d`, an integer with `.2f`, a float with `.0g`, `>06d` (explicit alignment plus zero-padding), an empty suffix, and a dynamic width such as `{value:{width}}`. These are compile-time contract errors, not runtime formatting failures.
+
+A file client first constructs the value, then writes it:
+
+```lyric
+let text = f"Count: {count:6d} Value: {value:9.3f}\n";
+let progress = file.write_all(ref text);
+```
+
+The caller must inspect `progress.status` and preserve `progress.written` on failure. The ordinary WriteProgress struct does not inherit Status's mandatory-handling rule. No hidden write occurs during interpolation, and retrying the entire string after partial failure may duplicate the prefix.
+
+Implementation status: Chapter 22's reference implementation now supports option suffixes, eager byte-string/bool/integer interpolation, matching `to_string` conversion, and promoted `std.io` adapters. Focused public graders cover both parser paths, intended semantic rejections, evaluation order/value snapshots, exact formatted bytes, and real formatted-file output. Reference retained verification, one code review, one text review, and one clarification- and setup-assisted student reconstruction are complete; Bill has approved the chapter and walkthrough and authorized its scoped completion commit. The stopped student candidate has not replaced the reference implementation. Floating-point formatting is deliberately rejected rather than approximated; Chapter 23 must replace the published temporary capability rejections with successful numerical checks after its immutable-data prerequisites and accepted conversion library are available.
+
 ### Text display and streaming-library scope
 
-`to_string` and diagnostic formatting must support scalar values, enum variant names/payloads, and useful struct/class descriptions. Automatically generated traversal must not recurse forever on cyclic object relationships or dereference invalid objects; repeated references must be represented finitely. Exact formatting and application customization remain a library contract to finish. Diagnostic stack traces still do not dump locals by default.
+The typed formatting contract above defines scalar and byte-string display. Application representations of enums, symbols, structs, classes, and other values are explicit ordinary calls returning bytes, not automatically generated traversal or implicitly invoked formatter methods. Recursive diagnostic object dumps and a custom-dispatch protocol are not part of this increment. Diagnostic stack traces still do not dump locals by default.
+
+F-strings always construct ordinary byte-string values; an output destination does not silently turn them into streaming templates. Writing a constructed value may still transfer a prefix and fail, as described by the Chapter 20 WriteProgress contract.
 
 Reader/Writer-style byte streaming and buffered readers/writers are retained as the next library layer. Required capabilities include partial reads/writes, explicit end-of-input, flush, recoverable close, read_line/read_all, and buffered string/line writes. Operational failures use Result rather than the obsolete error interface. The final signatures must distinguish end-of-input from failure and preserve partial progress when an operation can both transfer bytes and fail; a bare Result<count> alone does not establish that contract. Read buffers require explicit writable access, including fixed windows; passing an ordinary array value must not silently mutate the caller's buffer. Resource ownership, close idempotence, buffering failure, and final cleanup must be specified before these APIs are treated as complete.
 
@@ -2698,7 +2811,7 @@ File/directory/path operations remain part of the compiler-oriented library. Ret
 
 ### Files and processes
 
-The original minimal I/O surface is retained for coverage:
+The following original minimal I/O sketches are historical capability proposals, not implemented standard-library signatures or requirements to replace the demonstrated Chapter 20 Status/Result/WriteProgress APIs. Standard-library promotion must reuse the latter contracts and specify native-adapter linkage; it does not make these bool-returning sketches authoritative:
 
 ```text
 read_file(path: string) -> (string, bool)

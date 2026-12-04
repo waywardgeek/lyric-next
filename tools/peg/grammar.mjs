@@ -100,6 +100,7 @@ export function compileGrammar(source = fs.readFileSync(grammarPath, 'utf8')) {
         ['TripleStringLiteral', kindRule('string', 'token.text.startsWith(\'"""\')')],
         ['SymbolLiteral', kindRule('symbol')],
         ['FStringText', kindRule('string-text')],
+        ['FormatOptions', kindRule('format-options')],
         ['TupleIndex', kindRule('tuple-index')],
         // TypeClose is the ONLY single-character consumer of a >> view. Other
         // terminals must see a whole token, except >> itself which consumes two.

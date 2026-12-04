@@ -760,6 +760,69 @@ internal sealed partial class Compilation
                 Input(selected, index);
                 return selected;
             }
+            // Convert a captured value through the same library contract for both
+            // interpolation and to_string. Borrowed bytes retain their local owner;
+            // scalar widening and literal default options do not duplicate formatting policy.
+            IrNode FormatCaptured(IrNode region, SyntaxNode origin, IrNode captured,
+                SemanticSymbol formatter, FormattingOptions options, SemanticType resultType)
+            {
+                bool bytesField = captured.Type!.ArrayDepth > 0;
+                bool boolean = captured.Type == Analysis!.ScalarType(ScalarKind.Bool);
+                var arguments = new List<IrNode>();
+                if (bytesField)
+                {
+                    // This private owner supplies stable addressable storage.
+                    IrNode holder = Add(region, IrKind.Local, origin,
+                        captured.Type, IrResult.Address);
+                    Store(holder, captured, origin, region);
+                    arguments.Add(holder);
+                }
+                else
+                {
+                    SemanticType parameterType = formatter.FunctionScope!.ParameterAt(0).Type!;
+                    arguments.Add(Widen(region, origin, captured, parameterType));
+                }
+                void Number(ScalarKind kind, ulong value)
+                {
+                    arguments.Add(Add(region, IrKind.Constant, origin,
+                        Analysis!.ScalarType(kind), IrResult.Value,
+                        literal: new IrLiteral(new System.Numerics.BigInteger(value))));
+                }
+                void Boolean(bool value)
+                {
+                    arguments.Add(Add(region, IrKind.Constant, origin,
+                        Analysis!.ScalarType(ScalarKind.Bool), IrResult.Value,
+                        literal: new IrLiteral(value)));
+                }
+                if (!bytesField && !boolean)
+                {
+                    ulong radix = options.Presentation switch
+                    {
+                        'x' or 'X' => 16,
+                        'o' => 8,
+                        'b' => 2,
+                        _ => 10
+                    };
+                    Number(ScalarKind.U64, radix);
+                    Boolean(options.Presentation == 'X');
+                    Number(ScalarKind.U8, options.Sign);
+                }
+                Number(ScalarKind.U32, options.Width ?? 0);
+                Boolean(options.Alignment == '<'
+                    || (options.Alignment == '\0' && (bytesField || boolean)));
+                if (!bytesField && !boolean)
+                {
+                    Boolean(options.ZeroPadding);
+                }
+                IrNode converted = Add(region, IrKind.Call, origin,
+                    resultType, IrResult.Value, symbol: formatter);
+                foreach (IrNode argument in arguments)
+                {
+                    Input(converted, argument);
+                }
+                return converted;
+            }
+
             void Expression(SyntaxNode node, IrNode region, IrNode? loop, Action<IrNode> done)
             {
                 work.Push(() =>
@@ -905,6 +968,70 @@ internal sealed partial class Compilation
                             done(Add(region, IrKind.Constant, node, fact.Type, IrResult.Value,
                                 literal: new IrLiteral(Text(node) == "true")));
                             return;
+                        case SyntaxKind.InterpolatedString:
+                        {
+                            // Keep all field snapshots owned before converting any field.
+                            // A later ? therefore uses the ordinary return cleanup frontier.
+                            var captures = new Dictionary<SyntaxNode, IrNode>();
+                            int fieldIndex = 0;
+                            void CaptureNext()
+                            {
+                                while (fieldIndex < node.ChildCount()
+                                    && node.ChildAt(fieldIndex).Kind == SyntaxKind.StringText)
+                                {
+                                    fieldIndex++;
+                                }
+                                if (fieldIndex < node.ChildCount())
+                                {
+                                    SyntaxNode field = node.ChildAt(fieldIndex++);
+                                    Expression(field.ChildAt(0), region, loop, captured =>
+                                    {
+                                        captures.Add(field, captured);
+                                        work.Push(CaptureNext);
+                                    });
+                                    return;
+                                }
+                                var pieces = new List<IrNode>();
+                                for (int partIndex = 0; partIndex < node.ChildCount(); partIndex++)
+                                {
+                                    SyntaxNode part = node.ChildAt(partIndex);
+                                    if (part.Kind == SyntaxKind.StringText)
+                                    {
+                                        byte[] segmentBytes = part.Source!.LiteralBytes(
+                                            part.TextOffset, part.TextLength).ToArray();
+                                        IrNode textPart = Add(region, IrKind.NewArray, part,
+                                            fact.Type, IrResult.Value, literal: new IrLiteral(segmentBytes));
+                                        pieces.Add(textPart);
+                                        continue;
+                                    }
+                                    SemanticFact fieldFact = part.Fact!;
+                                    FormattingOptions options = fieldFact.Formatting!.Value;
+                                    SemanticSymbol formatter = fieldFact.Symbol!;
+                                    IrNode captured = captures[part];
+                                    pieces.Add(FormatCaptured(region, part, captured,
+                                        formatter, options, fact.Type!));
+                                }
+                                // Operands must execute before their consuming operation.
+                                var transferredPieces = new List<IrNode>();
+                                foreach (IrNode piece in pieces)
+                                {
+                                    transferredPieces.Add(Transfer(region, node, piece));
+                                }
+                                IrNode parts = Add(region, IrKind.NewArray, node,
+                                    SemanticTypes.ArrayOf(fact.Type!), IrResult.Value);
+                                foreach (IrNode piece in transferredPieces)
+                                {
+                                    Input(parts, piece);
+                                }
+                                IrNode transferredParts = Transfer(region, node, parts);
+                                IrNode joined = Add(region, IrKind.Call, node,
+                                    fact.Type, IrResult.Value, symbol: fact.Symbol);
+                                Input(joined, transferredParts);
+                                done(joined);
+                            }
+                            work.Push(CaptureNext);
+                            return;
+                        }
                         case SyntaxKind.String:
                             // The source already owns decoded bytes. Keep an immutable
                             // payload in IR, but allocate a fresh owning value whenever
@@ -1565,6 +1692,15 @@ internal sealed partial class Compilation
                                         Input(mutation, argument);
                                         done(mutation);
                                     });
+                                });
+                                return;
+                            }
+                            if (fact.Symbol?.Builtin == BuiltinKind.ToString)
+                            {
+                                Expression(node.ChildAt(1), region, loop, captured =>
+                                {
+                                    done(FormatCaptured(region, node, captured, fact.Formatter!,
+                                        default(FormattingOptions), fact.Type!));
                                 });
                                 return;
                             }

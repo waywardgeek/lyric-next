@@ -563,6 +563,10 @@ internal sealed partial class SemanticSymbol
         {
             Uses[Uses.Count - 1].Destroy();
         }
+        while (FormatterUses.Count != 0)
+        {
+            FormatterUses[FormatterUses.Count - 1].Destroy();
+        }
         Destroyed = true;
         Scope?.RemoveSymbol(this);
         ExpansionOwner?.RemoveDeclaration(this);

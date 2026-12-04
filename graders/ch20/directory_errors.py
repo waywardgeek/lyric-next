@@ -48,14 +48,23 @@ def main():
     if len(sys.argv) < 3:
         raise SystemExit("usage: directory_errors.py CANDIDATE_ROOT COMPILER [ARG...]")
     compiler = sys.argv[2:]
-    example = pathlib.Path(sys.argv[1]).resolve() / "examples/ch20/directories"
+    candidate = pathlib.Path(sys.argv[1]).resolve()
+    example = candidate / "examples/ch20/directories"
+    promoted = (candidate / "stdlib/io-directories.ly").is_file()
     with tempfile.TemporaryDirectory(prefix="lyric-directory-errors-") as temporary:
         root = pathlib.Path(temporary)
         source = root / "source"
         source.mkdir()
         (root / "empty").mkdir()
-        (source / "directories.ly").write_bytes((example / "directories.ly").read_bytes())
-        (source / "main.ly").write_text(SOURCE)
+        client = SOURCE
+        native_source = example / "adapter.c"
+        if promoted:
+            client = client.replace("open_directory(", "std.io.open_directory(")
+            client = client.replace("DirectoryStep.", "std.io.DirectoryStep.")
+            native_source = candidate / "stdlib/native/directories.c"
+        else:
+            (source / "directories.ly").write_bytes((example / "directories.ly").read_bytes())
+        (source / "main.ly").write_text(client)
         adapter = root / "injected.c"
         # Include platform declarations before the macro. Only calls in the
         # production adapter are substituted; the fake delegates to real libc.
@@ -82,12 +91,27 @@ static struct dirent *test_readdir(DIR *stream) {
     return entry;
 }
 #define readdir test_readdir
-''' + "\n#include " + json.dumps(str(example / "adapter.c")) + "\n")
+''' + "\n#include " + json.dumps(str(native_source)) + "\n")
         for flags in ([], ["--soa"], ["--debug"], ["--soa", "--debug"]):
             executable = root / "program"
-            built = subprocess.run(compiler + [str(source), *flags, "--c-source", str(adapter),
-                                               "-o", str(executable)], cwd=root,
-                                   capture_output=True, timeout=90)
+            if promoted:
+                # Emit-only builds let the harness replace this one native
+                # boundary without also linking the automatic real adapter.
+                for option, name in (("--emit-c", "program.c"),
+                                     ("--emit-c-header", "lyric_native.h")):
+                    emission_flags = flags if option == "--emit-c" else []
+                    emitted = subprocess.run(compiler + [option, *emission_flags, str(source)],
+                                             cwd=root, capture_output=True, timeout=90)
+                    assert emitted.returncode == 0, emitted.stderr.decode(errors="replace")
+                    assert emitted.stderr == b"", emitted.stderr
+                    (root / name).write_bytes(emitted.stdout)
+                command = ["cc", "-std=c11", "-O0", "-I", str(root),
+                           str(root / "program.c"), str(adapter), "-lm",
+                           "-o", str(executable)]
+            else:
+                command = compiler + [str(source), *flags, "--c-source", str(adapter),
+                                      "-o", str(executable)]
+            built = subprocess.run(command, cwd=root, capture_output=True, timeout=90)
             assert built.returncode == 0, built.stderr.decode(errors="replace")
             assert built.stdout == b"" and built.stderr == b"", (built.stdout, built.stderr)
             ran = subprocess.run([str(executable)], cwd=root, capture_output=True, timeout=20)

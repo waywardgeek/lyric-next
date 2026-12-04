@@ -9,7 +9,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-struct ly_native_main__NativeDirectory {
+struct ly_native_std_2eio__NativeDirectory {
     DIR *stream;
     int32_t error;
     const char *name;
@@ -26,8 +26,8 @@ static int32_t directory_category(int error) {
     }
 }
 
-ly_native_main__NativeDirectory *lyric_directory_open(const uint8_t *path, uint64_t length) {
-    ly_native_main__NativeDirectory *state = calloc(1, sizeof(*state));
+ly_native_std_2eio__NativeDirectory *lyric_directory_open(const uint8_t *path, uint64_t length) {
+    ly_native_std_2eio__NativeDirectory *state = calloc(1, sizeof(*state));
     if (state == NULL) {
         return NULL;
     }
@@ -53,12 +53,12 @@ ly_native_main__NativeDirectory *lyric_directory_open(const uint8_t *path, uint6
     return state;
 }
 
-int32_t lyric_directory_error(ly_native_main__NativeDirectory *state) {
+int32_t lyric_directory_error(ly_native_std_2eio__NativeDirectory *state) {
     return state->error;
 }
 
-ly_native_main__NativeDirectoryStep lyric_directory_next(ly_native_main__NativeDirectory *state) {
-    ly_native_main__NativeDirectoryStep result = {0, 0, 0, 0};
+ly_native_std_2eio__NativeDirectoryStep lyric_directory_next(ly_native_std_2eio__NativeDirectory *state) {
+    ly_native_std_2eio__NativeDirectoryStep result = {0, 0, 0, 0};
     state->name = NULL;
     state->length = 0;
     if (state->stream == NULL) {
@@ -98,7 +98,7 @@ ly_native_main__NativeDirectoryStep lyric_directory_next(ly_native_main__NativeD
     }
 }
 
-int32_t lyric_directory_copy(ly_native_main__NativeDirectory *state, uint8_t *bytes, uint64_t length) {
+int32_t lyric_directory_copy(ly_native_std_2eio__NativeDirectory *state, uint8_t *bytes, uint64_t length) {
     if (state->name == NULL || length != state->length) {
         return 1;
     }
@@ -108,7 +108,7 @@ int32_t lyric_directory_copy(ly_native_main__NativeDirectory *state, uint8_t *by
     return 0;
 }
 
-int32_t lyric_directory_close(ly_native_main__NativeDirectory *state) {
+int32_t lyric_directory_close(ly_native_std_2eio__NativeDirectory *state) {
     int32_t category = 0;
     if (state->stream != NULL) {
         int result = closedir(state->stream);

@@ -1,10 +1,11 @@
 # One real POSIX write
 
-This Chapter 20 increment uses a thin C adapter, not a C-header importer.
-`write.ly` defines the shared native result and a Lyric `write_once` wrapper.
-`adapter.c` includes the compiler-generated header, calls real `write(2)`, captures
-`errno` immediately, and returns a normalized category. The generated shared
-struct has `item0` (count) and `item1` (category); there is no duplicated C layout.
+This example calls `std.io.write_once` with a borrowed descriptor and byte buffer.
+The Chapter 20 implementation was promoted to `stdlib/io-write.ly` and
+`stdlib/native/write.c` in Chapter 22.
+
+Native builds automatically link compiler-adjacent standard-library adapters;
+these examples no longer carry duplicate implementations.
 
 ## Contract and ownership
 
@@ -40,7 +41,7 @@ set -eu
 : "${DOTNET:=dotnet}"
 work=$(mktemp -d)
 "$DOTNET" compiler/bin/Debug/net10.0/Lyric.dll examples/ch20/write \
-  --c-source examples/ch20/write/adapter.c -o "$work/write-example"
+  -o "$work/write-example"
 "$work/write-example" > "$work/bytes"
 python3 - "$work/bytes" <<'PY'
 from pathlib import Path

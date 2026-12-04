@@ -74,6 +74,7 @@ internal enum BuiltinKind
     Println,
     Length,
     Capacity,
+    ToString,
     Assert,
 }
 
@@ -256,6 +257,16 @@ internal sealed partial class SemanticAnalysis
     internal partial void RemoveFact(SemanticFact fact);
 }
 
+// Value-like immutable options: no owning or back-reference relationships.
+// Null width/precision means omitted; '\0' presentation selects the type default.
+internal readonly record struct FormattingOptions(
+    char Alignment,
+    char Sign,
+    bool ZeroPadding,
+    uint? Width,
+    uint? Precision,
+    char Presentation);
+
 // Identity-bearing checked expression, strongly owned by its analysis. Node and
 // Symbol and canonical Type are weak relationships with reverse memberships.
 internal sealed partial class SemanticFact
@@ -263,6 +274,8 @@ internal sealed partial class SemanticFact
     internal SemanticAnalysis? Analysis;
     internal SyntaxNode? Node;
     internal SemanticSymbol? Symbol;
+    // Weak selected implementation for polymorphic formatting; the symbol tracks its users.
+    internal SemanticSymbol? Formatter;
     internal SemanticType? TypeLink;
     // Live facts always have a type; partial construction/destruction may not.
     internal partial SemanticType Type { get; }
@@ -273,6 +286,9 @@ internal sealed partial class SemanticFact
     // width. Used for cast diagnostics; only literal syntax lowers as a constant.
     // Null means unknown, not zero. This fact owns no model relationship.
     internal double? FloatingConstant;
+    // Checked field options. Emission must not reinterpret the source suffix.
+    internal FormattingOptions? Formatting;
+
     // Block/conditional reachability is checked once. A noncontinuing arm
     // contributes no value at a branch join, even when its placeholder type is unit.
     internal readonly bool CanContinue;
@@ -300,8 +316,12 @@ internal sealed partial class SyntaxNode
 internal sealed partial class SemanticSymbol
 {
     private readonly List<SemanticFact> Uses = new();
+    private readonly List<SemanticFact> FormatterUses = new();
     internal partial void AddUse(SemanticFact fact);
     internal partial void RemoveUse(SemanticFact fact);
+    // Maintain both ends of the selected formatter relationship.
+    internal partial void AddFormatterUse(SemanticFact fact);
+    internal partial void RemoveFormatterUse(SemanticFact fact);
 }
 
 internal sealed partial class Compilation

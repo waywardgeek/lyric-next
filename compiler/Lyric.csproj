@@ -10,6 +10,10 @@
   <!-- Keep the assembly protocol stable while naming the native command lyric. -->
   <ItemGroup>
     <!-- Library source travels with the compiler; discovery never depends on cwd. -->
+    <Content Include="../stdlib/native/*.c"
+             Link="stdlib/native/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../stdlib/**/*.ly"
              Link="stdlib/%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest"

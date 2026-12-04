@@ -12,14 +12,21 @@ import tempfile
 LAYOUTS = ((), ("--soa",), ("--debug",), ("--soa", "--debug"))
 
 
-def compile_case(compiler, example, root, name, main, flags):
+def compile_case(compiler, example, root, name, main, flags, promoted):
     source = root / name
     source.mkdir()
-    (source / "write.ly").write_bytes((example / "write.ly").read_bytes())
+    # Chapter 20 constructs the wrapper locally; Chapter 22 promotes it to
+    # the candidate's installed library. Neither route uses reference sources.
+    native_arguments = []
+    if promoted:
+        main = main.replace("match write_once(", "match std.io.write_once(")
+    else:
+        (source / "write.ly").write_bytes((example / "write.ly").read_bytes())
+        native_arguments = ["--c-source", str(example / "adapter.c")]
     (source / "main.ly").write_text(main)
     output = root / (name + ".out")
     result = subprocess.run(
-        [*compiler, str(source), *flags, "--c-source", str(example / "adapter.c"),
+        [*compiler, str(source), *flags, *native_arguments,
          "-o", str(output)], cwd=root, capture_output=True, timeout=60)
     assert (result.returncode, result.stdout, result.stderr) == (0, b"", b""), result
     return output
@@ -32,13 +39,15 @@ def success(result, expected):
 def main():
     if len(sys.argv) < 3:
         raise SystemExit("usage: posix_write.py CANDIDATE_ROOT COMPILER [ARG ...]")
-    example = Path(sys.argv[1]).resolve() / "examples/ch20/write"
+    candidate = Path(sys.argv[1]).resolve()
+    example = candidate / "examples/ch20/write"
+    promoted = (candidate / "stdlib/io-write.ly").is_file()
     compiler = sys.argv[2:]
     with tempfile.TemporaryDirectory(prefix="lyric-posix-write-") as temporary:
         root = Path(temporary)
         for index, flags in enumerate(LAYOUTS):
             binary = compile_case(compiler, example, root, f"binary{index}",
-                                  (example / "main.ly").read_text(), flags)
+                                  (example / "main.ly").read_text(), flags, promoted)
             success(subprocess.run([str(binary)], capture_output=True, timeout=10), b"A\0\xff")
 
             # A large request to an empty nonblocking pipe must make partial
@@ -61,7 +70,7 @@ def main():
             }
         }
     }
-}''', flags)
+}''', flags, promoted)
             reader, writer = os.pipe()
             try:
                 os.set_blocking(writer, False)
@@ -93,7 +102,7 @@ def main():
             }
         }
     }
-}''', flags)
+}''', flags, promoted)
             reader, writer = os.pipe()
             os.close(reader)
             try:

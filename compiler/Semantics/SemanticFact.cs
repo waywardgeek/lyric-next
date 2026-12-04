@@ -19,7 +19,7 @@ internal sealed partial class SemanticAnalysis
     {
         int index = Facts.LastIndexOf(fact);
         if (fact.Analysis != this || index < 0 || !fact.Destroyed
-            || fact.Node is not null || fact.Symbol is not null)
+            || fact.Node is not null || fact.Symbol is not null || fact.Formatter is not null)
         {
             throw new InvalidOperationException("Only an unlinked destroyed fact can leave its analysis.");
         }
@@ -75,6 +75,7 @@ internal sealed partial class SemanticFact
         ParticipantView?.RemoveViewFact(this);
         TypeLink?.RemoveFact(this);
         Symbol?.RemoveUse(this);
+        Formatter?.RemoveFormatterUse(this);
         Node?.RemoveFact(this);
         Destroyed = true;
         Analysis?.RemoveFact(this);
@@ -110,6 +111,29 @@ internal sealed partial class SyntaxNode
 
 internal sealed partial class SemanticSymbol
 {
+    internal partial void AddFormatterUse(SemanticFact fact)
+    {
+        SemanticAnalysis? analysis = Scope?.Analysis;
+        if (Destroyed || analysis is null || analysis.Destroyed || fact.Destroyed
+            || fact.Analysis != analysis || fact.Formatter is not null)
+        {
+            throw new InvalidOperationException("Cannot attach formatter use from another analysis.");
+        }
+        FormatterUses.Add(fact);
+        fact.Formatter = this;
+    }
+
+    internal partial void RemoveFormatterUse(SemanticFact fact)
+    {
+        int index = FormatterUses.LastIndexOf(fact);
+        if (fact.Formatter != this || index < 0)
+        {
+            throw new InvalidOperationException("Formatter use has a different symbol.");
+        }
+        FormatterUses.RemoveAt(index);
+        fact.Formatter = null;
+    }
+
     internal partial void AddUse(SemanticFact fact)
     {
         SemanticAnalysis? analysis = Scope?.Analysis;

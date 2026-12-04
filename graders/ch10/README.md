@@ -40,10 +40,19 @@ For the current slice:
   including repeated occurrences; scalar/element/class are null. Tuple identity
   is the complete ordered sequence, not its display name or an unordered set.
 
+Later retained runs also admit `Nullable` and `NativePointer` records with a
+canonical `elementTypeId`, null scalar/class links, and no tuple components.
+Native pointers are identified by kind and pointee identity, not their display
+name; following their pointee contributes to the reachable type graph.
+
 Complete keys are unique. Two different nominal declarations remain distinct;
-array identity uses element identity. The existing node `classId` continues to
-identify its base nominal declaration, including through arrays. Type records'
-`classId` is nonnull only for the nominal record itself.
+array and native-pointer identity use element identity. A nominal type record's
+`classId` identifies its declaration, including value and opaque declarations.
+A node's `classId`, however, identifies only an actual class (including through
+arrays), not every nominal declaration. The observer derives class identities
+from emitted `Destruction` functions' `ownerClass` IDs rather than whitelisting
+standard-library type names. Type records' `classId` remains nonnull only for the
+nominal record itself.
 
 ## Comparison and inventory
 
@@ -62,8 +71,11 @@ translation. Each process has a 60-second limit; timeout/crash is failure.
 - `canonical-invalid-source`: unknown call must exit 1 with a located LYC301
   diagnostic on stderr and empty stdout. Arbitrary rejection does not pass.
 
-The selfcheck must reject 18 synthetic corrupt documents: the four original identity/link defects, missing or null component lists, and string/Boolean substitutions at each ID-bearing position. It is not a compiler
-case. Public output exposes identity relationships but cannot prove the internal
+The selfcheck must reject 24 synthetic corrupt documents covering identity/link
+defects, missing or null component lists, invalid ID representations, and nominal
+class/value distinctions. Three pointer-specific controls reject a dangling
+pointee, duplicate canonical pointer identity, and an illegal component list.
+The valid pointer fixture must pass first. The selfcheck is not a compiler case. Public output exposes identity relationships but cannot prove the internal
 lookup algorithm, pointer equality, collision handling, or lifecycle invariants.
 Those remain implementation review obligations; development-only model probes
 provide additional evidence and are not retained reconstruction graders.

@@ -22,9 +22,9 @@ static int32_t file_error_category(int error)
     return 7;
 }
 
-ly_native_main__NativeOpen lyric_file_open(const uint8_t *path, uint64_t count, int32_t mode)
+ly_native_std_2eio__NativeOpen lyric_file_open(const uint8_t *path, uint64_t count, int32_t mode)
 {
-    ly_native_main__NativeOpen result = { -1, 0 };
+    ly_native_std_2eio__NativeOpen result = { -1, 0 };
     if (mode != 0 && mode != 1) {
         result.item1 = 1;
         return result;
@@ -68,9 +68,9 @@ ly_native_main__NativeOpen lyric_file_open(const uint8_t *path, uint64_t count, 
     return result;
 }
 
-ly_native_main__NativeRead lyric_file_read(int32_t descriptor, uint8_t *bytes, uint64_t count)
+ly_native_std_2eio__NativeRead lyric_file_read(int32_t descriptor, uint8_t *bytes, uint64_t count)
 {
-    ly_native_main__NativeRead result = { 0, 0 };
+    ly_native_std_2eio__NativeRead result = { 0, 0 };
     if (descriptor < 0 || (uintmax_t)descriptor > INT_MAX) {
         result.item1 = 1;
         return result;
@@ -89,10 +89,10 @@ ly_native_main__NativeRead lyric_file_read(int32_t descriptor, uint8_t *bytes, u
     return result;
 }
 
-ly_native_main__NativeWrite lyric_file_write(
+ly_native_std_2eio__NativeWrite lyric_file_write(
     int32_t descriptor, const uint8_t *bytes, uint64_t count, uint64_t offset)
 {
-    ly_native_main__NativeWrite result = { 0, 0 };
+    ly_native_std_2eio__NativeWrite result = { 0, 0 };
     if (descriptor < 0 || (uintmax_t)descriptor > INT_MAX) {
         result.item1 = 1;
         return result;

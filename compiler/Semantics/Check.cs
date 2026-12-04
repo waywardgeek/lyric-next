@@ -524,6 +524,11 @@ internal sealed partial class Compilation
             SemanticScope assertionParameters = new(assertion);
             _ = new SemanticSymbol(assertionParameters, null, "condition", SymbolKind.Parameter,
                 analysis.ScalarType(ScalarKind.Bool), false);
+            SemanticSymbol toString = new(global, null, "to_string", SymbolKind.Function,
+                SemanticTypes.ArrayOf(analysis.ScalarType(ScalarKind.U8)), false, BuiltinKind.ToString);
+            SemanticScope toStringScope = new(toString);
+            _ = new SemanticSymbol(toStringScope, null, "value", SymbolKind.Parameter, null, false);
+
             foreach (var query in new[] { ("len", BuiltinKind.Length), ("capacity", BuiltinKind.Capacity) })
             {
                 SemanticSymbol builtin = new(global, null, query.Item1, SymbolKind.Function,
@@ -8740,6 +8745,32 @@ internal sealed partial class Compilation
             {
                 Fail(callee, "LYC303", $"Function '{target.Name}' expects {count} argument(s), got {call.ChildCount() - 1}.");
             }
+            if (target.Builtin == BuiltinKind.ToString)
+            {
+                SyntaxNode argument = call.ChildAt(1);
+                SyntaxNode acquisition = argument;
+                while (acquisition.Kind == SyntaxKind.Group)
+                {
+                    acquisition = acquisition.ChildAt(0);
+                }
+                if (acquisition.Kind == SyntaxKind.Unary
+                    && (Text(acquisition) == "ref" || Text(acquisition) == "const"))
+                {
+                    Fail(argument, "LYC306", "Formatting requires a value, not a reference acquisition.");
+                }
+                SemanticType valueType = CheckExpression(argument, scope);
+                bool bytes = valueType == analysis.ArrayType(analysis.ScalarType(ScalarKind.U8));
+                if (SemanticTypes.IsFloat(valueType))
+                {
+                    Fail(argument, "LYC306", "Floating-point formatting is not implemented.");
+                }
+                if (!bytes && valueType != analysis.ScalarType(ScalarKind.Bool)
+                    && !SemanticTypes.IsInteger(valueType))
+                {
+                    Fail(argument, "LYC306", "Formatting requires bytes, bool, or a numeric value.");
+                }
+                return;
+            }
             for (int i = 0; i < count; i += 1)
             {
                 SyntaxNode argument = call.ChildAt(i + 1);
@@ -8948,6 +8979,46 @@ internal sealed partial class Compilation
                 }
             }
             return null;
+        }
+
+        // Lowering supplies these arguments itself. Validate the admitted library
+        // contract here, before publishing a symbol that lowering will call.
+        void CheckFormattingSignature(SemanticSymbol function, string name, SyntaxNode origin)
+        {
+            CheckSignature(function);
+            SemanticType bytes = SemanticTypes.ArrayOf(analysis.ScalarType(ScalarKind.U8));
+            SemanticType boolean = analysis.ScalarType(ScalarKind.Bool);
+            SemanticType u8 = analysis.ScalarType(ScalarKind.U8);
+            SemanticType u32 = analysis.ScalarType(ScalarKind.U32);
+            SemanticType u64 = analysis.ScalarType(ScalarKind.U64);
+            SemanticType[] expected = name switch
+            {
+                "join_fields" => [SemanticTypes.ArrayOf(bytes)],
+                "format_bytes" => [bytes, u32, boolean],
+                "format_bool" => [boolean, u32, boolean],
+                "format_signed" => [analysis.ScalarType(ScalarKind.I64), u64, boolean,
+                    u8, u32, boolean, boolean],
+                "format_unsigned" => [u64, u64, boolean, u8, u32, boolean, boolean],
+                _ => throw new InvalidOperationException("Unknown compiler formatting helper.")
+            };
+            bool compatible = function.Type == bytes && !function.IsForeignFunction();
+            int index = 0;
+            while (index < function.FunctionScope!.ParameterCount())
+            {
+                SemanticSymbol parameter = function.FunctionScope.ParameterAt(index);
+                bool borrowed = name == "format_bytes" && index == 0;
+                if (index >= expected.Length || parameter.Type != expected[index]
+                    || parameter.IsReference != borrowed || (borrowed && parameter.Mutable))
+                {
+                    compatible = false;
+                }
+                index++;
+            }
+            if (!compatible || index != expected.Length)
+            {
+                Fail(origin, "LYC306",
+                    $"Standard-library formatting helper '{name}' has an incompatible signature.");
+            }
         }
 
         SemanticType CheckExpressionNode(SyntaxNode node, SemanticScope scope, SemanticType? expectedType)
@@ -9439,6 +9510,164 @@ internal sealed partial class Compilation
                     }
                     type = expectedType!;
                     break;
+                case SyntaxKind.InterpolatedString:
+                    // Literal text is not an expression. Check fields in source order;
+                    // lowering will separately capture them all before assembly.
+                    for (int partIndex = 0; partIndex < node.ChildCount(); partIndex++)
+                    {
+                        SyntaxNode part = node.ChildAt(partIndex);
+                        if (part.Kind != SyntaxKind.Interpolation)
+                        {
+                            continue;
+                        }
+                        SyntaxNode acquisition = part.ChildAt(0);
+                        while (acquisition.Kind == SyntaxKind.Group)
+                        {
+                            acquisition = acquisition.ChildAt(0);
+                        }
+                        // Reading an alias copies its value. Acquiring a borrow
+                        // is not itself a formattable value, even when grouped.
+                        if (acquisition.Kind == SyntaxKind.Unary
+                            && Text(acquisition) is "ref" or "const")
+                        {
+                            Fail(acquisition, "LYC306",
+                                "Interpolation cannot format a reference acquisition expression.");
+                        }
+                        SemanticType valueType = CheckExpression(part.ChildAt(0), scope);
+                        bool bytes = valueType.Kind == SemanticTypeKind.Array
+                            && valueType.Element == analysis.ScalarType(ScalarKind.U8);
+                        bool boolean = valueType == analysis.ScalarType(ScalarKind.Bool);
+                        bool integer = SemanticTypes.IsInteger(valueType);
+                        bool floating = SemanticTypes.IsFloat(valueType);
+                        if (!bytes && !boolean && !integer && !floating)
+                        {
+                            Fail(part, "LYC306", "Interpolation requires bytes, bool, an integer, or a floating-point value.");
+                        }
+                        string options = part.TextLength == 0 ? string.Empty : Text(part);
+                        int position = options.Length == 0 ? 0 : 1;
+                        char alignment = '\0';
+                        char sign = '\0';
+                        bool zero = false;
+                        uint? formatWidth = null;
+                        uint? precision = null;
+                        char presentation = '\0';
+                        if (position < options.Length && options[position] is '<' or '>')
+                        {
+                            alignment = options[position++];
+                        }
+                        if (position < options.Length && options[position] is '+' or ' ')
+                        {
+                            sign = options[position++];
+                        }
+                        if (position < options.Length && options[position] == '0')
+                        {
+                            zero = true;
+                            position++;
+                        }
+                        // Lexing validates digit spelling; semantics checks u32 bounds
+                        // without allocating storage proportional to the requested size.
+                        uint ReadFormatNumber(string category)
+                        {
+                            uint number = 0;
+                            while (position < options.Length && options[position] is >= '0' and <= '9')
+                            {
+                                uint digit = (uint)(options[position++] - '0');
+                                if (number > (uint.MaxValue - digit) / 10)
+                                {
+                                    Fail(part, "LYC306", $"Format {category} exceeds u32.");
+                                }
+                                number = number * 10 + digit;
+                            }
+                            return number;
+                        }
+                        if (position < options.Length && options[position] is >= '1' and <= '9')
+                        {
+                            formatWidth = ReadFormatNumber("width");
+                        }
+                        if (position < options.Length && options[position] == '.')
+                        {
+                            position++;
+                            precision = ReadFormatNumber("precision");
+                        }
+                        if (position < options.Length)
+                        {
+                            presentation = options[position];
+                        }
+                        if (zero && (formatWidth is null || alignment != '\0'))
+                        {
+                            Fail(part, "LYC306", "Zero padding requires a width and no explicit alignment.");
+                        }
+                        bool compatible;
+                        if (bytes || boolean)
+                        {
+                            compatible = sign == '\0' && !zero && precision is null
+                                && (presentation == '\0' || (bytes && presentation == 's'));
+                        }
+                        else if (integer)
+                        {
+                            compatible = precision is null
+                                && presentation is '\0' or 'd' or 'x' or 'X' or 'o' or 'b';
+                        }
+                        else
+                        {
+                            compatible = presentation is '\0' or 'f' or 'e' or 'g';
+                        }
+                        if (!compatible)
+                        {
+                            Fail(part, "LYC306", "Format options are incompatible with the interpolated type.");
+                        }
+                        if (floating && precision == 0 && presentation is '\0' or 'g')
+                        {
+                            Fail(part, "LYC306", "General float precision must be at least one.");
+                        }
+                        // Float option checking is retained, but decimal conversion is a
+                        // later capability. Never let a placeholder produce plausible output.
+                        if (floating)
+                        {
+                            Fail(part, "LYC306", "Floating-point formatting is not implemented.");
+                        }
+                        // Bind the admitted library declaration here. Lowering uses
+                        // this tracked identity rather than searching names in the emitter.
+                        string formatterName;
+                        if (bytes)
+                        {
+                            formatterName = "format_bytes";
+                        }
+                        else if (boolean)
+                        {
+                            formatterName = "format_bool";
+                        }
+                        else if (SemanticTypes.IsSigned(valueType))
+                        {
+                            formatterName = "format_signed";
+                        }
+                        else
+                        {
+                            formatterName = "format_unsigned";
+                        }
+                        SemanticPackage? formattingPackage = analysis.FindPackage("std.format");
+                        SemanticSymbol? formatter = formattingPackage?.Scope?.LookupMember(formatterName);
+                        if (formatter is null || formatter.Kind != SymbolKind.Function)
+                        {
+                            Fail(part, "LYC306",
+                                "String formatting requires the standard-library formatter.");
+                        }
+                        CheckFormattingSignature(formatter!, formatterName, part);
+                        var fieldFact = new SemanticFact(analysis, part, valueType, formatter);
+                        fieldFact.Formatting = new FormattingOptions(
+                            alignment, sign, zero, formatWidth, precision, presentation);
+                    }
+                    // The enclosing expression binds assembly just as each field
+                    // binds conversion. Both links use ordinary tracked symbol uses.
+                    resolved = analysis.FindPackage("std.format")?.Scope?.LookupMember("join_fields");
+                    if (resolved is null || resolved.Kind != SymbolKind.Function)
+                    {
+                        Fail(node, "LYC306",
+                            "String formatting requires the standard-library formatter.");
+                    }
+                    CheckFormattingSignature(resolved!, "join_fields", node);
+                    type = SemanticTypes.ArrayOf(analysis.ScalarType(ScalarKind.U8));
+                    break;
                 case SyntaxKind.String:
                     type = SemanticTypes.ArrayOf(analysis.ScalarType(ScalarKind.U8));
                     break;
@@ -9766,6 +9995,22 @@ internal sealed partial class Compilation
             }
             SemanticFact completedFact = new(analysis, node, type, resolved, constant);
             completedFact.FloatingConstant = floatingConstant;
+            if (node.Kind == SyntaxKind.Call && resolved?.Builtin == BuiltinKind.ToString)
+            {
+                SemanticType valueType = node.ChildAt(1).Fact!.Type!;
+                bool bytes = valueType == analysis.ArrayType(analysis.ScalarType(ScalarKind.U8));
+                string formatterName = bytes ? "format_bytes"
+                    : valueType == analysis.ScalarType(ScalarKind.Bool) ? "format_bool"
+                    : SemanticTypes.IsSigned(valueType) ? "format_signed" : "format_unsigned";
+                SemanticSymbol? formatter = analysis.FindPackage("std.format")?.Scope?.LookupMember(formatterName);
+                if (formatter is null || formatter.Kind != SymbolKind.Function)
+                {
+                    Fail(node, "LYC306", "Standard library formatting implementation is unavailable.");
+                }
+                CheckFormattingSignature(formatter!, formatterName, node);
+                formatter!.AddFormatterUse(completedFact);
+            }
+
             ParticipantBinding? expressionView = node.Kind == SyntaxKind.Group
                 || (node.Kind == SyntaxKind.Postfix && Text(node) == "!")
                 ? node.ChildAt(0).Fact?.ParticipantView : resolved?.ParticipantView;

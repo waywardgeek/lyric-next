@@ -4,6 +4,7 @@ POSIX/cc required. Four layouts, exact zero exit/stdout/empty stderr.
 The working native sink exercises loop policy, not real POSIX error behavior.
 The real adapter case independently checks filesystem bytes and closed state.
 """
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -186,29 +187,101 @@ int32_t native_report(uint64_t count)
 def main():
     if len(sys.argv) < 3:
         raise SystemExit("usage: write_all.py CANDIDATE_ROOT COMPILER [ARG ...]")
-    example = Path(sys.argv[1]).resolve() / "examples/ch20/files"
+    candidate = Path(sys.argv[1]).resolve()
+    example = candidate / "examples/ch20/files"
+    promoted = (candidate / "stdlib/io-files.ly").is_file()
     compiler = sys.argv[2:]
     with tempfile.TemporaryDirectory(prefix="lyric-write-all-") as temporary:
         root = Path(temporary)
         sink = root / "sink.c"
-        sink.write_text(SINK)
+        sink_source = SINK
+        policy = POLICY
+        real = REAL
+        pipe = PIPE
+        real_adapter = example / "adapter.c"
+        pipe_adapter = real_adapter
+        if promoted:
+            real_adapter = candidate / "stdlib/native/files.c"
+            # The bounded sink is now a real fake resource acquired through
+            # the public owner, rather than a private descriptor-loop call.
+            sink_source = sink_source.replace("ly_native_main__", "ly_native_std_2eio__")
+            sink_source = sink_source.replace("static int32_t calls;",
+                                              "static int32_t calls;\nstatic int opened;")
+            sink_source = sink_source.replace("descriptor != 7 ||", "!opened || descriptor != 7 ||")
+            sink_source = sink_source.replace(
+                "/* Unused file operations refuse rather than pretending to open resources. */",
+                "/* One bounded sink can be opened; reads remain unsupported. */")
+            sink_source = sink_source.replace(
+                "ly_native_std_2eio__NativeOpen result = {-1, 1};",
+                "ly_native_std_2eio__NativeOpen result = {-1, 1};\n"
+                "    if (!opened && m == 0 && n == 4 && memcmp(p, \"sink\", 4) == 0) {\n"
+                "        opened = 1;\n        result.item0 = 7;\n        result.item1 = 0;\n    }")
+            sink_source = sink_source.replace(
+                "    (void)d;\n    return 1;",
+                "    if (!opened || d != 7) { return 1; }\n"
+                "    opened = 0;\n    return 0;")
+            policy = policy.replace("ffi func main() {",
+                'ffi func exercise()->Status {\n    let path = "sink"\n'
+                '    let file = std.io.open_file(ref path)?')
+            policy = policy.replace("write_all_descriptor(7, ", "file.write_all(")
+            policy = policy.replace('    println("write all policy")',
+                '    file.close()?\n    println("write all policy")\n    return Status.ok()')
+            policy += "\nfunc main() { assert(exercise().is_ok()) }\n"
+            real = real.replace("create_file(", "std.io.create_file(")
+            pipe = pipe.replace("ffi func main() {",
+                'ffi func exercise()->Status {\n    let path = "pipe"\n'
+                '    let file = std.io.open_file(ref path)?')
+            pipe = pipe.replace("write_all_descriptor(1, ", "file.write_all(")
+            pipe = pipe.replace("    assert(native_report(progress.written) == 0)",
+                "    assert(native_report(progress.written) == 0)\n"
+                "    file.close()?\n    return Status.ok()")
+            pipe += "\nfunc main() { assert(exercise().is_ok()) }\n"
+            pipe_adapter = root / "pipe-adapter.c"
+            pipe_adapter.write_text(
+                '#define lyric_file_open candidate_file_open\n#include '
+                + json.dumps(str(real_adapter)) + '\n#undef lyric_file_open\n'
+                'ly_native_std_2eio__NativeOpen lyric_file_open(\n'
+                '    const uint8_t *path, uint64_t count, int32_t mode) {\n'
+                '    (void)path; (void)count; (void)mode;\n'
+                '    int descriptor = dup(1);\n'
+                '    ly_native_std_2eio__NativeOpen result = {descriptor, 0};\n'
+                '    if (descriptor < 0) { result.item1 = 8; }\n'
+                '    return result;\n}\n')
+        sink.write_text(sink_source)
         report = root / "report.c"
         report.write_text(REPORT)
         for index, flags in enumerate(LAYOUTS):
             for name, program, adapter in (
-                ("policy", POLICY, sink),
-                ("file", REAL, example / "adapter.c"),
-                ("pipe", PIPE, example / "adapter.c"),
+                ("policy", policy, sink),
+                ("file", real, real_adapter),
+                ("pipe", pipe, pipe_adapter),
             ):
                 source = root / f"{name}{index}"
                 source.mkdir()
-                (source / "files.ly").write_bytes((example / "files.ly").read_bytes())
+                if not promoted:
+                    (source / "files.ly").write_bytes((example / "files.ly").read_bytes())
                 (source / "main.ly").write_text(program)
                 output = root / f"run-{name}{index}"
-                compiled = subprocess.run(
-                    [*compiler, str(source), *flags, "--c-source", str(adapter),
-                     *(["--c-source", str(report)] if name == "pipe" else []), "-o", str(output)],
-                    cwd=root, capture_output=True, timeout=60)
+                if promoted:
+                    # Explicit C emission lets fault-injection tests choose a
+                    # replacement adapter without linking the real one twice.
+                    for option, filename in (("--emit-c", "program.c"),
+                                             ("--emit-c-header", "lyric_native.h")):
+                        emission_flags = flags if option == "--emit-c" else ()
+                        emitted = subprocess.run(
+                            [*compiler, option, *emission_flags, str(source)],
+                            cwd=root, capture_output=True, timeout=60)
+                        assert (emitted.returncode, emitted.stderr) == (0, b""), emitted
+                        (root / filename).write_bytes(emitted.stdout)
+                    command = ["cc", "-std=c11", "-O0", "-I", str(root),
+                               str(root / "program.c"), str(adapter),
+                               *([str(report)] if name == "pipe" else []),
+                               "-lm", "-o", str(output)]
+                else:
+                    command = [*compiler, str(source), *flags, "--c-source", str(adapter),
+                               *(["--c-source", str(report)] if name == "pipe" else []),
+                               "-o", str(output)]
+                compiled = subprocess.run(command, cwd=root, capture_output=True, timeout=60)
                 assert (compiled.returncode, compiled.stdout, compiled.stderr) == (0, b"", b""), compiled
                 if name == "pipe":
                     # No concurrent drain: the native writer must stop at EAGAIN.

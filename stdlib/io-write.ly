@@ -1,12 +1,14 @@
+package std.io
+
 // The descriptor is borrowed. This operation neither owns nor closes it.
 // The const reference borrows caller storage without an array-value copy.
 // The inner foreign call exposes those same bytes only during the synchronous call.
-struct NativeWrite { count:u64; error:i32 }
+// NativeWrite is shared with the owned File adapter.
 extern "C" func lyric_posix_write(fd:i32, bytes:[u8])->NativeWrite;
 
 // One operating-system write, not write-all. A successful short count is useful
 // progress: the caller decides how and when to send the remaining bytes.
-ffi func write_once(fd:i32, bytes:const ref [u8])->Result<u64> {
+pub ffi func write_once(fd:i32, bytes:const ref [u8])->Result<u64> {
     let outcome = lyric_posix_write(fd, bytes)
     if outcome.error == 0 { return Result<u64>.Ok(outcome.count) }
     if outcome.error == 1 {

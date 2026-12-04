@@ -1,0 +1,162 @@
+[
+  {
+    "id": "plain",
+    "source": "f\"{value}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "empty-options",
+    "source": "f\"{value:}\"",
+    "accept": false,
+    "expression": true,
+    "phase": "lexer"
+  },
+  {
+    "id": "left-bytes",
+    "source": "f\"{name:<12s}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "right-integer",
+    "source": "f\"{count:6d}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "signed-zero-fill",
+    "source": "f\"{count:+08x}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "space-sign",
+    "source": "f\"{value: .3f}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "fixed",
+    "source": "f\"{value:9.3f}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "scientific",
+    "source": "f\"{value:e}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "general",
+    "source": "f\"{value:.4g}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "implicit-general",
+    "source": "f\"{value:.4}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "radices",
+    "source": "f\"{a:X}{b:o}{c:b}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "nested-record",
+    "source": "f\"{describe(Point{x: 1, y: 2}):>12s}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "nested-string",
+    "source": "f\"{f\"{value:04d}\":>8s}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "escaped-braces",
+    "source": "f\"{{{count:4d}}}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "dynamic-width",
+    "source": "f\"{value:{width}d}\"",
+    "accept": false,
+    "expression": true,
+    "phase": "lexer"
+  },
+  {
+    "id": "unknown-presentation",
+    "source": "f\"{value:q}\"",
+    "accept": false,
+    "expression": true,
+    "phase": "lexer"
+  },
+  {
+    "id": "repeated-presentation",
+    "source": "f\"{value:dd}\"",
+    "accept": false,
+    "expression": true,
+    "phase": "lexer"
+  },
+  {
+    "id": "missing-precision",
+    "source": "f\"{value:.f}\"",
+    "accept": false,
+    "expression": true,
+    "phase": "lexer"
+  },
+  {
+    "id": "negative-width",
+    "source": "f\"{value:-4d}\"",
+    "accept": false,
+    "expression": true,
+    "phase": "lexer"
+  },
+  {
+    "id": "extra-colon",
+    "source": "f\"{value::d}\"",
+    "accept": false,
+    "expression": true,
+    "phase": "lexer"
+  },
+  {
+    "id": "option-expression",
+    "source": "f\"{value:1+2d}\"",
+    "accept": false,
+    "expression": true,
+    "phase": "lexer"
+  },
+  {
+    "id": "missing-expression",
+    "source": "f\"{:4d}\"",
+    "accept": false,
+    "expression": true
+  },
+  {
+    "id": "zero-precision",
+    "source": "f\"{value:.0f}\"",
+    "accept": true,
+    "expression": true
+  },
+  {
+    "id": "repeated-zero-precision",
+    "source": "f\"{value:.00f}\"",
+    "accept": false,
+    "expression": true,
+    "phase": "lexer"
+  },
+  {
+    "id": "leading-zero-precision",
+    "source": "f\"{value:.03f}\"",
+    "accept": false,
+    "expression": true,
+    "phase": "lexer"
+  }
+]

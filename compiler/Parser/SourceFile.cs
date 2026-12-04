@@ -869,7 +869,11 @@ internal sealed partial class SourceFile
                     else
                     {
                         Expect("{");
-                        text.AddChild(Node(SyntaxKind.Interpolation, -1, Expression()));
+                        SyntaxNode expression = Expression();
+                        int options = Kind("format-options") ? Take() : -1;
+                        // Keep the option spelling in its original source;
+                        // the field still owns exactly one expression child.
+                        text.AddChild(Node(SyntaxKind.Interpolation, options, expression));
                         Expect("}");
                     }
                 }

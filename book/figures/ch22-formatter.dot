@@ -1,0 +1,8 @@
+digraph FormatterSelection {
+  graph [rankdir=TB, bgcolor="white", pad="0.2"];
+  node [shape=box, fontname="Helvetica", fontsize=16, margin="0.16,0.12"];
+  edge [fontname="Helvetica", fontsize=13];
+  SemanticFact [label="SemanticFact\nto_string call"];
+  SemanticSymbol [label="SemanticSymbol\nselected library function"];
+  SemanticFact -> SemanticSymbol [style=dotted, arrowhead=vee, label="Formatter: optional selection", minlen=2];
+}

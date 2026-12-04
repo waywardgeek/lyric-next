@@ -8,7 +8,8 @@ Authoring collaboration follows the [recorded agreements](notes/authoring.md).
 
 ## Current drafts
 
-- [Chapter 21 — Real floating-point values](chapter-21.md): reference development and teaching in progress. Focused Debug/Release four-layout checks and the scripted walkthrough pass; cumulative verification is underway, and independent reviews, reconstruction, and human acceptance remain pending. See the [development record](notes/ch21-development.md).
+- [Chapter 21 — Real floating-point values](chapter-21.md): accepted by Bill, including the walkthrough, and committed locally as `76165cc78b9c0f332965a1316d6ad9511a1b1b`. See the [development record](notes/ch21-development.md) for reconstruction and later refinement evidence.
+- [Chapter 22 — Typed byte-string formatting](chapter-22.md): reference focused and retained checks, one code review, one text review, and one clarification- and setup-assisted student reconstruction are complete. The student is stopped; its candidate has not replaced the reference. Agent-run walkthroughs and final print checks passed. Bill approved Chapter 22 and its walkthrough and authorized the scoped completion commit. Float formatting is deferred to Chapter 23. See the [development record](notes/ch22-development.md) for corrections and verification limits.
 
 - [Preface](preface.md): Bill's author-voice draft on agentic codebooks, the two-edition/self-hosting plan, and the prospective connection to LLM training.
 - [Chapter 0 — The Compiler We Will Build](chapter-00.md): student-facing orientation and exercises, accepted by Bill. No executable compiler work belongs to Chapter 0.
