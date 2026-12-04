@@ -20,7 +20,7 @@ Lyric combines my extensive experience building languages and software systems w
 
 That collaboration matters. We do not have to assume that the best language for an AI is simply whichever existing language has the most training data. We can design the language around clear rules and useful abstractions, learn from the model's difficulties, and improve the language and its teaching together.
 
-The prior version of Lyric already demonstrated the value of this approach to language design. In our self-compilation tests on a MacBook Air M2, switching from Array-of-Structs to Struct-of-Arrays memory layout made the compiler **10% faster and reduced memory use by 14%**, with no changes to its Lyric source.
+The prior version of Lyric already demonstrated the value of this approach to language design. In our self-compilation tests on a MacBook Air M4, switching from Array-of-Structs to Struct-of-Arrays memory layout made the compiler **10% faster and reduced memory use by 14%**, with no changes to its Lyric source.
 
 The first self-hosting compiler was also substantially smaller than the Go compiler that bootstrapped it: **26,813 lines instead of 33,739**, a **20.5% reduction**, with **9.9% fewer source bytes**. Those [original Lyric results](https://github.com/waywardgeek/lyric#readme) give us a concrete foundation to build on. Relationships and generated cleanup can remove work from both the programmer and the machine.
 
