@@ -1,0 +1,801 @@
+{
+  "attribution": "Copyright 2018 Ulf Adams; adapted under Apache-2.0; see ../LICENSE-APACHE",
+  "revision": "4c0618b0e44f7ef027ebae05d2cc7812048f7c8f",
+  "source": "ryu/tests/d2s_test.cc",
+  "sha256": "bf5ac2ae6c54c172eee0c7e65b98f2ead6a2649d7614bbd867965e499037445b",
+  "input_rounding": "exact rational nearest binary64, ties even; sum operands rounded before addition; raw bit assembly preserved",
+  "cases": [
+    {
+      "source_line": 38,
+      "input": "0.0",
+      "expected": "0E0",
+      "bits": 0
+    },
+    {
+      "source_line": 39,
+      "input": "-0.0",
+      "expected": "-0E0",
+      "bits": 9223372036854775808
+    },
+    {
+      "source_line": 40,
+      "input": "1.0",
+      "expected": "1E0",
+      "bits": 4607182418800017408
+    },
+    {
+      "source_line": 41,
+      "input": "-1.0",
+      "expected": "-1E0",
+      "bits": 13830554455654793216
+    },
+    {
+      "source_line": 42,
+      "input": "NAN",
+      "expected": "NaN",
+      "bits": 9221120237041090560
+    },
+    {
+      "source_line": 43,
+      "input": "INFINITY",
+      "expected": "Infinity",
+      "bits": 9218868437227405312
+    },
+    {
+      "source_line": 44,
+      "input": "-INFINITY",
+      "expected": "-Infinity",
+      "bits": 18442240474082181120
+    },
+    {
+      "source_line": 48,
+      "input": "2.2250738585072014E-308",
+      "expected": "2.2250738585072014E-308",
+      "bits": 4503599627370496
+    },
+    {
+      "source_line": 52,
+      "input": "int64Bits2Double(0x7fefffffffffffff)",
+      "expected": "1.7976931348623157E308",
+      "bits": 9218868437227405311
+    },
+    {
+      "source_line": 53,
+      "input": "int64Bits2Double(1)",
+      "expected": "5E-324",
+      "bits": 1
+    },
+    {
+      "source_line": 57,
+      "input": "2.98023223876953125E-8",
+      "expected": "2.9802322387695312E-8",
+      "bits": 4494592428115755008
+    },
+    {
+      "source_line": 61,
+      "input": "-2.109808898695963E16",
+      "expected": "-2.109808898695963E16",
+      "bits": 14074519758152169412
+    },
+    {
+      "source_line": 62,
+      "input": "4.940656E-318",
+      "expected": "4.940656E-318",
+      "bits": 1000000
+    },
+    {
+      "source_line": 63,
+      "input": "1.18575755E-316",
+      "expected": "1.18575755E-316",
+      "bits": 24000000
+    },
+    {
+      "source_line": 64,
+      "input": "2.989102097996E-312",
+      "expected": "2.989102097996E-312",
+      "bits": 605001000000
+    },
+    {
+      "source_line": 65,
+      "input": "9.0608011534336E15",
+      "expected": "9.0608011534336E15",
+      "bits": 4845900000000000000
+    },
+    {
+      "source_line": 66,
+      "input": "4.708356024711512E18",
+      "expected": "4.708356024711512E18",
+      "bits": 4886500000000000000
+    },
+    {
+      "source_line": 67,
+      "input": "9.409340012568248E18",
+      "expected": "9.409340012568248E18",
+      "bits": 4891000000000000000
+    },
+    {
+      "source_line": 68,
+      "input": "1.2345678",
+      "expected": "1.2345678E0",
+      "bits": 4608238818256690525
+    },
+    {
+      "source_line": 75,
+      "input": "int64Bits2Double(0x4830F0CF064DD592)",
+      "expected": "5.764607523034235E39",
+      "bits": 5201922341567583634
+    },
+    {
+      "source_line": 76,
+      "input": "int64Bits2Double(0x4840F0CF064DD592)",
+      "expected": "1.152921504606847E40",
+      "bits": 5206425941194954130
+    },
+    {
+      "source_line": 77,
+      "input": "int64Bits2Double(0x4850F0CF064DD592)",
+      "expected": "2.305843009213694E40",
+      "bits": 5210929540822324626
+    },
+    {
+      "source_line": 81,
+      "input": "1",
+      "expected": "1E0",
+      "bits": 4607182418800017408
+    },
+    {
+      "source_line": 82,
+      "input": "1.2",
+      "expected": "1.2E0",
+      "bits": 4608083138725491507
+    },
+    {
+      "source_line": 83,
+      "input": "1.23",
+      "expected": "1.23E0",
+      "bits": 4608218246714312622
+    },
+    {
+      "source_line": 84,
+      "input": "1.234",
+      "expected": "1.234E0",
+      "bits": 4608236261112822104
+    },
+    {
+      "source_line": 85,
+      "input": "1.2345",
+      "expected": "1.2345E0",
+      "bits": 4608238512912635789
+    },
+    {
+      "source_line": 86,
+      "input": "1.23456",
+      "expected": "1.23456E0",
+      "bits": 4608238783128613432
+    },
+    {
+      "source_line": 87,
+      "input": "1.234567",
+      "expected": "1.234567E0",
+      "bits": 4608238814653810823
+    },
+    {
+      "source_line": 88,
+      "input": "1.2345678",
+      "expected": "1.2345678E0",
+      "bits": 4608238818256690525
+    },
+    {
+      "source_line": 89,
+      "input": "1.23456789",
+      "expected": "1.23456789E0",
+      "bits": 4608238818662014491
+    },
+    {
+      "source_line": 90,
+      "input": "1.234567895",
+      "expected": "1.234567895E0",
+      "bits": 4608238818684532490
+    },
+    {
+      "source_line": 91,
+      "input": "1.2345678901",
+      "expected": "1.2345678901E0",
+      "bits": 4608238818662464851
+    },
+    {
+      "source_line": 92,
+      "input": "1.23456789012",
+      "expected": "1.23456789012E0",
+      "bits": 4608238818662554923
+    },
+    {
+      "source_line": 93,
+      "input": "1.234567890123",
+      "expected": "1.234567890123E0",
+      "bits": 4608238818662568434
+    },
+    {
+      "source_line": 94,
+      "input": "1.2345678901234",
+      "expected": "1.2345678901234E0",
+      "bits": 4608238818662570236
+    },
+    {
+      "source_line": 95,
+      "input": "1.23456789012345",
+      "expected": "1.23456789012345E0",
+      "bits": 4608238818662570461
+    },
+    {
+      "source_line": 96,
+      "input": "1.234567890123456",
+      "expected": "1.234567890123456E0",
+      "bits": 4608238818662570488
+    },
+    {
+      "source_line": 97,
+      "input": "1.2345678901234567",
+      "expected": "1.2345678901234567E0",
+      "bits": 4608238818662570491
+    },
+    {
+      "source_line": 100,
+      "input": "4.294967294",
+      "expected": "4.294967294E0",
+      "bits": 4616521721703594621
+    },
+    {
+      "source_line": 101,
+      "input": "4.294967295",
+      "expected": "4.294967295E0",
+      "bits": 4616521721704720521
+    },
+    {
+      "source_line": 102,
+      "input": "4.294967296",
+      "expected": "4.294967296E0",
+      "bits": 4616521721705846421
+    },
+    {
+      "source_line": 103,
+      "input": "4.294967297",
+      "expected": "4.294967297E0",
+      "bits": 4616521721706972321
+    },
+    {
+      "source_line": 104,
+      "input": "4.294967298",
+      "expected": "4.294967298E0",
+      "bits": 4616521721708098221
+    },
+    {
+      "source_line": 115,
+      "input": "ieeeParts2Double(false, 4, 0)",
+      "expected": "1.7800590868057611E-307",
+      "bits": 18014398509481984
+    },
+    {
+      "source_line": 120,
+      "input": "ieeeParts2Double(false, 6, maxMantissa)",
+      "expected": "2.8480945388892175E-306",
+      "bits": 36028797018963967
+    },
+    {
+      "source_line": 125,
+      "input": "ieeeParts2Double(false, 41, 0)",
+      "expected": "2.446494580089078E-296",
+      "bits": 184647584722190336
+    },
+    {
+      "source_line": 130,
+      "input": "ieeeParts2Double(false, 40, maxMantissa)",
+      "expected": "4.8929891601781557E-296",
+      "bits": 189151184349560831
+    },
+    {
+      "source_line": 136,
+      "input": "ieeeParts2Double(false, 1077, 0)",
+      "expected": "1.8014398509481984E16",
+      "bits": 4850376798678024192
+    },
+    {
+      "source_line": 141,
+      "input": "ieeeParts2Double(false, 1076, maxMantissa)",
+      "expected": "3.6028797018963964E16",
+      "bits": 4854880398305394687
+    },
+    {
+      "source_line": 146,
+      "input": "ieeeParts2Double(false, 307, 0)",
+      "expected": "2.900835519859558E-216",
+      "bits": 1382605085602742272
+    },
+    {
+      "source_line": 151,
+      "input": "ieeeParts2Double(false, 306, maxMantissa)",
+      "expected": "5.801671039719115E-216",
+      "bits": 1387108685230112767
+    },
+    {
+      "source_line": 158,
+      "input": "ieeeParts2Double(false, 934, 0x000FA7161A4D6E0Cu)",
+      "expected": "3.196104012172126E-27",
+      "bits": 4210767889987104268
+    },
+    {
+      "source_line": 162,
+      "input": "9007199254740991.0",
+      "expected": "9.007199254740991E15",
+      "bits": 4845873199050653695
+    },
+    {
+      "source_line": 163,
+      "input": "9007199254740992.0",
+      "expected": "9.007199254740992E15",
+      "bits": 4845873199050653696
+    },
+    {
+      "source_line": 165,
+      "input": "1.0e+0",
+      "expected": "1E0",
+      "bits": 4607182418800017408
+    },
+    {
+      "source_line": 166,
+      "input": "1.2e+1",
+      "expected": "1.2E1",
+      "bits": 4622945017495814144
+    },
+    {
+      "source_line": 167,
+      "input": "1.23e+2",
+      "expected": "1.23E2",
+      "bits": 4638355772470722560
+    },
+    {
+      "source_line": 168,
+      "input": "1.234e+3",
+      "expected": "1.234E3",
+      "bits": 4653142004841054208
+    },
+    {
+      "source_line": 169,
+      "input": "1.2345e+4",
+      "expected": "1.2345E4",
+      "bits": 4668012349850910720
+    },
+    {
+      "source_line": 170,
+      "input": "1.23456e+5",
+      "expected": "1.23456E5",
+      "bits": 4683220244930494464
+    },
+    {
+      "source_line": 171,
+      "input": "1.234567e+6",
+      "expected": "1.234567E6",
+      "bits": 4698053236609777664
+    },
+    {
+      "source_line": 172,
+      "input": "1.2345678e+7",
+      "expected": "1.2345678E7",
+      "bits": 4712889646009286656
+    },
+    {
+      "source_line": 173,
+      "input": "1.23456789e+8",
+      "expected": "1.23456789E8",
+      "bits": 4728057454347157504
+    },
+    {
+      "source_line": 174,
+      "input": "1.23456789e+9",
+      "expected": "1.23456789E9",
+      "bits": 4742964961033060352
+    },
+    {
+      "source_line": 175,
+      "input": "1.234567895e+9",
+      "expected": "1.234567895E9",
+      "bits": 4742964961054031872
+    },
+    {
+      "source_line": 176,
+      "input": "1.2345678901e+10",
+      "expected": "1.2345678901E10",
+      "bits": 4757770298175520768
+    },
+    {
+      "source_line": 177,
+      "input": "1.23456789012e+11",
+      "expected": "1.23456789012E11",
+      "bits": 4772899269882675200
+    },
+    {
+      "source_line": 178,
+      "input": "1.234567890123e+12",
+      "expected": "1.234567890123E12",
+      "bits": 4787879594345410560
+    },
+    {
+      "source_line": 179,
+      "input": "1.2345678901234e+13",
+      "expected": "1.2345678901234E13",
+      "bits": 4802654590747010048
+    },
+    {
+      "source_line": 180,
+      "input": "1.23456789012345e+14",
+      "expected": "1.23456789012345E14",
+      "bits": 4817745636528479808
+    },
+    {
+      "source_line": 181,
+      "input": "1.234567890123456e+15",
+      "expected": "1.234567890123456E15",
+      "bits": 4832797072101665536
+    },
+    {
+      "source_line": 184,
+      "input": "1.0e+0",
+      "expected": "1E0",
+      "bits": 4607182418800017408
+    },
+    {
+      "source_line": 185,
+      "input": "1.0e+1",
+      "expected": "1E1",
+      "bits": 4621819117588971520
+    },
+    {
+      "source_line": 186,
+      "input": "1.0e+2",
+      "expected": "1E2",
+      "bits": 4636737291354636288
+    },
+    {
+      "source_line": 187,
+      "input": "1.0e+3",
+      "expected": "1E3",
+      "bits": 4652007308841189376
+    },
+    {
+      "source_line": 188,
+      "input": "1.0e+4",
+      "expected": "1E4",
+      "bits": 4666723172467343360
+    },
+    {
+      "source_line": 189,
+      "input": "1.0e+5",
+      "expected": "1E5",
+      "bits": 4681608360884174848
+    },
+    {
+      "source_line": 190,
+      "input": "1.0e+6",
+      "expected": "1E6",
+      "bits": 4696837146684686336
+    },
+    {
+      "source_line": 191,
+      "input": "1.0e+7",
+      "expected": "1E7",
+      "bits": 4711630319722168320
+    },
+    {
+      "source_line": 192,
+      "input": "1.0e+8",
+      "expected": "1E8",
+      "bits": 4726483295884279808
+    },
+    {
+      "source_line": 193,
+      "input": "1.0e+9",
+      "expected": "1E9",
+      "bits": 4741671816366391296
+    },
+    {
+      "source_line": 194,
+      "input": "1.0e+10",
+      "expected": "1E10",
+      "bits": 4756540486875873280
+    },
+    {
+      "source_line": 195,
+      "input": "1.0e+11",
+      "expected": "1E11",
+      "bits": 4771362005757984768
+    },
+    {
+      "source_line": 196,
+      "input": "1.0e+12",
+      "expected": "1E12",
+      "bits": 4786511204640096256
+    },
+    {
+      "source_line": 197,
+      "input": "1.0e+13",
+      "expected": "1E13",
+      "bits": 4801453603149578240
+    },
+    {
+      "source_line": 198,
+      "input": "1.0e+14",
+      "expected": "1E14",
+      "bits": 4816244402031689728
+    },
+    {
+      "source_line": 199,
+      "input": "1.0e+15",
+      "expected": "1E15",
+      "bits": 4831355200913801216
+    },
+    {
+      "source_line": 202,
+      "input": "1.0e+15 + 1.0e+0",
+      "expected": "1.000000000000001E15",
+      "bits": 4831355200913801224
+    },
+    {
+      "source_line": 203,
+      "input": "1.0e+15 + 1.0e+1",
+      "expected": "1.00000000000001E15",
+      "bits": 4831355200913801296
+    },
+    {
+      "source_line": 204,
+      "input": "1.0e+15 + 1.0e+2",
+      "expected": "1.0000000000001E15",
+      "bits": 4831355200913802016
+    },
+    {
+      "source_line": 205,
+      "input": "1.0e+15 + 1.0e+3",
+      "expected": "1.000000000001E15",
+      "bits": 4831355200913809216
+    },
+    {
+      "source_line": 206,
+      "input": "1.0e+15 + 1.0e+4",
+      "expected": "1.00000000001E15",
+      "bits": 4831355200913881216
+    },
+    {
+      "source_line": 207,
+      "input": "1.0e+15 + 1.0e+5",
+      "expected": "1.0000000001E15",
+      "bits": 4831355200914601216
+    },
+    {
+      "source_line": 208,
+      "input": "1.0e+15 + 1.0e+6",
+      "expected": "1.000000001E15",
+      "bits": 4831355200921801216
+    },
+    {
+      "source_line": 209,
+      "input": "1.0e+15 + 1.0e+7",
+      "expected": "1.00000001E15",
+      "bits": 4831355200993801216
+    },
+    {
+      "source_line": 210,
+      "input": "1.0e+15 + 1.0e+8",
+      "expected": "1.0000001E15",
+      "bits": 4831355201713801216
+    },
+    {
+      "source_line": 211,
+      "input": "1.0e+15 + 1.0e+9",
+      "expected": "1.000001E15",
+      "bits": 4831355208913801216
+    },
+    {
+      "source_line": 212,
+      "input": "1.0e+15 + 1.0e+10",
+      "expected": "1.00001E15",
+      "bits": 4831355280913801216
+    },
+    {
+      "source_line": 213,
+      "input": "1.0e+15 + 1.0e+11",
+      "expected": "1.0001E15",
+      "bits": 4831356000913801216
+    },
+    {
+      "source_line": 214,
+      "input": "1.0e+15 + 1.0e+12",
+      "expected": "1.001E15",
+      "bits": 4831363200913801216
+    },
+    {
+      "source_line": 215,
+      "input": "1.0e+15 + 1.0e+13",
+      "expected": "1.01E15",
+      "bits": 4831435200913801216
+    },
+    {
+      "source_line": 216,
+      "input": "1.0e+15 + 1.0e+14",
+      "expected": "1.1E15",
+      "bits": 4832155200913801216
+    },
+    {
+      "source_line": 219,
+      "input": "8.0",
+      "expected": "8E0",
+      "bits": 4620693217682128896
+    },
+    {
+      "source_line": 220,
+      "input": "64.0",
+      "expected": "6.4E1",
+      "bits": 4634204016564240384
+    },
+    {
+      "source_line": 221,
+      "input": "512.0",
+      "expected": "5.12E2",
+      "bits": 4647714815446351872
+    },
+    {
+      "source_line": 222,
+      "input": "8192.0",
+      "expected": "8.192E3",
+      "bits": 4665729213955833856
+    },
+    {
+      "source_line": 223,
+      "input": "65536.0",
+      "expected": "6.5536E4",
+      "bits": 4679240012837945344
+    },
+    {
+      "source_line": 224,
+      "input": "524288.0",
+      "expected": "5.24288E5",
+      "bits": 4692750811720056832
+    },
+    {
+      "source_line": 225,
+      "input": "8388608.0",
+      "expected": "8.388608E6",
+      "bits": 4710765210229538816
+    },
+    {
+      "source_line": 226,
+      "input": "67108864.0",
+      "expected": "6.7108864E7",
+      "bits": 4724276009111650304
+    },
+    {
+      "source_line": 227,
+      "input": "536870912.0",
+      "expected": "5.36870912E8",
+      "bits": 4737786807993761792
+    },
+    {
+      "source_line": 228,
+      "input": "8589934592.0",
+      "expected": "8.589934592E9",
+      "bits": 4755801206503243776
+    },
+    {
+      "source_line": 229,
+      "input": "68719476736.0",
+      "expected": "6.8719476736E10",
+      "bits": 4769312005385355264
+    },
+    {
+      "source_line": 230,
+      "input": "549755813888.0",
+      "expected": "5.49755813888E11",
+      "bits": 4782822804267466752
+    },
+    {
+      "source_line": 231,
+      "input": "8796093022208.0",
+      "expected": "8.796093022208E12",
+      "bits": 4800837202776948736
+    },
+    {
+      "source_line": 232,
+      "input": "70368744177664.0",
+      "expected": "7.0368744177664E13",
+      "bits": 4814348001659060224
+    },
+    {
+      "source_line": 233,
+      "input": "562949953421312.0",
+      "expected": "5.62949953421312E14",
+      "bits": 4827858800541171712
+    },
+    {
+      "source_line": 234,
+      "input": "9007199254740992.0",
+      "expected": "9.007199254740992E15",
+      "bits": 4845873199050653696
+    },
+    {
+      "source_line": 237,
+      "input": "8.0e+3",
+      "expected": "8E3",
+      "bits": 4665518107723300864
+    },
+    {
+      "source_line": 238,
+      "input": "64.0e+3",
+      "expected": "6.4E4",
+      "bits": 4679028906605412352
+    },
+    {
+      "source_line": 239,
+      "input": "512.0e+3",
+      "expected": "5.12E5",
+      "bits": 4692539705487523840
+    },
+    {
+      "source_line": 240,
+      "input": "8192.0e+3",
+      "expected": "8.192E6",
+      "bits": 4710554103997005824
+    },
+    {
+      "source_line": 241,
+      "input": "65536.0e+3",
+      "expected": "6.5536E7",
+      "bits": 4724064902879117312
+    },
+    {
+      "source_line": 242,
+      "input": "524288.0e+3",
+      "expected": "5.24288E8",
+      "bits": 4737575701761228800
+    },
+    {
+      "source_line": 243,
+      "input": "8388608.0e+3",
+      "expected": "8.388608E9",
+      "bits": 4755590100270710784
+    },
+    {
+      "source_line": 244,
+      "input": "67108864.0e+3",
+      "expected": "6.7108864E10",
+      "bits": 4769100899152822272
+    },
+    {
+      "source_line": 245,
+      "input": "536870912.0e+3",
+      "expected": "5.36870912E11",
+      "bits": 4782611698034933760
+    },
+    {
+      "source_line": 246,
+      "input": "8589934592.0e+3",
+      "expected": "8.589934592E12",
+      "bits": 4800626096544415744
+    },
+    {
+      "source_line": 247,
+      "input": "68719476736.0e+3",
+      "expected": "6.8719476736E13",
+      "bits": 4814136895426527232
+    },
+    {
+      "source_line": 248,
+      "input": "549755813888.0e+3",
+      "expected": "5.49755813888E14",
+      "bits": 4827647694308638720
+    },
+    {
+      "source_line": 249,
+      "input": "8796093022208.0e+3",
+      "expected": "8.796093022208E15",
+      "bits": 4845662092818120704
+    }
+  ]
+}

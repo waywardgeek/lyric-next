@@ -1,0 +1,115 @@
+{
+  "platform": "macOS-27.0-arm64-arm-64bit-Mach-O",
+  "cc": "Apple clang version 21.0.0 (clang-2100.0.123.102)",
+  "flags": [
+    "-std=c11",
+    "-O2"
+  ],
+  "mode": "safe AoS; owned Lyric versus buffered and owned native",
+  "includes": "conversion, allocation/cleanup where owned, and every-byte checksum",
+  "compiler_sha256": "34531f759baa93a4118138ba5c8c7619f19b48045057a036b55de50a81eb3095",
+  "candidate_hashes": {
+    "arithmetic.ly": "c58683b535bab267a57c8b77708228030492cbc8ec0590471a2fcc70c98a4eaa",
+    "f32_decimal_interval.ly": "0acdbfa1cae6a1c9ab9b7a0ba2ccd5d3f23530ed6baa0d4d44810646c9857f89",
+    "f32_interval.ly": "d33dd204051342e586770c03f2190fc17129342ebde1d0f736962558d7775303",
+    "f32_scaling.ly": "dc465096cc2fbf5351b6edbc84de34ea308a14e0a4692cebb9fea7e41ae0cf55",
+    "f32_shortest.ly": "36ce2f770f8d031ae777805b5138ee6eb4e19d70d23aa71d0cf472ca058c291e",
+    "f32_tables.ly": "2495e1951a7201943ea37d94949af9aad78d0ffa60fd0d99eccf2ad0dc23be21",
+    "f64_decimal_interval.ly": "33cfd8831aa0944c76616053c35f1e6446514361ae3e4bfa4ae75539befefb30",
+    "f64_scaling.ly": "3103c756d55dc0102c1c07580c23d4a67015db5ab208f0675d637b30ce35440f",
+    "f64_shortest.ly": "943af3401e71679f70b0ec13159afe5667dd82c7ab1e6c758ca4786d86ad72ce",
+    "f64_tables.ly": "fab2ff04093675ac5d708d205b030d356b892d1254df60dc52bebebda5ca14dc",
+    "fixed_text.ly": "acdd9b1cf5365d9ff1927395fa7c265f4c8fdd969b1612f9f87d943c437e146e",
+    "general_text.ly": "ae643b37e9124b764acbf7468529b21c05e8adc1473ee44de58f75ede8ea4b5d",
+    "precision_arithmetic.ly": "c2c0575bcee5812c2f946e2e5959c960e530350bed2ff12786a4d4c29092499b",
+    "precision_tables.ly": "e306c24203749aafc41ba3a67d23419c613d93ab839fd3dadf38339c03d33e25",
+    "scientific_text.ly": "41f08f519911409a27ea25e3eeaec285640b387c73497f6430cee1e6fa09344c",
+    "shortest_text.ly": "b037a85146e486025c6f206e863684cbfc24584c863344fa94018c4071137742",
+    "wide_arithmetic.ly": "562fa274df762dfbaad30564a091f2ac4eed57a1a80ee6421d6ae68456f6c0eb"
+  },
+  "upstream_hashes": {
+    "common.h": "0bbd71d26da6193e678d0776cf418f43f287c73d6fd6725353df0aadf70f2a19",
+    "d2fixed.c": "78c56baef739197e1e3e395c0304c3f15ed5afbe4e01b3473a92c3cbc3eeb81b",
+    "d2fixed_full_table.h": "c505f1f21f5e4658196afd23df50f1ec4d048144095f73d92454705240a14547",
+    "d2s.c": "d24323c7eb77d63f1e52c415212b50060b776f0883525d907d04954fcd48cf64",
+    "d2s_full_table.h": "2618f6e5fae6c4443899b184efe3d08295dd267dc9f1a994c983c7caca59ebe6",
+    "d2s_intrinsics.h": "1d05702f2edacce428223d4b43dd3095c1bd1f3ad30128ce1761d84356dddc7d",
+    "d2s_small_table.h": "54fec51f1c5eed786a8ce6de881b81582dd71f0812dcd4324b37396617bb0fa9",
+    "digit_table.h": "8b782573abc0b8554d74163ae6c02f0beb5c30d1e63eaebdb0ddf2c98d817e01",
+    "f2s.c": "0a98f4fce6be4c599f9602b8059e95bae6bffbb622dcde52deb4a8f8b51f5e0e",
+    "f2s_full_table.h": "ec08e3a1993d29ed5cabd54c97f2bd7dcf9e5f7b61cf854502613d6634855fb3",
+    "f2s_intrinsics.h": "662d2903454b8f6c44f18d0567e6d3f8f73f360d0d50a46e91fd245fdfa8fdc0",
+    "ryu.h": "b7feab0ba1df5e9ef3d602f386592ad152491405e49b408fb21c0e0e9e6bfb16"
+  },
+  "inputs": 256,
+  "repeats": 1024,
+  "samples": 5,
+  "results": {
+    "fixed": {
+      "nanoseconds": {
+        "lyric": [
+          73490000,
+          73777000,
+          73705000,
+          74487000,
+          73738000
+        ],
+        "buffered": [
+          22341000,
+          22336000,
+          22336000,
+          22350000,
+          22321000
+        ],
+        "owned": [
+          25367000,
+          25456000,
+          25477000,
+          25593000,
+          25761000
+        ]
+      },
+      "median_nanoseconds": {
+        "lyric": 73738000,
+        "buffered": 22336000,
+        "owned": 25477000
+      },
+      "checksum": 5740298389529584640,
+      "lyric_over_native_buffered": 3.301307306590258,
+      "lyric_over_native_owned": 2.8942968167366643
+    },
+    "scientific": {
+      "nanoseconds": {
+        "lyric": [
+          47378000,
+          46912000,
+          48398000,
+          48159000,
+          48280000
+        ],
+        "buffered": [
+          9197000,
+          9143000,
+          9313000,
+          9139000,
+          9250000
+        ],
+        "owned": [
+          13051000,
+          12810000,
+          12988000,
+          12759000,
+          13144000
+        ]
+      },
+      "median_nanoseconds": {
+        "lyric": 48159000,
+        "buffered": 9197000,
+        "owned": 12988000
+      },
+      "checksum": 12437537001623597056,
+      "lyric_over_native_buffered": 5.236381428726759,
+      "lyric_over_native_owned": 3.707961194949184
+    }
+  }
+}

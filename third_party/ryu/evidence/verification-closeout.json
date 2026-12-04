@@ -1,0 +1,623 @@
+{
+  "reference_full_matrix": {
+    "candidate_before": {
+      "arithmetic.ly": "ea45f3be8d2920eccc4ba527357127f549995d0a028d7f78d03e7b5ddec8a518",
+      "common.ly": "9826e274a85708fbc459ea2dd24e8d8a1a11aca62b2ad638eb86875af31e480e",
+      "f32_decimal_interval.ly": "b85d781fbcab6897004d8239b6bf3004fa03e3bf3747c02f1132025faca53c3c",
+      "f32_interval.ly": "c848ce888914d1e7a73e96afbf974746cf643dd32a8f9f9e69131811ede1f7ac",
+      "f32_scaling.ly": "dc465096cc2fbf5351b6edbc84de34ea308a14e0a4692cebb9fea7e41ae0cf55",
+      "f32_shortest.ly": "5286b8db663e1e56d910ee68a714688f7adf2e84491a86fe4b2bf0b613043f3b",
+      "f32_tables.ly": "2495e1951a7201943ea37d94949af9aad78d0ffa60fd0d99eccf2ad0dc23be21",
+      "f64_decimal_interval.ly": "45348ca92a68a8d552d051bb94a22b90c60f091053cc25f59abe12363962deed",
+      "f64_scaling.ly": "3733ea512f401710087e616a7128ebb908f2b468b5fe8f2d0961227b0cb061f0",
+      "f64_shortest.ly": "a3fbbb72ff95a4b5c8d67f68467232bd44ee2a8518d512cb1e27fa81339266f8",
+      "f64_tables.ly": "48a36b818efeb219bfc671e895b93b7f73f47bf492d9ba9eb5947d4499d3a902",
+      "fixed_text.ly": "6bd86b8af2edc7dbbaa2c107b12dae5eb5aadf4c7b572dfdc5aebb593950dabd",
+      "general_text.ly": "703ecf4b6c5743ec98b36a49e9e49790646e28a4648004f33638af51d41d0a86",
+      "precision_arithmetic.ly": "ea64f8ab0a48352c8ca861eae2d8a5ccd5fc99396b877019ae3cd45814be3613",
+      "precision_tables.ly": "e306c24203749aafc41ba3a67d23419c613d93ab839fd3dadf38339c03d33e25",
+      "scientific_text.ly": "36c56f4b308324b72dbfff08c63f3c4bfcfb8cc79c2f6edec74aaa9878c85c20",
+      "shortest_text.ly": "ac1c1b5ad7c4b38ef82b5cb655a1ae7475a7cc21f43ada41de7458099f7c6a28",
+      "wide_arithmetic.ly": "500875f23c19f0807e956f448edbb9e3c122d6aa72440a48f9f521134192302f"
+    },
+    "candidate_after": {
+      "arithmetic.ly": "ea45f3be8d2920eccc4ba527357127f549995d0a028d7f78d03e7b5ddec8a518",
+      "common.ly": "9826e274a85708fbc459ea2dd24e8d8a1a11aca62b2ad638eb86875af31e480e",
+      "f32_decimal_interval.ly": "b85d781fbcab6897004d8239b6bf3004fa03e3bf3747c02f1132025faca53c3c",
+      "f32_interval.ly": "c848ce888914d1e7a73e96afbf974746cf643dd32a8f9f9e69131811ede1f7ac",
+      "f32_scaling.ly": "dc465096cc2fbf5351b6edbc84de34ea308a14e0a4692cebb9fea7e41ae0cf55",
+      "f32_shortest.ly": "5286b8db663e1e56d910ee68a714688f7adf2e84491a86fe4b2bf0b613043f3b",
+      "f32_tables.ly": "2495e1951a7201943ea37d94949af9aad78d0ffa60fd0d99eccf2ad0dc23be21",
+      "f64_decimal_interval.ly": "45348ca92a68a8d552d051bb94a22b90c60f091053cc25f59abe12363962deed",
+      "f64_scaling.ly": "3733ea512f401710087e616a7128ebb908f2b468b5fe8f2d0961227b0cb061f0",
+      "f64_shortest.ly": "a3fbbb72ff95a4b5c8d67f68467232bd44ee2a8518d512cb1e27fa81339266f8",
+      "f64_tables.ly": "48a36b818efeb219bfc671e895b93b7f73f47bf492d9ba9eb5947d4499d3a902",
+      "fixed_text.ly": "6bd86b8af2edc7dbbaa2c107b12dae5eb5aadf4c7b572dfdc5aebb593950dabd",
+      "general_text.ly": "703ecf4b6c5743ec98b36a49e9e49790646e28a4648004f33638af51d41d0a86",
+      "precision_arithmetic.ly": "ea64f8ab0a48352c8ca861eae2d8a5ccd5fc99396b877019ae3cd45814be3613",
+      "precision_tables.ly": "e306c24203749aafc41ba3a67d23419c613d93ab839fd3dadf38339c03d33e25",
+      "scientific_text.ly": "36c56f4b308324b72dbfff08c63f3c4bfcfb8cc79c2f6edec74aaa9878c85c20",
+      "shortest_text.ly": "ac1c1b5ad7c4b38ef82b5cb655a1ae7475a7cc21f43ada41de7458099f7c6a28",
+      "wide_arithmetic.ly": "500875f23c19f0807e956f448edbb9e3c122d6aa72440a48f9f521134192302f"
+    },
+    "graders_before": {
+      "allocations.py": "77f4db10437a5bf4caf26bc5de9d0c7fb689afbe70f66c20f028a37b199e19e0",
+      "arithmetic.py": "607a4655792787152f836b945569362e31eb15ffc651093b5484256693bab9ed",
+      "benchmark_core.py": "cf6b42c94fe9defc6b103b6a9e5a460314e6e02c7aa247aca1a7f913430e158d",
+      "benchmark_text.py": "aafec5068eeff594535332bdfffe9962270fe887076886d9163b79e34ac4d48e",
+      "f32_interval.py": "00329e8b43d26f563b5646bc2fb75e001756431de6a9075589f548d76aadf779",
+      "f32_scaling.py": "cf2d4cf063897d443366aeff4386630dd374b432e3f80bd18122d0489059262a",
+      "f32_shortest.py": "9a0f80b992bf4880a769041b63eb903d6befe44e3abaa2ed3899dd29d3c8c5d5",
+      "f32_table_bounds.py": "c64e6ff2854cc63a46558b0dc81b23a35b99569574fa8b4ea9da8a946ae7c99f",
+      "f32_upstream.json": "eb12ec7ce2d11812639e9a3c20261e10598665102dedd32d13f898f3b33a4a4d",
+      "f64_shortest.py": "0992657502561db9024df575c7ac8450001b40523a96f5afa7a304350db7c8d6",
+      "f64_upstream.json": "c511dd364fc2da254235ad953147ab90ee1e441b3faf88583f8fd3a739616ee6",
+      "fixed_text.py": "0488f1b48ff5a498ef76132bb8a543ec1e041c8426fd756079c26ca9f712a924",
+      "fixtures/precision-upstream.json": "ce454735fc56b06b6be1203f62ad82535151b69244a64af50d1f78bdcba15c50",
+      "general_text.py": "b77676704ec777b952f3d934e1900cad9d9940039a4ee287297e15087d23c42f",
+      "precision_arithmetic.py": "99707b96ff9dbb82d5cc5d0ab748fce2c7ef41542dcd264c095a517c0faef767",
+      "precision_vectors.py": "fc0e7fbe283449b81a8a75b17e9567a1b80724b8338414e7486f193b3da493e6",
+      "run_all.py": "3ea3650539179350c6f2eae88621bd074c3af61ecaf0cf52147b8a0cf2e39c25",
+      "scientific_text.py": "d749179765f58b693de290c8ea7db3d4e73309fdf2050e5396aad972804d1c93",
+      "shortest_text.py": "7b05294cacc7068ba2d0a0b27293fe1911c5489a5e4d7be49c1042bcebb9b6ad",
+      "wide_arithmetic.py": "d6252d872bc3361abb12e10368d2e2c6c5c9295eb69d00c634a2970d42cc1370"
+    },
+    "graders_after": {
+      "allocations.py": "77f4db10437a5bf4caf26bc5de9d0c7fb689afbe70f66c20f028a37b199e19e0",
+      "arithmetic.py": "607a4655792787152f836b945569362e31eb15ffc651093b5484256693bab9ed",
+      "benchmark_core.py": "cf6b42c94fe9defc6b103b6a9e5a460314e6e02c7aa247aca1a7f913430e158d",
+      "benchmark_text.py": "aafec5068eeff594535332bdfffe9962270fe887076886d9163b79e34ac4d48e",
+      "f32_interval.py": "00329e8b43d26f563b5646bc2fb75e001756431de6a9075589f548d76aadf779",
+      "f32_scaling.py": "cf2d4cf063897d443366aeff4386630dd374b432e3f80bd18122d0489059262a",
+      "f32_shortest.py": "9a0f80b992bf4880a769041b63eb903d6befe44e3abaa2ed3899dd29d3c8c5d5",
+      "f32_table_bounds.py": "c64e6ff2854cc63a46558b0dc81b23a35b99569574fa8b4ea9da8a946ae7c99f",
+      "f32_upstream.json": "eb12ec7ce2d11812639e9a3c20261e10598665102dedd32d13f898f3b33a4a4d",
+      "f64_shortest.py": "0992657502561db9024df575c7ac8450001b40523a96f5afa7a304350db7c8d6",
+      "f64_upstream.json": "c511dd364fc2da254235ad953147ab90ee1e441b3faf88583f8fd3a739616ee6",
+      "fixed_text.py": "0488f1b48ff5a498ef76132bb8a543ec1e041c8426fd756079c26ca9f712a924",
+      "fixtures/precision-upstream.json": "ce454735fc56b06b6be1203f62ad82535151b69244a64af50d1f78bdcba15c50",
+      "general_text.py": "b77676704ec777b952f3d934e1900cad9d9940039a4ee287297e15087d23c42f",
+      "precision_arithmetic.py": "99707b96ff9dbb82d5cc5d0ab748fce2c7ef41542dcd264c095a517c0faef767",
+      "precision_vectors.py": "fc0e7fbe283449b81a8a75b17e9567a1b80724b8338414e7486f193b3da493e6",
+      "run_all.py": "3ea3650539179350c6f2eae88621bd074c3af61ecaf0cf52147b8a0cf2e39c25",
+      "scientific_text.py": "d749179765f58b693de290c8ea7db3d4e73309fdf2050e5396aad972804d1c93",
+      "shortest_text.py": "7b05294cacc7068ba2d0a0b27293fe1911c5489a5e4d7be49c1042bcebb9b6ad",
+      "wide_arithmetic.py": "d6252d872bc3361abb12e10368d2e2c6c5c9295eb69d00c634a2970d42cc1370"
+    },
+    "compiler_sha256": "34531f759baa93a4118138ba5c8c7619f19b48045057a036b55de50a81eb3095",
+    "complete": true,
+    "checks": [
+      {
+        "name": "table-bounds",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-f32_interval",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-f32_scaling",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-f32_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-wide_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-f64_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-shortest_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-precision_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-fixed_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-scientific_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-general_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-precision_vectors",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-allocations",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-f32_interval",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-f32_scaling",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-f32_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-wide_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-f64_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-shortest_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-precision_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-fixed_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-scientific_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-general_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-precision_vectors",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-allocations",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-f32_interval",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-f32_scaling",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-f32_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-wide_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-f64_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-shortest_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-precision_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-fixed_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-scientific_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-general_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-precision_vectors",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-allocations",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-f32_interval",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-f32_scaling",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-f32_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-wide_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-f64_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-shortest_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-precision_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-fixed_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-scientific_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-general_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-precision_vectors",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-allocations",
+        "exit_code": 0
+      }
+    ]
+  },
+  "reference_post_review": "Eight shortest-text/allocation checks passed in four layouts; full matrix precedes these readability edits. No new timings.",
+  "reference_packaged_source_sha256": {
+    "arithmetic.ly": "ea45f3be8d2920eccc4ba527357127f549995d0a028d7f78d03e7b5ddec8a518",
+    "common.ly": "9826e274a85708fbc459ea2dd24e8d8a1a11aca62b2ad638eb86875af31e480e",
+    "f32_decimal_interval.ly": "b85d781fbcab6897004d8239b6bf3004fa03e3bf3747c02f1132025faca53c3c",
+    "f32_interval.ly": "c848ce888914d1e7a73e96afbf974746cf643dd32a8f9f9e69131811ede1f7ac",
+    "f32_scaling.ly": "dc465096cc2fbf5351b6edbc84de34ea308a14e0a4692cebb9fea7e41ae0cf55",
+    "f32_shortest.ly": "5286b8db663e1e56d910ee68a714688f7adf2e84491a86fe4b2bf0b613043f3b",
+    "f32_tables.ly": "2495e1951a7201943ea37d94949af9aad78d0ffa60fd0d99eccf2ad0dc23be21",
+    "f64_decimal_interval.ly": "45348ca92a68a8d552d051bb94a22b90c60f091053cc25f59abe12363962deed",
+    "f64_scaling.ly": "3733ea512f401710087e616a7128ebb908f2b468b5fe8f2d0961227b0cb061f0",
+    "f64_shortest.ly": "a3fbbb72ff95a4b5c8d67f68467232bd44ee2a8518d512cb1e27fa81339266f8",
+    "f64_tables.ly": "48a36b818efeb219bfc671e895b93b7f73f47bf492d9ba9eb5947d4499d3a902",
+    "fixed_text.ly": "6bd86b8af2edc7dbbaa2c107b12dae5eb5aadf4c7b572dfdc5aebb593950dabd",
+    "general_text.ly": "703ecf4b6c5743ec98b36a49e9e49790646e28a4648004f33638af51d41d0a86",
+    "precision_arithmetic.ly": "ea64f8ab0a48352c8ca861eae2d8a5ccd5fc99396b877019ae3cd45814be3613",
+    "precision_tables.ly": "e306c24203749aafc41ba3a67d23419c613d93ab839fd3dadf38339c03d33e25",
+    "scientific_text.ly": "36c56f4b308324b72dbfff08c63f3c4bfcfb8cc79c2f6edec74aaa9878c85c20",
+    "shortest_text.ly": "faa31aff97a41c40d67ad233325fbb7fad718fa5c9be44458f1a5ddcc3e60c55",
+    "wide_arithmetic.ly": "500875f23c19f0807e956f448edbb9e3c122d6aa72440a48f9f521134192302f"
+  },
+  "student_matrix": {
+    "candidate_before": {
+      "arithmetic.ly": "70c708ca28b6f114f7ac3707f089e85709e274ddfe07f38cf4d29de165417184",
+      "common.ly": "d903f5d8259c5fdd6ac62ce3772dd25b787a3740d7d1061a4afedbd80e670d9c",
+      "f32.ly": "c9107c54de3b7f1c7f00332f644c3d32c9a566035503ea54aae33e6339c13c2a",
+      "f32_tables.ly": "2495e1951a7201943ea37d94949af9aad78d0ffa60fd0d99eccf2ad0dc23be21",
+      "f64.ly": "1bc060563cf2563e1e9ab26fb6824a50586a714c735875c442e0c6244c437004",
+      "f64_tables.ly": "48a36b818efeb219bfc671e895b93b7f73f47bf492d9ba9eb5947d4499d3a902",
+      "precision.ly": "78e9ac2d200fd16d4fbd235db71c61efec668c74777aa6c5ba5688441f9e8875",
+      "precision_arithmetic.ly": "9899f2f286d38a9b5fb25ea80c660f67a6af9e327560eed61d011855a107f350",
+      "precision_tables.ly": "e306c24203749aafc41ba3a67d23419c613d93ab839fd3dadf38339c03d33e25",
+      "text.ly": "efeb768d4d65cd77d38514fe047cdea46dc151072395f2b707498a207b09c26f",
+      "wide_arithmetic.ly": "6ca19726397115afbc5c0096813e8edc6185e3825ed4031bc03d98dd5b2944b8"
+    },
+    "candidate_after": {
+      "arithmetic.ly": "70c708ca28b6f114f7ac3707f089e85709e274ddfe07f38cf4d29de165417184",
+      "common.ly": "d903f5d8259c5fdd6ac62ce3772dd25b787a3740d7d1061a4afedbd80e670d9c",
+      "f32.ly": "c9107c54de3b7f1c7f00332f644c3d32c9a566035503ea54aae33e6339c13c2a",
+      "f32_tables.ly": "2495e1951a7201943ea37d94949af9aad78d0ffa60fd0d99eccf2ad0dc23be21",
+      "f64.ly": "1bc060563cf2563e1e9ab26fb6824a50586a714c735875c442e0c6244c437004",
+      "f64_tables.ly": "48a36b818efeb219bfc671e895b93b7f73f47bf492d9ba9eb5947d4499d3a902",
+      "precision.ly": "78e9ac2d200fd16d4fbd235db71c61efec668c74777aa6c5ba5688441f9e8875",
+      "precision_arithmetic.ly": "9899f2f286d38a9b5fb25ea80c660f67a6af9e327560eed61d011855a107f350",
+      "precision_tables.ly": "e306c24203749aafc41ba3a67d23419c613d93ab839fd3dadf38339c03d33e25",
+      "text.ly": "efeb768d4d65cd77d38514fe047cdea46dc151072395f2b707498a207b09c26f",
+      "wide_arithmetic.ly": "6ca19726397115afbc5c0096813e8edc6185e3825ed4031bc03d98dd5b2944b8"
+    },
+    "graders_before": {
+      "allocations.py": "e65cf822bf74a1bfedeb6ded76c31f37081909a6142424ea1d19f5988b605e7e",
+      "arithmetic.py": "607a4655792787152f836b945569362e31eb15ffc651093b5484256693bab9ed",
+      "benchmark_core.py": "cf6b42c94fe9defc6b103b6a9e5a460314e6e02c7aa247aca1a7f913430e158d",
+      "benchmark_text.py": "aafec5068eeff594535332bdfffe9962270fe887076886d9163b79e34ac4d48e",
+      "f32_interval.py": "00329e8b43d26f563b5646bc2fb75e001756431de6a9075589f548d76aadf779",
+      "f32_scaling.py": "cf2d4cf063897d443366aeff4386630dd374b432e3f80bd18122d0489059262a",
+      "f32_shortest.py": "9a0f80b992bf4880a769041b63eb903d6befe44e3abaa2ed3899dd29d3c8c5d5",
+      "f32_table_bounds.py": "c64e6ff2854cc63a46558b0dc81b23a35b99569574fa8b4ea9da8a946ae7c99f",
+      "f32_upstream.json": "eb12ec7ce2d11812639e9a3c20261e10598665102dedd32d13f898f3b33a4a4d",
+      "f64_shortest.py": "0992657502561db9024df575c7ac8450001b40523a96f5afa7a304350db7c8d6",
+      "f64_upstream.json": "c511dd364fc2da254235ad953147ab90ee1e441b3faf88583f8fd3a739616ee6",
+      "fixed_text.py": "0488f1b48ff5a498ef76132bb8a543ec1e041c8426fd756079c26ca9f712a924",
+      "fixtures/precision-upstream.json": "ce454735fc56b06b6be1203f62ad82535151b69244a64af50d1f78bdcba15c50",
+      "general_text.py": "b77676704ec777b952f3d934e1900cad9d9940039a4ee287297e15087d23c42f",
+      "precision_arithmetic.py": "99707b96ff9dbb82d5cc5d0ab748fce2c7ef41542dcd264c095a517c0faef767",
+      "precision_vectors.py": "fc0e7fbe283449b81a8a75b17e9567a1b80724b8338414e7486f193b3da493e6",
+      "run_all.py": "3ea3650539179350c6f2eae88621bd074c3af61ecaf0cf52147b8a0cf2e39c25",
+      "scientific_text.py": "d749179765f58b693de290c8ea7db3d4e73309fdf2050e5396aad972804d1c93",
+      "shortest_text.py": "7b05294cacc7068ba2d0a0b27293fe1911c5489a5e4d7be49c1042bcebb9b6ad",
+      "wide_arithmetic.py": "d6252d872bc3361abb12e10368d2e2c6c5c9295eb69d00c634a2970d42cc1370"
+    },
+    "graders_after": {
+      "allocations.py": "e65cf822bf74a1bfedeb6ded76c31f37081909a6142424ea1d19f5988b605e7e",
+      "arithmetic.py": "607a4655792787152f836b945569362e31eb15ffc651093b5484256693bab9ed",
+      "benchmark_core.py": "cf6b42c94fe9defc6b103b6a9e5a460314e6e02c7aa247aca1a7f913430e158d",
+      "benchmark_text.py": "aafec5068eeff594535332bdfffe9962270fe887076886d9163b79e34ac4d48e",
+      "f32_interval.py": "00329e8b43d26f563b5646bc2fb75e001756431de6a9075589f548d76aadf779",
+      "f32_scaling.py": "cf2d4cf063897d443366aeff4386630dd374b432e3f80bd18122d0489059262a",
+      "f32_shortest.py": "9a0f80b992bf4880a769041b63eb903d6befe44e3abaa2ed3899dd29d3c8c5d5",
+      "f32_table_bounds.py": "c64e6ff2854cc63a46558b0dc81b23a35b99569574fa8b4ea9da8a946ae7c99f",
+      "f32_upstream.json": "eb12ec7ce2d11812639e9a3c20261e10598665102dedd32d13f898f3b33a4a4d",
+      "f64_shortest.py": "0992657502561db9024df575c7ac8450001b40523a96f5afa7a304350db7c8d6",
+      "f64_upstream.json": "c511dd364fc2da254235ad953147ab90ee1e441b3faf88583f8fd3a739616ee6",
+      "fixed_text.py": "0488f1b48ff5a498ef76132bb8a543ec1e041c8426fd756079c26ca9f712a924",
+      "fixtures/precision-upstream.json": "ce454735fc56b06b6be1203f62ad82535151b69244a64af50d1f78bdcba15c50",
+      "general_text.py": "b77676704ec777b952f3d934e1900cad9d9940039a4ee287297e15087d23c42f",
+      "precision_arithmetic.py": "99707b96ff9dbb82d5cc5d0ab748fce2c7ef41542dcd264c095a517c0faef767",
+      "precision_vectors.py": "fc0e7fbe283449b81a8a75b17e9567a1b80724b8338414e7486f193b3da493e6",
+      "run_all.py": "3ea3650539179350c6f2eae88621bd074c3af61ecaf0cf52147b8a0cf2e39c25",
+      "scientific_text.py": "d749179765f58b693de290c8ea7db3d4e73309fdf2050e5396aad972804d1c93",
+      "shortest_text.py": "7b05294cacc7068ba2d0a0b27293fe1911c5489a5e4d7be49c1042bcebb9b6ad",
+      "wide_arithmetic.py": "d6252d872bc3361abb12e10368d2e2c6c5c9295eb69d00c634a2970d42cc1370"
+    },
+    "compiler_sha256": "34531f759baa93a4118138ba5c8c7619f19b48045057a036b55de50a81eb3095",
+    "complete": true,
+    "checks": [
+      {
+        "name": "table-bounds",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-f32_interval",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-f32_scaling",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-f32_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-wide_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-f64_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-shortest_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-precision_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-fixed_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-scientific_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-general_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-precision_vectors",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-allocations",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-f32_interval",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-f32_scaling",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-f32_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-wide_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-f64_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-shortest_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-precision_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-fixed_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-scientific_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-general_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-precision_vectors",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-allocations",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-f32_interval",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-f32_scaling",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-f32_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-wide_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-f64_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-shortest_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-precision_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-fixed_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-scientific_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-general_text",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-precision_vectors",
+        "exit_code": 0
+      },
+      {
+        "name": "aos-debug-allocations",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-f32_interval",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-f32_scaling",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-f32_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-wide_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-f64_shortest",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-shortest_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-precision_arithmetic",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-fixed_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-scientific_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-general_text",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-precision_vectors",
+        "exit_code": 0
+      },
+      {
+        "name": "soa-debug-allocations",
+        "exit_code": 0
+      }
+    ]
+  },
+  "student_audit": {
+    "public_input_hashes_verified": 68,
+    "receipt_hashes_verified": 154,
+    "individual_exit_receipts_verified": 53,
+    "walkthrough_stdout": "0.1\n1.2\n1.25e+03\n1.25e+03\n-0\n",
+    "walkthrough_stderr": "",
+    "candidate_promoted": false,
+    "student_stopped": true
+  },
+  "limits": "No post-review full-matrix or fresh benchmark claim. No human library walkthrough acceptance, publication, exhaustive correctness, or speed win."
+}

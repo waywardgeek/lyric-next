@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Independent full-product oracle for Ryu precision block arithmetic."""
+import argparse
+from pathlib import Path
+import random
+import re
+import shutil
+import subprocess
+import tempfile
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--candidate', required=True, type=Path)
+    parser.add_argument('--dotnet', required=True)
+    parser.add_argument('--compiler', required=True)
+    parser.add_argument('--soa', action='store_true')
+    parser.add_argument('--debug', action='store_true')
+    args = parser.parse_args()
+    rng = random.Random(192128)
+    maximum = (1 << 64) - 1
+    rows = []
+    for shift in range(128, 181):
+        rows.extend([(0, maximum, maximum, maximum, shift),
+                     (maximum, maximum, maximum, maximum, shift),
+                     (maximum, 0, maximum, 0, shift),
+                     (maximum, maximum, 0, maximum, shift)])
+        for _ in range(30):
+            rows.append(tuple(rng.getrandbits(64) for _ in range(4)) + (shift,))
+    expected = []
+    for numerator, low, middle, high, shift in rows:
+        factor = low + (middle << 64) + (high << 128)
+        expected.append(str(((numerator * factor) >> shift) % 1_000_000_000))
+    source = 'import "candidate"\nconst rows: [(u64,u64,u64,u64,u32)] = [\n'
+    source += ',\n'.join('(' + ','.join(f'{value}u{32 if i == 4 else 64}' for i, value in enumerate(row)) + ')' for row in rows)
+    source += ''']
+func main() {
+    for row in rows {
+        let result = ryu.mul_shift_mod_billion(row.0, row.1, row.2, row.3, row.4)
+        println(f"{result}")
+    }
+}
+'''
+    flags = (['--soa'] if args.soa else []) + (['--debug'] if args.debug else [])
+    with tempfile.TemporaryDirectory(prefix='ryu-precision-arithmetic-') as directory:
+        root = Path(directory)
+        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        program = root / 'main.ly'
+        executable = root / 'program'
+        def compile_program(text):
+            program.write_text(text)
+            result = subprocess.run([args.dotnet, args.compiler, str(program), '-o', str(executable)] + flags, capture_output=True, timeout=300)
+            assert result.returncode == 0 and not result.stdout and not result.stderr, result
+        compile_program(source)
+        actual = subprocess.run([str(executable)], capture_output=True, timeout=120)
+        assert actual.returncode == 0 and not actual.stderr, actual
+        wanted = ('\n'.join(expected) + '\n').encode()
+        assert actual.stdout == wanted, 'precision full-product mismatch'
+        for invalid in (127, 181):
+            compile_program('import "candidate"\nfunc main() { let result = ryu.mul_shift_mod_billion(1, 1, 1, 1, ' + str(invalid) + '); println(f"{result}") }\n')
+            rejected = subprocess.run([str(executable)], capture_output=True, timeout=30)
+            assert rejected.returncode == 1 and not rejected.stdout, rejected
+            diagnostic = rejected.stderr.decode()
+            assert re.fullmatch(r'.+:\d+:\d+: runtime error LYR010: assertion failed\n(?:  in "[^"\n]+"\n)*', diagnostic), diagnostic
+    print(f'PASS: {len(rows)} exact precision products; 2 intended refusals')
+
+
+if __name__ == '__main__':
+    main()

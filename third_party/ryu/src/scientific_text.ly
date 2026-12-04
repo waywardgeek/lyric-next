@@ -1,0 +1,176 @@
+package ryu
+
+// Scientific precision counts digits after the leading digit. Widening f32
+// preserves its exact value for precision rounding (unlike shortest selection).
+pub func scientific_f32(input: f32, precision: u32) -> [u8] {
+    return scientific_f64(input as f64, precision)
+}
+
+pub func scientific_f64(input: f64, precision: u32) -> [u8] {
+    return scientific64_bits(f64_bits(input), precision)
+}
+
+// Count a nonzero base-billion block's natural decimal width.
+func decimal_block_width(block: u32) -> u32 {
+    assert(block != 0)
+    var quotient = block
+    var count: u32 = 1
+    while quotient >= 10 {
+        quotient /= 10
+        count += 1
+    }
+    return count
+}
+
+pub func scientific64_bits(encoding: u64, precision: u32) -> [u8] {
+    let negative = (encoding >> 63u32) != 0
+    let fraction = encoding & 4_503_599_627_370_495u64
+    let field = ((encoding >> 52u32) & 2_047u64) as u32
+    if field == 2_047 {
+        if fraction != 0 {
+            return "nan"
+        }
+        if negative {
+            return "-inf"
+        }
+        return "inf"
+    }
+    var significand = fraction
+    var binary_exponent: i32 = -1_074
+    if field != 0 {
+        significand += 4_503_599_627_370_496u64
+        binary_exponent = field as i32 - 1_075
+    }
+    let significant_count = precision as u64 + 1u64
+    let guard_count = significant_count + 1u64
+    var digits: [u8] = []
+    // The frozen compiler currently copies local arrays for len(). Keep the
+    // algorithmic count at append sites, avoiding repeated whole-buffer reads.
+    var collected: u64 = 0
+    // Exact binary64 decimal expansions terminate within 1074 fractional
+    // places. Do not allocate the requested zero padding in this work buffer.
+    digits.reserve(1_400)
+    var decimal_exponent: i32 = 0
+    if binary_exponent >= -52 && significand != 0 {
+        var group: u32 = 0
+        if binary_exponent > 0 {
+            group = (binary_exponent as u32 + 15) / 16
+        }
+        let offset = const ref precision_offsets[group]
+        var block_index = (log10_pow2(16u32 * group) + 25u32) / 9u32
+        let shift = (16i32 * group as i32 + 128 - binary_exponent) as u32
+        while block_index > 0 && collected < guard_count {
+            block_index -= 1
+            let factor = const ref precision_integer_factors[offset + block_index]
+            let block = mul_shift_mod_billion(significand << 8u32, factor.0, factor.1, factor.2, shift)
+            if collected != 0 {
+                append_decimal_block(ref digits, block, 9)
+                collected += 9
+            } else if block != 0 {
+                let width = decimal_block_width(block)
+                decimal_exponent = (9u32 * block_index + width - 1) as i32
+                append_decimal_block(ref digits, block, width)
+                collected += width as u64
+            }
+        }
+    }
+    if binary_exponent < 0 && significand != 0 && collected < guard_count {
+        let group = (-binary_exponent / 16) as u32
+        let minimum = const ref precision_minimum_blocks[group]
+        let begin = const ref precision_fraction_offsets[group]
+        let end = const ref precision_fraction_offsets[group + 1]
+        var block_index: u64 = 0
+        if collected == 0 {
+            block_index = minimum as u64
+        }
+        let shift = (128 - binary_exponent - 16 * group as i32) as u32
+        while collected < guard_count {
+            var block: u32 = 0
+            if block_index >= minimum {
+                let table_index = begin as u64 + block_index - minimum as u64
+                if table_index >= end {
+                    break
+                }
+                let factor = const ref precision_fraction_factors[table_index]
+                block = mul_shift_mod_billion(significand << 8u32, factor.0, factor.1, factor.2, shift)
+            }
+            if collected != 0 {
+                append_decimal_block(ref digits, block, 9)
+                collected += 9
+            } else if block != 0 {
+                let width = decimal_block_width(block)
+                decimal_exponent = -(9i32 * (block_index as i32 + 1)) + width as i32 - 1
+                append_decimal_block(ref digits, block, width)
+                collected += width as u64
+            }
+            block_index += 1
+        }
+    }
+    if collected == 0 {
+        digits.push(ascii_zero)
+        collected = 1
+    }
+    if collected > significant_count {
+        let guard_byte = const ref digits[significant_count]
+        let discarded = guard_byte - ascii_zero
+        digits.truncate(significant_count)
+        collected = significant_count
+        if discarded >= 5 {
+            var tie = false
+            if discarded == 5 {
+                // This is the decimal position of the discarded digit. An
+                // exact half requires both prime factors of its denominator.
+                let decimal_scale = precision as i64 + 1i64 - decimal_exponent as i64
+                let required_twos = -(binary_exponent as i64) - decimal_scale
+                tie = required_twos <= 0
+                if required_twos > 0 && required_twos < 60 {
+                    tie = multiple_of_power_of_2_64(significand, required_twos as u32)
+                }
+                if tie && decimal_scale < 0 {
+                    tie = multiple_of_power_of_5_64(significand, (-decimal_scale) as u32)
+                }
+            }
+            round_decimal_bytes(ref digits, tie)
+            collected = len(digits)
+            if collected > significant_count {
+                digits.truncate(significant_count)
+                collected = significant_count
+                decimal_exponent += 1
+            }
+        }
+    }
+    var output: [u8] = []
+    output.reserve(precision as u64 + 9u64)
+    if negative {
+        output.push(ascii_minus)
+    }
+    let leading = const ref digits[0]
+    output.push(leading)
+    if precision != 0 {
+        output.push(ascii_point)
+    }
+    var position: u64 = 1
+    while position < significant_count {
+        if position < collected {
+            let digit = const ref digits[position]
+            output.push(digit)
+        } else {
+            output.push(ascii_zero)
+        }
+        position += 1
+    }
+    output.push(ascii_exponent)
+    var magnitude = decimal_exponent
+    if magnitude < 0 {
+        output.push(ascii_minus)
+        magnitude = -magnitude
+    } else {
+        output.push(ascii_plus)
+    }
+    var exponent_width: u32 = 2
+    if magnitude >= 100 {
+        exponent_width = 3
+    }
+    append_decimal_block(ref output, magnitude as u32, exponent_width)
+    return output
+}
