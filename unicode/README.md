@@ -17,3 +17,9 @@ Chapter 2 adds pinned XID classification and NFC using canonical decompositions,
 combining classes, composition exclusions, and algorithmic Hangul rules. Its
 reference-only generator is `tools/generate_identifier_properties.py`. Public
 graders use the official property data and normalization vectors independently.
+
+## Why retain this data?
+
+Strict UTF-8 decoding rejects overlong and malformed encodings without a Unicode property table. The generated identifier data serves different purposes: XID character membership and NFC (Normalization Form C). NFC validation prevents canonically equivalent sequences, such as U+00E9 versus U+0065 U+0301, from becoming distinct identifier spellings that normally look identical. The compiler rejects non-NFC identifiers with a suggested spelling rather than silently rewriting source. Pinned data keeps these rules independent of host Unicode upgrades.
+
+This is not a guarantee of visually unique identifiers. NFC does not detect ASCII `I`/`l` ambiguity or all cross-script lookalikes; XID membership is not a confusable-name check. Source-wide forbidden-character ranges separately reject literal bidi controls and default-ignorables, including in comments and literals. Retaining the generated data preserves these specific protections, not a claim that all Trojan Source or identifier-impersonation attacks have been eliminated.

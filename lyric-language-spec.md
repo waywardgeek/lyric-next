@@ -139,6 +139,10 @@ These conventions do not determine visibility or semantic meaning, change identi
 
 Source text is UTF-8; malformed UTF-8 is a source diagnostic, not silently replaced or interpreted using the host locale. An identifier begins with a Unicode XID_Start character or underscore and continues with Unicode XID_Continue characters or underscore. Standalone `_` is discard/wildcard, not an ordinary binding name. Identifier spelling must already be NFC-normalized. Reject a non-NFC spelling with a diagnostic suggesting the NFC form; do not silently rewrite it.
 
+NFC (Normalization Form C) is an identifier-security rule separate from strict UTF-8 decoding. Each Unicode scalar has one valid UTF-8 encoding; overlong encodings are invalid. However, canonically equivalent scalar sequences can display identically: U+00E9 (e with acute) and U+0065 followed by U+0301 (e plus combining acute) are both valid UTF-8 text. Requiring NFC prevents those equivalent spellings from introducing distinct identifier identities. Rejecting rather than silently normalizing makes the discrepancy visible to the author.
+
+These protections are layered, not a guarantee of visually unique names or complete protection against source impersonation. NFC does not equate Latin and Cyrillic lookalikes, or ASCII uppercase `I` and lowercase `l`; fonts can make even ASCII names indistinguishable. The source-wide exclusions below separately reject literal bidi controls and default-ignorable characters. XID membership determines identifier eligibility, not visual distinguishability. Confusable-name analysis and editor display aids are separate defenses, not guarantees supplied by NFC or by human or LLM review.
+
 Names remain case-sensitive and match exactly after this validity check. There is no case folding, compatibility normalization, transliteration, or fuzzy matching. Keywords retain their exact ASCII spellings and are recognized as complete words, not prefixes of longer Unicode identifiers. The hard/contextual keyword split below is adopted; the no-shadowing rule in Section 5 applies to visible builtin names too.
 
 ```lyric

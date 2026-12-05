@@ -48,6 +48,7 @@ Chapter 25 contract above, state the current behavior and executable checks.
 ## Current drafts
 
 - [Chapter 25 — Transferring Local Ownership](chapter-25.md): reference checks and both reviews complete; chapter and walkthrough human-accepted; scoped local commit authorized. No reconstruction trial authorized or claimed.
+- [Chapter 26 — Making the Semantic Checker Navigable](chapter-26.md): expanded checker, IR, and emission simplification and final regression verification complete. The completed walkthrough and one code and one text review cover only the earlier checker slice. Bill accepted the expanded chapter text and walkthrough and authorized a local commit; no additional reviews or reconstruction trial authorized or claimed.
 
 - [Chapter 24 — Explicit Copies and Default Borrowing](chapter-24.md): reference implementation and both reviews complete; isolated student trial stopped at Bill's direction. Chapter and walkthrough accepted by Bill; scoped local commit authorized.
 

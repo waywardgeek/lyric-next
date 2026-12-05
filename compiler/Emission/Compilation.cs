@@ -1308,7 +1308,10 @@ internal sealed partial class Compilation
                 + "__" + Encode(declaration.Name);
         }
 
-        void AggregateLayouts()
+        // Collect reachable layouts and assign names in inline-dependency order.
+        // These remain the emission invocation's authoritative inventories;
+        // the traversal sets below exist only while discovering that order.
+        void DiscoverAggregateLayouts()
         {
             // Discovery crosses array descriptors; inline layout ordering does
             // not. Separating them permits A -> [B] with B -> A inline.
@@ -1440,6 +1443,12 @@ internal sealed partial class Compilation
                     aggregateTypes.Add(type);
                 }
             }
+        }
+
+        void AggregateLayouts()
+        {
+            DiscoverAggregateLayouts();
+
             // Incomplete native identities need names, not layouts. Pointer
             // copies do not own or finalize the native resources they address.
             foreach (SemanticType opaque in nativeOpaqueTypes)
