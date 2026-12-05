@@ -2,6 +2,12 @@
 
 Read this when starting or resuming substantial Lyric implementation. This is a coding aid, not a replacement specification and not evidence that every planned language feature exists. Prefer explicit, readable operations over clever expressions; preserve evaluation order and ownership deliberately.
 
+> Chapter 27 contract update: safe `assert(condition)` evaluates once and fails on
+> false; unsafe assertions return unit without evaluating the condition. Both
+> modes still statically check the expression. Do not put required effects in an
+> assertion condition. This supersedes the assertion policy of this Chapter 23
+> baseline; other newer language contracts are taught in their later chapters.
+
 ## Baseline and authority
 
 Sources read in full for this edition: [PEG grammar](../lyric-grammar.peg), all 246 lines; [language specification](../lyric-language-spec.md), all 3,067 lines. Concrete APIs were checked against the current driver and `stdlib/*.ly`. This sheet targets the Chapter 23 **reference** compiler atop accepted Chapter 22, not a completed language. Chapter 23 has since completed setup-assisted independent reconstruction and human acceptance; the frozen verification baseline below is unchanged.
@@ -359,6 +365,19 @@ These evaluate once and return the selected parameter width's IEEE encoding, not
 
 Do not assume cross-target bit-identical floating evaluation: ordinary C contraction is initially permitted. No implicit fast-math/finite-only configuration is allowed to discard the language's IEEE values. There is no current fma API or exponent source-literal syntax. Float formatting remains rejected; use bit extraction for diagnostic comparisons, not `to_string(float)`.
 
+Chapter 27 full-width unsigned multiplication:
+
+```lyric
+let (low, high) = mul_wide_u64(18446744073709551615u64, 2u64)
+// low = 18446744073709551614, high = 1
+```
+
+Both inputs are `u64`; tuple order is low then high. The exact product is
+`low + high * 2^64`. All inputs are valid, with no overflow failure or allocation.
+Arguments evaluate once, left to right. Safe/unsafe and optimization settings do
+not change the result. Ordinary multiplication is unchanged; no `u128` type is
+introduced.
+
 ## 10. Functions, generics, and flow
 
 ```lyric
@@ -587,7 +606,7 @@ Native flags include `--soa`, `--debug`, `--unsafe`, `--c-source FILE`, `--c-lib
 
 Executable entry is nongeneric `func main()` with zero parameters and unit result. For recoverable work call a Status/Result-returning helper, then handle its result in main. There is no supported argv-bearing main signature.
 
-Safe is default. `--unsafe` removes specified runtime numeric/bounds/null checks, NOT types, ownership, initialization, lifetimes, assertions, or allocation guards. Invalid unchecked inputs can invoke C undefined behavior. `--debug` adds runtime invariant diagnostics and can change handle representation; it is not an alternative to static safety. .NET Debug/Release build configuration is a separate axis from generated-runtime `--debug`.
+Safe is default. `--unsafe` omits dynamic precondition guards, including numeric, bounds, nullable, allocation, reference-count overflow, and nondefaultable array-growth checks. It also erases assertions and their condition evaluation. It preserves static typing, initialization and lifetime checks, ownership operations, and required program effects. Invalid nondefaultable growth remains invalid; unsafe merely trusts its precondition. Invalid unchecked inputs can invoke C undefined behavior. `--debug` adds runtime invariant diagnostics and can change handle representation; it is not an alternative to static safety. .NET Debug/Release build configuration is a separate axis from generated-runtime `--debug`.
 
 ## 17. Design-only and unsupported inventory
 

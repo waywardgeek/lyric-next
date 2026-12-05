@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Chapter 23 one-way IEEE bit extraction; exact output at C O0 and O2.
 
-Usage: python3 graders/ch23/float_bits.py [--soa] [--debug] COMPILER [ARG ...]
+Usage: python3 graders/ch23/float_bits.py [--soa] [--debug] [--unsafe] COMPILER [ARG ...]
 Expected representations are explicit IEEE binary32/binary64 constants, not
 computed with the candidate's numeric conversions. No reverse bit cast is used.
+Explicit mismatch output keeps operations observable when unsafe erases assertions.
 """
 from pathlib import Path
 import importlib.util
@@ -17,22 +18,22 @@ spec.loader.exec_module(runner)
 CASES = [
     ('float-bits-known-patterns', '''
 func main() {
-    assert(f32_bits(0.0f32) == 0u32)
-    assert(f32_bits(-0.0f32) == 2147483648u32)
-    assert(f32_bits(1.0f32) == 1065353216u32)
-    assert(f32_bits(-2.5f32) == 3223322624u32)
-    assert(f64_bits(0.0f64) == 0u64)
-    assert(f64_bits(-0.0f64) == 9223372036854775808u64)
-    assert(f64_bits(1.0f64) == 4607182418800017408u64)
-    assert(f64_bits(-2.5f64) == 13836183955189006336u64)
+    if !(f32_bits(0.0f32) == 0u32) { println("FAIL") }
+    if !(f32_bits(-0.0f32) == 2147483648u32) { println("FAIL") }
+    if !(f32_bits(1.0f32) == 1065353216u32) { println("FAIL") }
+    if !(f32_bits(-2.5f32) == 3223322624u32) { println("FAIL") }
+    if !(f64_bits(0.0f64) == 0u64) { println("FAIL") }
+    if !(f64_bits(-0.0f64) == 9223372036854775808u64) { println("FAIL") }
+    if !(f64_bits(1.0f64) == 4607182418800017408u64) { println("FAIL") }
+    if !(f64_bits(-2.5f64) == 13836183955189006336u64) { println("FAIL") }
     println("patterns")
 }
 ''', b'patterns\n'),
     ('float-bits-original-width-subnormals', '''
 func main() {
-    assert(f32_bits(16777217f32) == 1266679808u32)
-    assert(f32_bits(0.000000000000000000000000000000000000000000001401298464324817f32) == 1u32)
-    assert(f64_bits(0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000049406564584124654f64) == 1u64)
+    if !(f32_bits(16777217f32) == 1266679808u32) { println("FAIL") }
+    if !(f32_bits(0.000000000000000000000000000000000000000000001401298464324817f32) == 1u32) { println("FAIL") }
+    if !(f64_bits(0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000049406564584124654f64) == 1u64) { println("FAIL") }
     println("width")
 }
 ''', b'width\n'),
@@ -47,10 +48,10 @@ func double() -> f64 {
     return -0.0f64
 }
 func main() {
-    assert(f32_bits(single()) == 2147483648u32)
-    assert(visits == 1)
-    assert(f64_bits(double()) == 9223372036854775808u64)
-    assert(visits == 2)
+    if !(f32_bits(single()) == 2147483648u32) { println("FAIL") }
+    if !(visits == 1) { println("FAIL") }
+    if !(f64_bits(double()) == 9223372036854775808u64) { println("FAIL") }
+    if !(visits == 2) { println("FAIL") }
     println("once")
 }
 ''', b'once\n'),
@@ -58,7 +59,7 @@ func main() {
 
 if __name__ == '__main__':
     options = []
-    for option in ('--soa', '--debug'):
+    for option in ('--soa', '--debug', '--unsafe'):
         if option in sys.argv:
             sys.argv.remove(option)
             options.append(option)

@@ -7,10 +7,12 @@ back to the same float is not necessarily shortest, nearest among shortest answe
 or correctly rounded at an explicit precision. We will keep those obligations
 separate and test them with exact arithmetic outside the implementation language.
 
-The implementation is a library, not a new compiler feature. Its accepted language
-prerequisite is Chapter 23: recursive static constants and original-width float-bit
-extraction. If that compiler cannot express an operation, report the limitation;
-do not quietly add a new language feature or substitute native Ryu for the port.
+The implementation remains a Lyric library, not a native Ryu backend. The current
+compiler prerequisite is Chapter 27, including the general-purpose `mul_wide_u64`
+builtin. The original reconstruction used Chapter 23 and portable Lyric limb
+multiplication; its retained evidence describes that version, not this update.
+Report further compiler limitations rather than quietly adding language features
+or substituting native Ryu for the port.
 
 ## TL;DR
 

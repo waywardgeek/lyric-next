@@ -78,6 +78,8 @@ internal enum BuiltinKind
     // Original-width IEEE representation extraction, not numeric conversion.
     F32Bits,
     F64Bits,
+    // Exact unsigned product, returned as (low u64, high u64).
+    MulWideU64,
     Assert,
 }
 

@@ -225,6 +225,12 @@ status handle before publishing payload and tag. An OK handle causes located
 fatal diagnostic `LYR015: Result.Err requires a non-OK status`. Keep the guard
 in unsafe mode. Unknown helper results still require it.
 
+Chapter 27 revises this mode policy: safe mode keeps the dynamic guard, while
+unsafe mode trusts the non-OK precondition and omits it. Static rejection stays
+in both modes. The current construction grader executes invalid cases only in
+safe mode; Chapter 27 inspects unsafe guard absence without running invalid
+unsafe inputs. The steps below describe the original Chapter 19 endpoint.
+
 For static rejection, collect explicit and implicit error-construction sites in
 a temporary check-local worklist. Inspect them after function bodies have facts,
 before lifetime-effect analysis. This avoids declaration-order dependence.

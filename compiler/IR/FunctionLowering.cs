@@ -1499,6 +1499,14 @@ internal sealed partial class Compilation
                         });
                         return;
                     case SyntaxKind.Call:
+                        // Unsafe assertions have no runtime behavior, including
+                        // argument effects. Elide before scheduling evaluation;
+                        // semantic checking has already validated the expression.
+                        if (function.Program!.Analysis!.Unsafe && fact.Symbol?.Builtin == BuiltinKind.Assert)
+                        {
+                            done(Unit(region, node));
+                            return;
+                        }
                         if (fact.Symbol?.Kind == SymbolKind.Variant)
                         {
                             IrNode[] payload = new IrNode[node.ChildCount() - 1];

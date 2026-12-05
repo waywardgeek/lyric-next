@@ -23,13 +23,13 @@ func narrow(x: f64) -> i8 { return x as i8; }
 func unsigned(x: f64) -> u64 { return x as u64; }
 func wide(x: f32) -> i64 { return x as i64; }
 func main() {
-    assert(narrow(value()) == -128i8);
-    assert(calls == 1);
-    assert(narrow(127.75) == 127i8);
-    assert(unsigned(-0.75) == 0u64);
-    assert(unsigned(18446744073709549568.0) == 18446744073709549568u64);
-    assert(wide(-9223372036854775808.0f32) == -9223372036854775808i64);
-    assert(wide(42.75f32) == 42i64);
+    if !(narrow(value()) == -128i8) { println("mismatch"); }
+    if !(calls == 1) { println("mismatch"); }
+    if !(narrow(127.75) == 127i8) { println("mismatch"); }
+    if !(unsigned(-0.75) == 0u64) { println("mismatch"); }
+    if !(unsigned(18446744073709549568.0) == 18446744073709549568u64) { println("mismatch"); }
+    if !(wide(-9223372036854775808.0f32) == -9223372036854775808i64) { println("mismatch"); }
+    if !(wide(42.75f32) == 42i64) { println("mismatch"); }
     println("valid unsafe conversions");
 }
 '''

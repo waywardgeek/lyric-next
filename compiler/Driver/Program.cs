@@ -54,14 +54,15 @@ internal static class Program
                         ? Path.GetFullPath(value)
                         : value);
                 }
-                else if (args[i] is "--soa" or "--unsafe" or "--debug")
+                else if (args[i] is "--soa" or "--unsafe" or "--debug"
+                    or "-O0" or "-O1" or "-O2" or "-O3")
                 {
                     emissionArguments.Add(args[i]);
                 }
                 else
                 {
                     Console.Error.WriteLine(
-                        "usage: lyric INPUT [-o OUTPUT] [--soa] [--unsafe] [--debug] " +
+                        "usage: lyric INPUT [-o OUTPUT] [--soa] [--unsafe] [--debug] [-O0|-O1|-O2|-O3] " +
                         "[--c-source FILE] [--c-library FILE] [-I DIR] [-L DIR] [-l NAME]");
                     return 2;
                 }
@@ -80,6 +81,8 @@ internal static class Program
         // as emission; layout remains a representation-only backend choice.
         bool structureOfArrays = false;
         bool unsafeMode = false;
+        int optimizationLevel = 0;
+        bool optimizationSpecified = false;
         bool debugChecks = false;
         if (args.Length >= 2 && args[0] is "--emit-c" or "--emit-c-header" or "--check" or "--check-library" or "--inspect-ir")
         {
@@ -96,6 +99,13 @@ internal static class Program
                 else if (args[i] == "--soa" && args[0] == "--emit-c" && !structureOfArrays)
                 {
                     structureOfArrays = true;
+                }
+                else if (args[0] == "--emit-c"
+                    && (args[i] is "-O0" or "-O1" or "-O2" or "-O3")
+                    && !optimizationSpecified)
+                {
+                    optimizationLevel = args[i][2] - '0';
+                    optimizationSpecified = true;
                 }
                 else
                 {
@@ -192,7 +202,7 @@ internal static class Program
             {
                 TextWriter destination = emitHeader ? TextWriter.Null : native ? nativeSource : Console.Out;
                 TextWriter? headerDestination = emitHeader ? Console.Out : native ? nativeHeader : null;
-                diagnostic = compilation.EmitC(destination, structureOfArrays, debugChecks, headerDestination);
+                diagnostic = compilation.EmitC(destination, structureOfArrays, debugChecks, headerDestination, optimizationLevel: optimizationLevel);
             }
             if (diagnostic is not null)
             {
@@ -211,7 +221,8 @@ internal static class Program
                     nativeHeader.ToString(),
                     outputPath,
                     nativeSourceArguments,
-                    nativeLibraryArguments);
+                    nativeLibraryArguments,
+                    optimizationLevel);
             }
             if (check)
             {
@@ -321,7 +332,8 @@ internal static class Program
         string nativeHeader,
         string outputPath,
         List<string> sourceArguments,
-        List<string> libraryArguments)
+        List<string> libraryArguments,
+        int optimizationLevel)
     {
         string? temporaryDirectory = null;
         int result = 1;
@@ -345,6 +357,7 @@ internal static class Program
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
+            start.ArgumentList.Add($"-O{optimizationLevel}");
             start.ArgumentList.Add(cPath);
             start.ArgumentList.Add("-I");
             start.ArgumentList.Add(temporaryDirectory);

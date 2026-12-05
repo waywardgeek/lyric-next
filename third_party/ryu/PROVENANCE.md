@@ -354,3 +354,12 @@ installation, or imply human walkthrough acceptance. The proposed follow-up comp
 fix-it chapters (explicit copying/default bounded borrowing, then named-owner moves)
 are not implemented in this commit. The existing source and numerical evidence remain
 a baseline for that work. See evidence/verification-closeout.json for exact manifests.
+
+## Chapter 27 compiler prerequisite
+
+The current `multiply_wide` adapter uses the general-purpose `mul_wide_u64`
+compiler builtin, returning its low/high words as the existing `WideProduct`.
+Numerical algorithms, tables, and public library signatures are unchanged.
+The original Chapter 23 reconstruction evidence describes the portable Lyric
+limb implementation, not this update. The compiler's native-wide and portable
+limb paths do not constitute a native Ryu conversion backend.

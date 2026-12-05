@@ -859,7 +859,7 @@ Increasing size without supplied element values requires a valid default value f
 
 Default initialization specifies observable values, not mandatory stores across reserved capacity. Reserving capacity must not eagerly initialize or touch every spare element. When the target representation makes an element’s default all-zero bytes, the backend may use zeroed allocation or demand-zero storage instead of explicit per-element stores. Large `calloc` allocations may be backed by lazy demand-zero mappings, depending on allocator and operating system; physical commitment, mapping thresholds, and shared-zero-page details are not language guarantees. Do not defeat this benefit with a redundant full-capacity zeroing loop. Freshly exposed live elements must still have their required defaults: reused holes or previously written storage cannot be assumed zero, and shrink/regrowth must not expose stale values. Nonzero defaults or representations not guaranteed to be all-bits-zero need suitable typed initialization.
 
-Non-nullable object references have no default value. An array of such references therefore cannot grow its size by default initialization. It may still increase capacity, append supplied valid references, and shrink. It must never expose null or uninitialized storage as a live non-nullable element. This same rule applies to any other type without a valid default; no default for an arbitrary aggregate or class is implied here. A default-growing resize operation requires a defaultable element type, while shrinking is available independently of that capability.
+Non-nullable object references have no default value. An array of such references therefore cannot grow its size by default initialization. It may still increase capacity, append supplied valid references, and shrink. It must never expose null or uninitialized storage as a live non-nullable element. This same rule applies to any other type without a valid default; no default for an arbitrary aggregate or class is implied here. A default-growing resize operation requires a defaultable element type, while shrinking is available independently of that capability. Safe execution checks this growth precondition and reports LYR011 when it is violated. Unsafe execution omits that dynamic guard; it does not make such growth valid or relax static initialization rules.
 
 Shrinking releases removed elements, decrementing reference counts where applicable and cleaning up nested owned array storage. Any resulting destruction contributes its effects. Shrinking to a nonzero size normally retains capacity; retaining allocation bytes does not retain removed live elements. Explicit `resize(0)` releases all live elements and relinquishes the backing block, leaving size and capacity both zero, even if the array already had size zero with reserved capacity. No separate array `free` method is required. This release invalidates still-needed payload borrows and includes any element-cleanup effects; it does not move a descriptor that remains in stable storage. Subsequent size growth initializes new elements afresh rather than exposing stale contents. Ordinary array copying remains recursively independent as specified above; spare capacity is not part of the initialized element sequence.
 
@@ -1466,7 +1466,7 @@ In production SoA, Status occupies one 32-bit handle, with zero meaning OK. Prod
 
 Result retains ordinary tagged-enum representation, with `Ok` ordinal zero and `Err` ordinal one. Testing success examines the tag without accessing error details. Its total size depends on T, the selected handle representation, and alignment; it is not universally 64 bits. This contract does not introduce general enum-layout compression or promise a measured execution speed.
 
-`Result<T>` contains either a T or a non-OK Status. Every entry into Err, including implicit tagged wrapping, enforces this invariant. If the supplied status is statically known to be OK, compilation fails. Otherwise Err construction checks whether the status is OK and produces a checked programming failure if it is; it never creates an invalid Result, silently supplies a missing T, or substitutes an Internal status. This check follows the runtime's checked-failure contract, not ordinary Result error propagation.
+`Result<T>` contains either a T or a non-OK Status. Every entry into Err, including implicit tagged wrapping, requires this invariant. If the supplied status is statically known to be OK, compilation fails in every mode. Otherwise safe-mode Err construction checks whether the status is OK and produces a checked programming failure if it is; it never creates an invalid Result, silently supplies a missing T, or substitutes an Internal status. Unsafe mode omits this dynamic guard and trusts the non-OK precondition; violating it is outside the unsafe execution contract. The safe check follows the runtime's checked-failure contract, not ordinary Result error propagation.
 
 A factory guaranteed to return a non-OK status, such as `invalid_argument(message)`, permits elimination of the check when that guarantee is proved. Success construction needs no invalid-OK check. The small validation cost belongs on the failure-construction path; exact performance remains an implementation measurement, not a specification claim.
 
@@ -2446,6 +2446,18 @@ Unsupported target encodings must be rejected rather than silently return a
 host-dependent integer. NaN payload preservation across preceding computations,
 argument conversions, or platform ABI operations is not newly guaranteed.
 
+### Full-width unsigned multiplication
+
+`mul_wide_u64(left: u64, right: u64) -> (u64, u64)` returns the exact
+128-bit mathematical product as `(low, high)`, where the product equals
+`low + high * 2^64`. Both arguments follow ordinary call typing and are
+evaluated exactly once, left to right. Every pair of `u64` values is valid;
+there is no overflow failure. Results are identical in safe and unsafe modes,
+at every optimization level. The operation allocates no dynamic storage and
+does not introduce a public 128-bit scalar type. A backend may use a supported
+wide integer extension or an equivalent portable limb algorithm.
+Ordinary `u64` multiplication retains its existing overflow contract.
+
 ### Implicit floating-point conversions
 
 `f32` converts implicitly to `f64`. Finite binary32 values are exactly representable in binary64; widening preserves infinities and signed zero and preserves NaN classification without promising preservation of a particular NaN payload encoding. Mixed f32/f64 arithmetic and comparisons widen the f32 operand to f64 and use f64 operations.
@@ -2595,9 +2607,13 @@ Foreign functions need truthful creation, destruction, mutation, escape, and lif
 
 ### Assertions
 
-The ordinary standard function `assert(condition: bool) -> unit` evaluates its sole argument exactly once. True returns unit silently. False terminates the process with a fatal assertion diagnostic at the call site and the active call trace; it is not a recoverable error and promises no cleanup. The initial compiler reports `LYR010: assertion failed` and exits 1. Constant false remains a runtime failure rather than a compile-time rejection. No custom-message parameter is provided.
+Native compilation and C emission accept one optimization level, `-O0`, `-O1`, `-O2`, or `-O3`, defaulting to `-O0`. Native compilation forwards the selected level to the C compiler. With standalone `--emit-c`, the level selects Lyric emission policy; the consumer must separately pass the corresponding optimization flag when compiling that C. Duplicate levels and optimization flags on non-emission inspection commands are rejected.
 
-Assertions remain enabled in optimized builds and under `--unsafe`; neither may remove the condition's effects or the false-condition failure. They are not C preprocessor assertions and do not depend on `NDEBUG`.
+Optimization does not change the selected safety or numerical contract. Level zero retains Lyric diagnostic call-stack bookkeeping. Levels one through three omit that bookkeeping unless `--debug` explicitly requests diagnostics. Immediate source locations remain available for retained runtime checks; optimized non-debug failures need not include the source call chain. Debug diagnostics and optimization are independent: `-O3 --unsafe --debug` deliberately requests diagnostic overhead, while `-O3 --unsafe` omits that overhead. No optimization level implicitly enables fast-math or removes required ownership effects.
+
+In safe mode, the ordinary standard function `assert(condition: bool) -> unit` evaluates its sole argument exactly once. True returns unit silently. False terminates the process with a fatal assertion diagnostic at the call site; it is not a recoverable error and promises no cleanup. Diagnostic instrumentation may additionally report the active call trace; optimized execution need not preserve a complete source-level stack. The compiler reports `LYR010: assertion failed` and exits 1. Constant false remains a runtime failure rather than a compile-time rejection. No custom-message parameter is provided.
+
+Safe assertions remain enabled at every optimization level. In `--unsafe` mode, assertions return unit without evaluating their condition: the condition is still parsed and statically checked, but none of its runtime effects occur. Programs must not put required effects in assertion conditions if they are intended to run in unsafe mode. This erasure is a mode contract, not an optimizer inference that the condition is true. Lyric assertions are not C preprocessor assertions and do not depend on `NDEBUG`.
 
 
 This section specifies the retained and upgraded compiler-oriented library surface while distinguishing completed behavior from explicitly incomplete API contracts. A signature inventory is not a complete library specification: every operation also needs defined failure, ownership, mutation, lifetime, and edge behavior. The numeric and storage rules elsewhere in this document apply to library code too. The numeric parsing APIs below use Result. Historical operating-system boolean/tuple signatures have not yet been uniformly revised; their presence does not select a second `?` propagation protocol.

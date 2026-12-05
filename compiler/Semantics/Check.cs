@@ -531,6 +531,18 @@ internal sealed partial class Compilation
             _ = new SemanticSymbol(f64_bitsScope, null, "value", SymbolKind.Parameter,
                 analysis.ScalarType(ScalarKind.F64), false);
 
+            // The full unsigned product is a value-like tuple, not an overflowing
+            // scalar multiplication. Ordinary call checking enforces both inputs.
+            SemanticType wideWord = analysis.ScalarType(ScalarKind.U64);
+            SemanticType wideProduct = analysis.TupleType(new[] { wideWord, wideWord });
+            SemanticSymbol multiplyWide = new(global, null, "mul_wide_u64", SymbolKind.Function,
+                wideProduct, false, BuiltinKind.MulWideU64);
+            SemanticScope multiplyWideParameters = new(multiplyWide);
+            _ = new SemanticSymbol(multiplyWideParameters, null, "left", SymbolKind.Parameter,
+                wideWord, false);
+            _ = new SemanticSymbol(multiplyWideParameters, null, "right", SymbolKind.Parameter,
+                wideWord, false);
+
             SemanticSymbol toString = new(global, null, "to_string", SymbolKind.Function,
                 SemanticTypes.ArrayOf(analysis.ScalarType(ScalarKind.U8)), false, BuiltinKind.ToString);
             SemanticScope toStringScope = new(toString);

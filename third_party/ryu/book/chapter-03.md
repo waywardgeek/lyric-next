@@ -43,7 +43,15 @@ Let `bottom` be low-times-low, `cross_left` high-times-low, `cross_right` low-ti
 
 Each cross product plus a 32-bit carry fits in `u64`: the largest partial product is `2^64 - 2^33 + 1`, leaving more than enough room. The final high sum is the high half of a product strictly below `2^128`, so it also fits. Keep these operations checked. Use `!as u32` only where the algorithm intentionally extracts a low limb; widen that limb again before shifting it into place. Ordinary `as u32` would incorrectly reject valid products with high bits.
 
-This adapts Ryu's portable `umul128`, not a native compiler intrinsic. See `PROVENANCE.md` for the pinned upstream revision and Apache-2.0 attribution.
+The derivation above describes the original portable implementation, adapted
+from Ryu's `umul128`. The current Chapter 27 compiler supplies the same exact
+operation as `mul_wide_u64(left, right) -> (u64, u64)`, in low/high order.
+Implement the library adapter by destructuring that tuple and returning
+`WideProduct { low: low, high: high }`. Keep callers and scaling bounds unchanged.
+The compiler selects native unsigned wide multiplication when supported and a
+portable 32-bit-limb fallback otherwise. Neither path adds an overflow failure
+or changes safe versus unsafe results; there is no public `u128` type.
+See `PROVENANCE.md` for attribution and the compiler prerequisite change.
 
 ## Distinguish truncating shifts from fitting results
 

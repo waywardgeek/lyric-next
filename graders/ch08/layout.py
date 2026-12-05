@@ -137,8 +137,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix='lyric-layout-') as temporary:
         root = Path(temporary)
         cases = [(name, text, False, False) for name, text in CASES]
-        cases += [(name + ("-unsafe" if unsafe else "-safe"), text, True, unsafe)
-                  for name, text in FAILURES for unsafe in (False, True)]
+        # Chapter 27 unsafe trusts this precondition. Never execute invalid
+        # unsafe growth; ch27/precondition_guards.py inspects guard omission.
+        cases += [(name + "-safe", text, True, False)
+                  for name, text in FAILURES]
         for name, text, fails, unsafe in cases:
             source = root / (name + '.ly')
             source.write_text(text + '\n')
@@ -166,7 +168,7 @@ def main():
                         assert (result.returncode, result.stdout, result.stderr) == (0, b'ok', b''), (name, layout, optimization, result)
                     total += 1
                     print('PASS', name, layout, optimization)
-    print(f'{total}/{(len(CASES) + len(FAILURES) * 2) * 4} layout executions passed')
+    print(f'{total}/{len(cases) * 4} layout executions passed')
 
 if __name__ == '__main__':
     main()

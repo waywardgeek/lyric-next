@@ -40,6 +40,7 @@ def main():
         'platform': platform.platform(),
         'cc': run(['cc', '--version']).splitlines()[0],
         'flags': ['-std=c11', '-O2'],
+        'lyric_flags': ['--emit-c', '-O2'],
         'mode': 'safe AoS; owned Lyric versus buffered and owned native',
         'includes': 'conversion, allocation/cleanup where owned, and every-byte checksum',
         'compiler_sha256': hashlib.sha256(args.compiler.read_bytes()).hexdigest(),
@@ -68,7 +69,7 @@ def main():
                       '    println(to_string(checksum))', '}']
             program = root / 'main.ly'
             program.write_text('\n'.join(lines) + '\n')
-            (root / 'candidate.c').write_text(run([args.dotnet, str(args.compiler.resolve()), '--emit-c', str(program)]))
+            (root / 'candidate.c').write_text(run([args.dotnet, str(args.compiler.resolve()), '--emit-c', '-O2', str(program)]))
             executables = {}
             for policy in ['buffered', 'owned']:
                 # 309 integer digits + point + 100 fractional digits + sign/NUL

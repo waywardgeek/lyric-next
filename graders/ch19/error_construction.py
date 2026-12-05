@@ -23,8 +23,8 @@ CASES = [
     ("ok_status_is_data", '''func main() {
     let result = Result<Status>.Ok(Status.ok())
     match result {
-        Ok(value) => { assert(value.is_ok()) }
-        Err(error) => { assert(!error.is_ok()) }
+        Ok(value) => { if !value.is_ok() { print("mismatch") } }
+        Err(error) => { print("wrong variant") }
     }
     print("data")
 }''', b"data"),
@@ -55,7 +55,8 @@ if __name__ == "__main__":
     raise SystemExit(runner.main(
         cases=CASES,
         negative_cases=(),
-        runtime_cases=RUNTIME_CASES,
+        # Chapter 27 inspects invalid unsafe construction without executing it.
+        runtime_cases=() if "--unsafe" in options else RUNTIME_CASES,
         runtime_diagnostic=b"LYR015: Result.Err requires a non-OK status",
         label="error-construction",
         emission_options=options))

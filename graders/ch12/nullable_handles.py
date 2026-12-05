@@ -33,37 +33,40 @@ CASES = [
         let second=Box(7)
         let link:Box?=first
         let empty:Box?=null
-        assert(empty==null)
-        assert(null==empty)
-        assert(link!=null)
-        assert(null!=link)
-        assert(link==first)
-        assert(first==link)
-        assert(first==first)
-        assert(first!=second)
-        assert(link!=second)
-        assert(empty!=link)
+        if !(empty==null) { println("mismatch"); }
+        if !(null==empty) { println("mismatch"); }
+        if !(link!=null) { println("mismatch"); }
+        if !(null!=link) { println("mismatch"); }
+        if !(link==first) { println("mismatch"); }
+        if !(first==link) { println("mismatch"); }
+        if !(first==first) { println("mismatch"); }
+        if !(first!=second) { println("mismatch"); }
+        if !(link!=second) { println("mismatch"); }
+        if !(empty!=link) { println("mismatch"); }
         print("ok")
     }""", b'ok'),
     ('nullable-counted-comparison', COUNTED + """func use() {
         let live=Box()
         let link:Box?=live
         let empty:Box?=null
-        assert(live==link)
-        assert(link!=empty)
-        assert(empty==null)
+        if !(live==link) { println("mismatch"); }
+        if !(link!=empty) { println("mismatch"); }
+        if !(empty==null) { println("mismatch"); }
         print("live")
     }
     func main() { use(); print("done") }
     """, b'livedropdone'),
     ('nullable-wrap-unwrap', BOX + '''func main() {
         let item:Box?=Box(7)
-        assert(item!.value()==7)
+        if !(item!.value()==7) { println("mismatch"); }
         print("ok")
     }''', b'ok'),
     ('nullable-parameter-result', BOX + '''func wrap(item:Box)->Box? { return item }
     func read(item:Box?)->i32 { return item!.n }
-    func main() { assert(read(wrap(Box(9)))==9); print("ok") }
+    func main() {
+        if !(read(wrap(Box(9)))==9) { println("mismatch"); }
+        print("ok")
+    }
     ''', b'ok'),
     # Empty counted holders must not attempt to retain the empty sentinel.
     ('nullable-counted-empty-copy', COUNTED + '''func consume(item:Box?) {}
@@ -93,7 +96,7 @@ CASES = [
         var tuples:[(Box?,i32)]=[]
         tuples.resize(2)
         let other=tuples
-        assert(other[0].1==0)
+        if !(other[0].1==0) { println("mismatch"); }
         print("ok")
     }""", b'ok'),
     ('nullable-counted-live-copy', COUNTED + '''func use() {

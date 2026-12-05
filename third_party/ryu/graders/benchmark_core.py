@@ -43,7 +43,7 @@ def main():
     assert args.repeats > 0 and args.samples >= 3
     report = dict(platform=platform.platform(), machine=platform.machine(),
                   compiler_sha256=hashlib.sha256(args.compiler.read_bytes()).hexdigest(),
-                  cc=run(['cc', '--version']).splitlines()[0], c_flags=['-std=c11', '-O2'],
+                  cc=run(['cc', '--version']).splitlines()[0], c_flags=['-std=c11', '-O2'], lyric_flags=['-O2'],
                   lyric_mode=('unsafe diagnostic AoS' if args.unsafe_diagnostic else 'safe AoS; no compiler changes'), repetitions=args.repeats,
                   inputs=2048, samples=args.samples, widths={},
                   candidate_hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(args.candidate.glob('*.ly'))},
@@ -81,7 +81,7 @@ def main():
                       '    println(to_string(checksum))', '}']
             program = root / 'main.ly'
             program.write_text('\n'.join(lyric) + '\n')
-            emitted = run([args.dotnet, str(args.compiler.resolve()), '--emit-c'] + (['--unsafe'] if args.unsafe_diagnostic else []) + [str(program)])
+            emitted = run([args.dotnet, str(args.compiler.resolve()), '--emit-c', '-O2'] + (['--unsafe'] if args.unsafe_diagnostic else []) + [str(program)])
             (root / 'candidate.c').write_text(emitted)
             native = ['#include <stdio.h>', '#include <inttypes.h>', f'#include "ryu/{source_file}"',
                       'extern uint64_t bench_nanoseconds(void);',

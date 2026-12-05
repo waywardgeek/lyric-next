@@ -6,24 +6,12 @@ package ryu
 
 // Value-like exact unsigned product, low + high * 2^64. No owned resources.
 
-// Full-domain 64-by-64 multiplication. Every partial product and carry sum
-// fits u64. Only low-limb extraction intentionally discards bits.
+// Full-domain 64-by-64 multiplication. Chapter 27's builtin returns low then
+// high; retain the library's named-field result for numerical callers.
+// The compiler selects native wide multiplication or a portable limb fallback.
 pub func multiply_wide(left: u64, right: u64) -> WideProduct {
-    let left_low = (left !as u32) as u64
-    let left_high = left >> 32u32
-    let right_low = (right !as u32) as u64
-    let right_high = right >> 32u32
-    let bottom = left_low * right_low
-    let cross_left = left_high * right_low
-    let cross_right = left_low * right_high
-    let top = left_high * right_high
-
-    // Adding a 32-bit carry to a product of two 32-bit limbs cannot overflow.
-    let middle_first = cross_left + (bottom >> 32u32)
-    let middle_second = cross_right + ((middle_first !as u32) as u64)
-    let upper = top + (middle_first >> 32u32) + (middle_second >> 32u32)
-    let lower = (((middle_second !as u32) as u64) << 32u32) | ((bottom !as u32) as u64)
-    return WideProduct { low: lower, high: upper }
+    let (low, high) = mul_wide_u64(left, right)
+    return WideProduct { low: low, high: high }
 }
 
 // Return the LOW 64 bits after shifting the pair right by 1..63 bits.

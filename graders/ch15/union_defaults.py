@@ -15,8 +15,8 @@ CASES = [
     ('union-default-empty-array-boundary', '''func main() {
         var rows:[([(i32|bool,i32)],i32)]=[]
         rows.resize(1)
-        assert(len(rows[0].0)==0u64)
-        assert(rows[0].1==0)
+        if !(len(rows[0].0)==0u64) { println("mismatch"); }
+        if !(rows[0].1==0) { println("mismatch"); }
         print("empty")
     }''', b'empty'),
 ]
@@ -40,7 +40,10 @@ if __name__ == '__main__':
         options.append('--debug' if option == '--runtime-debug' else option)
     for unsafe in (False, True):
         mode = (*options, '--unsafe') if unsafe else tuple(options)
+        # Chapter 27 omits dynamic precondition guards under unsafe. These
+        # invalid growth cases must not execute there; safe still requires LYR011.
+        runtime_cases = [] if unsafe else RUNTIME_CASES
         result = main(CASES, [], label='union initialization',
-                      runtime_cases=RUNTIME_CASES, emission_options=mode)
+                      runtime_cases=runtime_cases, emission_options=mode)
         if result:
             raise SystemExit(result)

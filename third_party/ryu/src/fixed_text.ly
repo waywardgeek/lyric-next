@@ -15,19 +15,19 @@ pub func fixed_f32(input: f32, precision: u32) -> [u8] {
 // Write exactly count digits, including leading zeroes; count is at most nine.
 func append_decimal_block(output: ref [u8], block: u32, count: u32) {
     assert(count <= 9)
-    var divisor: u32 = 1
-    var place: u32 = 1
-    while place < count {
-        divisor *= 10
-        place += 1
+    if count == 0 {
+        return
     }
+    // Grow before selecting any element address. Fill only the new suffix,
+    // backwards, so constant division extracts digits and preserves leading zeroes.
+    let start = len(output)
+    var cursor = start + count as u64
+    output.resize(cursor)
     var remaining = block
-    var position: u32 = 0
-    while position < count {
-        output.push(ascii_zero + (remaining / divisor) as u8)
-        remaining = remaining % divisor
-        divisor /= 10
-        position += 1
+    while cursor > start {
+        cursor -= 1
+        output[cursor] = ascii_zero + (remaining % 10) as u8
+        remaining /= 10
     }
 }
 

@@ -80,19 +80,36 @@ with tempfile.TemporaryDirectory(prefix='lyric-unsafe-') as directory:
                 assert (execution.returncode, execution.stdout, execution.stderr) == (0, b'ok', b''), (label, execution)
                 passed += 1
         print('PASS', label)
-    source.write_text('func main() { assert(false) }')
-    for layout in layouts:
-        result = subprocess.run(compiler + ['--emit-c', '--unsafe'] + layout + [str(source)], capture_output=True, timeout=30)
-        assert result.returncode == 0 and not result.stderr, result
-        c.write_bytes(result.stdout)
-        for optimization in ['-O0', '-O2']:
-            subprocess.run(cc + ['-std=c11', '-DNDEBUG', optimization, str(c), '-o', str(binary)], check=True, capture_output=True, timeout=30)
-            execution = subprocess.run([str(binary)], capture_output=True, timeout=30)
-            import json
-            expected = (json.dumps(str(source)) + ':1:15: runtime error LYR010: assertion failed\n  in "main"\n').encode()
-            assert (execution.returncode, execution.stdout, execution.stderr) == (1, b'', expected), execution
-            passed += 1
-    print('PASS assertion retained under unsafe and NDEBUG')
+    # Chapter 27: unsafe assertions are erased before argument evaluation.
+    # Safe assertions remain Lyric checks, independent of C's NDEBUG macro.
+    for label, text in [
+        ('false', 'func main() { assert(false) }'),
+        ('condition-effects', 'func condition()->bool { print("condition"); return true }; func main() { assert(condition()); print("ok") }'),
+    ]:
+        source.write_text(text)
+        for layout in layouts:
+            for unsafe_mode in (False, True):
+                options = ['--unsafe'] if unsafe_mode else []
+                result = subprocess.run(compiler + ['--emit-c'] + options + layout + [str(source)], capture_output=True, timeout=30)
+                assert result.returncode == 0 and not result.stderr, result
+                c.write_bytes(result.stdout)
+                for optimization in ['-O0', '-O2']:
+                    subprocess.run(cc + ['-std=c11', '-DNDEBUG', optimization, str(c), '-o', str(binary)], check=True, capture_output=True, timeout=30)
+                    execution = subprocess.run([str(binary)], capture_output=True, timeout=30)
+                    if label == 'false' and not unsafe_mode:
+                        import json
+                        expected = (json.dumps(str(source)) + ':1:15: runtime error LYR010: assertion failed\n  in "main"\n').encode()
+                        assert (execution.returncode, execution.stdout, execution.stderr) == (1, b'', expected), execution
+                    else:
+                        expected = b'' if label == 'false' else (b'ok' if unsafe_mode else b'conditionok')
+                        assert (execution.returncode, execution.stdout, execution.stderr) == (0, expected, b''), (label, unsafe_mode, execution)
+                    passed += 1
+        print('PASS assertion', label)
+    source.write_text('func main() { assert(1) }')
+    rejected = subprocess.run(compiler + ['--emit-c', '--unsafe', str(source)], capture_output=True, timeout=30)
+    assert rejected.returncode == 1 and not rejected.stdout and b'LYC304' in rejected.stderr, rejected
+    passed += 1
+    print('PASS erased assertion still type checked')
     for label, statement, diagnostic in exceptional:
         source.write_text('func main() { '+statement+' }')
         safe = subprocess.run(compiler + ['--emit-c', str(source)], capture_output=True, timeout=30)
@@ -117,4 +134,4 @@ with tempfile.TemporaryDirectory(prefix='lyric-unsafe-') as directory:
         assert rejected.returncode == 2 and not rejected.stdout, rejected
         passed += 1
     print('PASS unknown and duplicate options rejected')
-print(f'{passed}/{(len(valid)+1)*len(layouts)*2+len(exceptional)+4+(1 if chapter >= 7 else 0)} unsafe checks passed')
+print(f'{passed}/{(len(valid)+4)*len(layouts)*2+len(exceptional)+5+(1 if chapter >= 7 else 0)} unsafe checks passed')

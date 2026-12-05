@@ -44,8 +44,7 @@ pub func scientific64_bits(encoding: u64, precision: u32) -> [u8] {
     let significant_count = precision as u64 + 1u64
     let guard_count = significant_count + 1u64
     var digits: [u8] = []
-    // The frozen compiler currently copies local arrays for len(). Keep the
-    // algorithmic count at append sites, avoiding repeated whole-buffer reads.
+    // Track the collected decimal digits separately from later output padding.
     var collected: u64 = 0
     // Exact binary64 decimal expansions terminate within 1074 fractional
     // places. Do not allocate the requested zero padding in this work buffer.
@@ -139,38 +138,51 @@ pub func scientific64_bits(encoding: u64, precision: u32) -> [u8] {
             }
         }
     }
-    var output: [u8] = []
-    output.reserve(precision as u64 + 9u64)
+    // Reuse the rounded digit owner. Resize before selecting element addresses,
+    // then shift backwards so overlapping destinations cannot destroy input.
+    var sign_width: u64 = 0
     if negative {
-        output.push(ascii_minus)
+        sign_width = 1
     }
-    let leading = const ref digits[0]
-    output.push(leading)
+    var point_width: u64 = 0
     if precision != 0 {
-        output.push(ascii_point)
+        point_width = 1
     }
-    var position: u64 = 1
-    while position < significant_count {
-        if position < collected {
-            let digit = const ref digits[position]
-            output.push(digit)
-        } else {
-            output.push(ascii_zero)
+    let mantissa_length = sign_width + significant_count + point_width
+    digits.resize(mantissa_length)
+    var remaining = collected
+    while remaining > 0 {
+        remaining -= 1
+        var destination = sign_width + remaining
+        if remaining != 0 {
+            destination += point_width
         }
+        let digit = digits[remaining]
+        digits[destination] = digit
+    }
+    if negative {
+        digits[0] = ascii_minus
+    }
+    if precision != 0 {
+        digits[sign_width + 1] = ascii_point
+    }
+    var position = collected
+    while position < significant_count {
+        digits[sign_width + point_width + position] = ascii_zero
         position += 1
     }
-    output.push(ascii_exponent)
+    digits.push(ascii_exponent)
     var magnitude = decimal_exponent
     if magnitude < 0 {
-        output.push(ascii_minus)
+        digits.push(ascii_minus)
         magnitude = -magnitude
     } else {
-        output.push(ascii_plus)
+        digits.push(ascii_plus)
     }
     var exponent_width: u32 = 2
     if magnitude >= 100 {
         exponent_width = 3
     }
-    append_decimal_block(ref output, magnitude as u32, exponent_width)
-    return output
+    append_decimal_block(ref digits, magnitude as u32, exponent_width)
+    return digits
 }

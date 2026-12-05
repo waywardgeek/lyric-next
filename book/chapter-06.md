@@ -24,6 +24,8 @@ AI changes everything.
 
 Retain Chapter 5 assertions in every mode: `assert(bool) -> unit` evaluates once and fails with located `LYR010` and the active trace on false. Optimization and `--unsafe` must not remove assertions.
 
+**Later contract revision:** Chapter 27 changes unsafe assertions to return unit without evaluating their conditions, while retaining static checking. Safe assertions remain active independently of C `NDEBUG`. The statement above describes this chapter's original construction milestone, not the final unsafe contract.
+
 
 Extend the existing checker and C emitter together. Add integer division, remainder, computed negation, explicit wrapping, bitwise operations, shifts, and integer casts; boolean comparisons and short-circuit operators; compound assignment; value-producing conditionals; and while loops with break and continue. Preserve left-to-right effects, checked integer widths, definite assignment, and located failures.
 

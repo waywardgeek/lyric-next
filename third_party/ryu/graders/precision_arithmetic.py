@@ -16,6 +16,8 @@ def main():
     parser.add_argument('--compiler', required=True)
     parser.add_argument('--soa', action='store_true')
     parser.add_argument('--debug', action='store_true')
+    parser.add_argument('--unsafe', action='store_true')
+    parser.add_argument('--optimization', choices=('0', '1', '2', '3'), default='0')
     args = parser.parse_args()
     rng = random.Random(192128)
     maximum = (1 << 64) - 1
@@ -27,6 +29,24 @@ def main():
                      (maximum, maximum, 0, maximum, shift)])
         for _ in range(30):
             rows.append(tuple(rng.getrandbits(64) for _ in range(4)) + (shift,))
+    # Construct factors whose shifted products land exactly beside decimal
+    # quotient boundaries. This checks reciprocal rounding, not only random
+    # multiplication. ceil(v*2^shift/maximum) is a fitting factor whenever v
+    # is in the reachable range; the oracle verifies the construction too.
+    for shift in range(128, 181):
+        largest = (maximum * ((1 << 192) - 1)) >> shift
+        targets = [0, 1, (1 << 32), (1 << 64), largest]
+        targets += [rng.randrange(largest + 1) for _ in range(40)]
+        for target in targets:
+            multiple = (target // 1_000_000_000) * 1_000_000_000
+            for value in (target, multiple - 1, multiple, multiple + 1):
+                if not 0 <= value <= largest:
+                    continue
+                factor = ((value << shift) + maximum - 1) // maximum
+                assert factor < (1 << 192)
+                assert (maximum * factor) >> shift == value
+                rows.append((maximum, factor & maximum,
+                             (factor >> 64) & maximum, factor >> 128, shift))
     expected = []
     for numerator, low, middle, high, shift in rows:
         factor = low + (middle << 64) + (high << 128)
@@ -42,6 +62,9 @@ func main() {
 }
 '''
     flags = (['--soa'] if args.soa else []) + (['--debug'] if args.debug else [])
+    flags += ['-O' + args.optimization]
+    if args.unsafe:
+        flags.append('--unsafe')
     with tempfile.TemporaryDirectory(prefix='ryu-precision-arithmetic-') as directory:
         root = Path(directory)
         shutil.copytree(args.candidate.resolve(), root / 'candidate')
@@ -56,13 +79,15 @@ func main() {
         assert actual.returncode == 0 and not actual.stderr, actual
         wanted = ('\n'.join(expected) + '\n').encode()
         assert actual.stdout == wanted, 'precision full-product mismatch'
-        for invalid in (127, 181):
+        # Invalid unsafe inputs are outside the contract, not diagnostic tests.
+        for invalid in (() if args.unsafe else (127, 181)):
             compile_program('import "candidate"\nfunc main() { let result = ryu.mul_shift_mod_billion(1, 1, 1, 1, ' + str(invalid) + '); println(f"{result}") }\n')
             rejected = subprocess.run([str(executable)], capture_output=True, timeout=30)
             assert rejected.returncode == 1 and not rejected.stdout, rejected
             diagnostic = rejected.stderr.decode()
             assert re.fullmatch(r'.+:\d+:\d+: runtime error LYR010: assertion failed\n(?:  in "[^"\n]+"\n)*', diagnostic), diagnostic
-    print(f'PASS: {len(rows)} exact precision products; 2 intended refusals')
+    refusals = 0 if args.unsafe else 2
+    print(f'PASS: {len(rows)} exact precision products; {refusals} intended refusals')
 
 
 if __name__ == '__main__':

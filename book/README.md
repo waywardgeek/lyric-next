@@ -47,6 +47,8 @@ Chapter 25 contract above, state the current behavior and executable checks.
 
 ## Current drafts
 
+- [Chapter 27 — Optimization, execution contracts, and exact numerical primitives](chapter-27.md): implementation, public focused walkthrough, and final frozen regressions verified; human walkthrough and acceptance pending. No new independent reviews or reconstruction trial authorized.
+
 - [Chapter 25 — Transferring Local Ownership](chapter-25.md): reference checks and both reviews complete; chapter and walkthrough human-accepted; scoped local commit authorized. No reconstruction trial authorized or claimed.
 - [Chapter 26 — Making the Semantic Checker Navigable](chapter-26.md): expanded checker, IR, and emission simplification and final regression verification complete. The completed walkthrough and one code and one text review cover only the earlier checker slice. Bill accepted the expanded chapter text and walkthrough and authorized a local commit; no additional reviews or reconstruction trial authorized or claimed.
 

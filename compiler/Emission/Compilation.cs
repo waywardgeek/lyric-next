@@ -13,7 +13,8 @@ namespace Lyric;
 // cleanup reconstruction. All emission maps are transient; the analysis owns IR.
 internal sealed partial class Compilation
 {
-    internal partial Diagnostic? EmitC(TextWriter output, bool structureOfArrays, bool debugChecks, TextWriter? nativeHeader)
+    internal partial Diagnostic? EmitC(TextWriter output, bool structureOfArrays, bool debugChecks,
+        TextWriter? nativeHeader, int optimizationLevel)
     {
         if (Analysis is null || Analysis.Destroyed)
         {
@@ -24,20 +25,27 @@ internal sealed partial class Compilation
         {
             return loweringFailure;
         }
-        return EmitIrC(output, structureOfArrays, debugChecks, nativeHeader);
+        return EmitIrC(output, structureOfArrays, debugChecks, nativeHeader, optimizationLevel);
     }
 
-    internal partial Diagnostic? EmitIrC(TextWriter output, bool structureOfArrays, bool debugChecks, TextWriter? nativeHeader)
+    internal partial Diagnostic? EmitIrC(TextWriter output, bool structureOfArrays, bool debugChecks,
+        TextWriter? nativeHeader, int optimizationLevel)
     {
         if (Analysis?.Ir is not IrProgram program || Analysis.Destroyed)
         {
             throw new InvalidOperationException("Lower before emitting IR C.");
+        }
+        if (optimizationLevel < 0 || optimizationLevel > 3)
+        {
+            throw new ArgumentOutOfRangeException(nameof(optimizationLevel));
         }
         program.ValidateStructure();
         program.ValidateOperations();
         program.ValidateExecution();
         using StringWriter code = new(CultureInfo.InvariantCulture);
         bool unsafeMode = Analysis.Unsafe;
+        // Debug explicitly requests the diagnostic cost even with optimization.
+        bool traceCalls = optimizationLevel == 0 || debugChecks;
         if (unsafeMode)
         {
             code.WriteLine("/* UNSAFE: arithmetic and index checks disabled; invalid inputs inherit C behavior. */");
@@ -143,6 +151,10 @@ internal sealed partial class Compilation
         }
         try
         {
+            // Preprocessing removes unsafe guards even at C optimization level zero.
+            // This emitted constant follows the Lyric mode; it is not a C build option.
+            code.WriteLine($"#define LYRIC_SAFE_CHECKS {(unsafeMode ? 0 : 1)}");
+            code.WriteLine($"#define LYRIC_TRACE_CALLS {(traceCalls ? 1 : 0)}");
             code.WriteLine("""
                 #include <stdint.h>
                 #include <math.h>
@@ -182,6 +194,7 @@ internal sealed partial class Compilation
                    memcpy avoids strict-aliasing violations and does no numeric conversion. */
                 static uint32_t ly_f32_bits(float value)
                 {
+                #if LYRIC_SAFE_CHECKS
                     float probe = -2.5;
                     uint32_t encoding;
                     memcpy(&encoding, &probe, sizeof encoding);
@@ -190,13 +203,43 @@ internal sealed partial class Compilation
                         fputs("Lyric requires IEEE binary32 integer-compatible bit encoding\n", stderr);
                         exit(1);
                     }
+                #endif
                     uint32_t bits;
                     memcpy(&bits, &value, sizeof bits);
                     return bits;
                 }
 
+                /* Exact unsigned product. Output parameters use the caller's canonical tuple
+                 * fields, avoiding a second aggregate ABI. Every fallback intermediate fits in
+                 * uint64_t: 32-bit limbs bound the products and the two carry additions.
+                 * Portable arithmetic adapted from Ryu umul128, Copyright 2018 Ulf Adams,
+                 * under Apache-2.0. Pinned source and license: third_party/ryu/PROVENANCE.md,
+                 * third_party/ryu/LICENSE-APACHE. */
+                static void ly_mul_wide_u64(uint64_t left, uint64_t right, uint64_t *low, uint64_t *high)
+                {
+                #if defined(__SIZEOF_INT128__) && __SIZEOF_INT128__ == 16
+                    unsigned __int128 product = (unsigned __int128)left * (unsigned __int128)right;
+                    *low = (uint64_t)product;
+                    *high = (uint64_t)(product >> 64);
+                #else
+                    uint64_t mask = UINT64_C(0xffffffff);
+                    uint64_t left_low = left & mask;
+                    uint64_t left_high = left >> 32;
+                    uint64_t right_low = right & mask;
+                    uint64_t right_high = right >> 32;
+                    uint64_t bottom = left_low * right_low;
+                    uint64_t middle = left_high * right_low + (bottom >> 32);
+                    uint64_t middle_low = middle & mask;
+                    uint64_t middle_high = middle >> 32;
+                    middle_low += left_low * right_high;
+                    *low = (middle_low << 32) | (bottom & mask);
+                    *high = left_high * right_high + middle_high + (middle_low >> 32);
+                #endif
+                }
+
                 static uint64_t ly_f64_bits(double value)
                 {
+                #if LYRIC_SAFE_CHECKS
                     double probe = -2.5;
                     uint64_t encoding;
                     memcpy(&encoding, &probe, sizeof encoding);
@@ -205,6 +248,7 @@ internal sealed partial class Compilation
                         fputs("Lyric requires IEEE binary64 integer-compatible bit encoding\n", stderr);
                         exit(1);
                     }
+                #endif
                     uint64_t bits;
                     memcpy(&bits, &value, sizeof bits);
                     return bits;
@@ -215,37 +259,46 @@ internal sealed partial class Compilation
 
                 /* Automatic frames form a single-threaded Lyric call trace.
                    Fatal exits deliberately do not unwind language cleanup. */
+                #if LYRIC_TRACE_CALLS
                 typedef struct ly_frame {
                     const char *name;
                     struct ly_frame *parent;
                 } ly_frame;
                 static ly_frame *ly_current_frame;
+                #endif
 
-                /* Language assertions are always enabled, including unsafe and
-                   optimized builds. Never delegate this contract to C assert. */
+                /* Safe assertions survive optimization and C NDEBUG. Unsafe
+                   assertions and their arguments are removed during lowering. */
+                #if LYRIC_SAFE_CHECKS
                 static ly_unit ly_assert(bool condition, const char *file, int line, int column)
                 {
                     if (!condition)
                     {
                         fprintf(stderr, "%s:%d:%d: runtime error LYR010: assertion failed\n",
                             file, line, column);
+                        #if LYRIC_TRACE_CALLS
                         for (ly_frame *frame = ly_current_frame; frame != NULL; frame = frame->parent)
                         {
                             fprintf(stderr, "  in %s\n", frame->name);
                         }
+                        #endif
                         exit(1);
                     }
                     return (ly_unit){0};
                 }
 
+                #endif
+
                 static void ly_overflow(const char *file, int line, int column, const char *operation)
                 {
                     fprintf(stderr, "%s:%d:%d: runtime error LYR001: integer overflow in %s\n",
                         file, line, column, operation);
+                    #if LYRIC_TRACE_CALLS
                     for (ly_frame *frame = ly_current_frame; frame != NULL; frame = frame->parent)
                     {
                         fprintf(stderr, "  in %s\n", frame->name);
                     }
+                    #endif
                     exit(1);
                 }
 
@@ -253,10 +306,12 @@ internal sealed partial class Compilation
                 {
                     fprintf(stderr, "%s:%d:%d: runtime error LYR003: integer division or remainder by zero\n",
                         file, line, column);
+                    #if LYRIC_TRACE_CALLS
                     for (ly_frame *frame = ly_current_frame; frame != NULL; frame = frame->parent)
                     {
                         fprintf(stderr, "  in %s\n", frame->name);
                     }
+                    #endif
                     exit(1);
                 }
 
@@ -264,10 +319,12 @@ internal sealed partial class Compilation
                 {
                     fprintf(stderr, "%s:%d:%d: runtime error LYR004: integer shift count outside operand width\n",
                         file, line, column);
+                    #if LYRIC_TRACE_CALLS
                     for (ly_frame *frame = ly_current_frame; frame != NULL; frame = frame->parent)
                     {
                         fprintf(stderr, "  in %s\n", frame->name);
                     }
+                    #endif
                     exit(1);
                 }
 
@@ -275,10 +332,12 @@ internal sealed partial class Compilation
                 {
                     fprintf(stderr, "%s:%d:%d: runtime error LYR005: integer conversion outside %s range\n",
                         file, line, column, type);
+                    #if LYRIC_TRACE_CALLS
                     for (ly_frame *frame = ly_current_frame; frame != NULL; frame = frame->parent)
                     {
                         fprintf(stderr, "  in %s\n", frame->name);
                     }
+                    #endif
                     exit(1);
                 }
 
@@ -287,28 +346,34 @@ internal sealed partial class Compilation
                 static void ly_array_failure(const char *file, int line, int column, const char *message)
                 {
                     fprintf(stderr, "%s:%d:%d: runtime error %s\n", file, line, column, message);
+                    #if LYRIC_TRACE_CALLS
                     for (ly_frame *frame = ly_current_frame; frame != NULL; frame = frame->parent)
                     {
                         fprintf(stderr, "  in %s\n", frame->name);
                     }
+                    #endif
                     exit(1);
                 }
 
                 static ly_array ly_array_new(uint64_t count, size_t stride,
                     const char *file, int line, int column)
                 {
+                    #if LYRIC_SAFE_CHECKS
                     if (count > SIZE_MAX / stride)
                     {
                         ly_array_failure(file, line, column, "LYR007: array allocation size overflow");
                     }
+                    #endif
                     ly_array result = {NULL, 0, count};
                     if (count != 0)
                     {
                         result.data = malloc((size_t)count * stride);
+                        #if LYRIC_SAFE_CHECKS
                         if (result.data == NULL)
                         {
                             ly_array_failure(file, line, column, "LYR008: out of memory");
                         }
+                        #endif
                     }
                     return result;
                 }
@@ -320,10 +385,12 @@ internal sealed partial class Compilation
                     const char *file, int line, int column)
                 {
                     uint64_t limit = SIZE_MAX / stride;
+                    #if LYRIC_SAFE_CHECKS
                     if (required > limit)
                     {
                         ly_array_failure(file, line, column, "LYR007: array allocation size overflow");
                     }
+                    #endif
                     if (required <= array->capacity)
                     {
                         return;
@@ -340,10 +407,12 @@ internal sealed partial class Compilation
                         capacity = required;
                     }
                     void *replacement = realloc(array->data, (size_t)capacity * stride);
+                    #if LYRIC_SAFE_CHECKS
                     if (replacement == NULL)
                     {
                         ly_array_failure(file, line, column, "LYR008: out of memory");
                     }
+                    #endif
                     array->data = replacement;
                     array->capacity = capacity;
                 }
@@ -418,10 +487,12 @@ internal sealed partial class Compilation
                     {
                         fprintf(stderr, "%s:%d:%d: runtime error LYR002: output failure\n",
                             file, line, column);
+                        #if LYRIC_TRACE_CALLS
                         for (ly_frame *frame = ly_current_frame; frame != NULL; frame = frame->parent)
                         {
                             fprintf(stderr, "  in %s\n", frame->name);
                         }
+                        #endif
                         exit(1);
                     }
                     return (ly_unit){0};
@@ -573,8 +644,11 @@ internal sealed partial class Compilation
             Line("/* Body emitted from validated structured IR. */");
             string display = CString(JsonSerializer.Serialize(generated
                 ? function.DestructionClass!.Name + ".destroy" : declaration!.Name));
-            Line($"ly_frame ly_activation = {{{display}, ly_current_frame}};");
-            Line("ly_current_frame = &ly_activation;");
+            if (traceCalls)
+            {
+                Line($"ly_frame ly_activation = {{{display}, ly_current_frame}};");
+                Line("ly_current_frame = &ly_activation;");
+            }
             Dictionary<IrNode, string> labels = new();
             HashSet<IrNode> parameters = new();
             // Declare storage once, but execute each assignment only at its IR
@@ -797,7 +871,10 @@ internal sealed partial class Compilation
                 }
                 if (node.Kind == IrKind.Return)
                 {
-                    Line("ly_current_frame = ly_activation.parent;");
+                    if (traceCalls)
+                    {
+                        Line("ly_current_frame = ly_activation.parent;");
+                    }
                     bool addressReturn = function.Kind == IrFunctionKind.FieldInitializer
                         && function.Declaration!.IsReference;
                     Line($"return {(addressReturn ? "&" : "")}{Operand(0)};");
@@ -951,9 +1028,9 @@ internal sealed partial class Compilation
                 {
                     int tag = node.Symbol!.VariantOrdinal();
                     // Explicit constructors and implicit wrapping share this path.
-                    // Check before publishing the error, including in unsafe mode;
-                    // an OK Status remains valid data inside the Ok alternative.
-                    if (SemanticTypes.ResultValueType(node.Type!) is not null && node.Symbol.Name == "Err")
+                    // Safe mode checks before publishing the error. Unsafe trusts
+                    // this precondition; an OK Status is still valid data in Ok.
+                    if (!unsafeMode && SemanticTypes.ResultValueType(node.Type!) is not null && node.Symbol.Name == "Err")
                     {
                         string status = Operand(0);
                         Line($"if (({status}).item0 == {EmptyHandle()}) ly_array_failure({Location(node.Origin!)}, \"LYR015: Result.Err requires a non-OK status\");");
@@ -1040,11 +1117,19 @@ internal sealed partial class Compilation
                             arguments.Add(parameter.IsReference ? $"&{Operand(a)}" : Operand(a));
                         }
                     }
+                    if (target.Builtin == BuiltinKind.MulWideU64)
+                    {
+                        // Operands have already been evaluated in source order.
+                        // Populate the ordinary tuple result without a duplicate C type.
+                        string product = values[node];
+                        Line($"ly_mul_wide_u64({arguments[0]}, {arguments[1]}, &{product}.item0, &{product}.item1);");
+                        return;
+                    }
                     expression = target.Builtin switch
                     {
                         BuiltinKind.Assert => $"ly_assert({arguments[0]}, {Location(node.Origin!)})",
-                    BuiltinKind.F32Bits => $"ly_f32_bits({arguments[0]})",
-                    BuiltinKind.F64Bits => $"ly_f64_bits({arguments[0]})",
+                        BuiltinKind.F32Bits => $"ly_f32_bits({arguments[0]})",
+                        BuiltinKind.F64Bits => $"ly_f64_bits({arguments[0]})",
                         BuiltinKind.Print => $"ly_print({arguments[0]}, false, {Location(node.Origin!)})",
                         BuiltinKind.Println => $"ly_print({arguments[0]}, true, {Location(node.Origin!)})",
                         _ => $"{Name(target)}({string.Join(", ", arguments)})",
@@ -1757,10 +1842,13 @@ internal sealed partial class Compilation
             string exhausted = structureOfArrays && !debugChecks
                 ? $"{name}_next > UINT32_MAX"
                 : $"{name}_next == UINT64_MAX";
-            Line($"if ({exhausted})");
-            Line("{");
-            Line("    ly_array_failure(file, line, column, \"LYR007: class allocation size overflow\");");
-            Line("}");
+            if (!unsafeMode)
+            {
+                Line($"if ({exhausted})");
+                Line("{");
+                Line("    ly_array_failure(file, line, column, \"LYR007: class allocation size overflow\");");
+                Line("}");
+            }
             Line($"index = {name}_next;");
             if (structureOfArrays && !debugChecks)
             {
@@ -1879,10 +1967,14 @@ internal sealed partial class Compilation
                 {
                     Line($"{name}_slot *slot = &(({name}_slot *){name}_slots.data)[{metadataIndex}];");
                 }
-                Line($"if ({count} == UINT64_MAX)");
-                Line("{");
-                Line("    ly_array_failure(file, line, column, \"LYR012: object reference count overflow\");");
-                Line("}");
+                // Omit only failure detection; retaining still changes ownership.
+                if (!unsafeMode)
+                {
+                    Line($"if ({count} == UINT64_MAX)");
+                    Line("{");
+                    Line("    ly_array_failure(file, line, column, \"LYR012: object reference count overflow\");");
+                    Line("}");
+                }
                 Line($"{count} += 1;");
                 Line("return index;");
                 indentation -= 1;
@@ -2716,12 +2808,15 @@ internal sealed partial class Compilation
             string element = CType(elementType);
             if (operation == IrKind.ArrayPush)
             {
-                Line($"if ({pointer}->length == UINT64_MAX)");
-                Line("{");
-                indentation += 1;
-                Line($"ly_array_failure({Location(node)}, \"LYR007: array allocation size overflow\");");
-                indentation -= 1;
-                Line("}");
+                if (!unsafeMode)
+                {
+                    Line($"if ({pointer}->length == UINT64_MAX)");
+                    Line("{");
+                    indentation += 1;
+                    Line($"ly_array_failure({Location(node)}, \"LYR007: array allocation size overflow\");");
+                    indentation -= 1;
+                    Line("}");
+                }
                 Line($"ly_array_reserve({pointer}, {pointer}->length + 1, sizeof({element}), {Location(node)});");
                 Line($"(({element} *){pointer}->data)[{pointer}->length] = {argument};");
                 Line($"{pointer}->length += 1;");
@@ -2733,10 +2828,10 @@ internal sealed partial class Compilation
             else
             {
                 bool hasDefault = SemanticTypes.HasDefaultValue(elementType);
-                if (operation == IrKind.ArrayResize && !hasDefault)
+                if (operation == IrKind.ArrayResize && !hasDefault && !unsafeMode)
                 {
                     // Handles and structs (including those inside tuples) cannot grow
-                    // observable elements. Unsafe mode does not waive initialization.
+                    // observable elements. Unsafe trusts this dynamic precondition.
                     Line($"if ({argument} > {pointer}->length)");
                     Line("{");
                     indentation += 1;
@@ -2764,17 +2859,34 @@ internal sealed partial class Compilation
                     if (hasDefault)
                     {
                         Line($"ly_array_reserve({pointer}, {argument}, sizeof({element}), {Location(node)});");
-                        Line($"while ({pointer}->length < {argument})");
-                        Line("{");
-                        indentation += 1;
-                        // Publish the length only after initializing the complete element.
-                        // Use the format's null value, including inside tuples.
-                        // Debug null is not zero, and reused slots are dirty.
-                        string initial = DefaultExpression(elementType);
-                        Line($"(({element} *){pointer}->data)[{pointer}->length] = {initial};");
-                        Line($"{pointer}->length += 1;");
-                        indentation -= 1;
-                        Line("}");
+                        if (elementType.Kind == SemanticTypeKind.Scalar
+                            && elementType.ScalarTag == ScalarKind.U8)
+                        {
+                            // Bytes have zero defaults and no element constructors.
+                            // Fill the complete new suffix before publishing its length.
+                            // Guard empty growth: an empty descriptor may have null data.
+                            Line($"if ({pointer}->length < {argument})");
+                            Line("{");
+                            indentation += 1;
+                            Line($"memset((uint8_t *){pointer}->data + {pointer}->length, 0, (size_t)({argument} - {pointer}->length));");
+                            Line($"{pointer}->length = {argument};");
+                            indentation -= 1;
+                            Line("}");
+                        }
+                        else
+                        {
+                            Line($"while ({pointer}->length < {argument})");
+                            Line("{");
+                            indentation += 1;
+                            // Publish the length only after initializing the complete element.
+                            // Use the format's null value, including inside tuples.
+                            // Debug null is not zero, and reused slots are dirty.
+                            string initial = DefaultExpression(elementType);
+                            Line($"(({element} *){pointer}->data)[{pointer}->length] = {initial};");
+                            Line($"{pointer}->length += 1;");
+                            indentation -= 1;
+                            Line("}");
+                        }
                     }
                 }
             }
