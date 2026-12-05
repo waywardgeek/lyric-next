@@ -276,6 +276,10 @@ internal readonly record struct FormattingOptions(
 // Symbol and canonical Type are weak relationships with reverse memberships.
 internal sealed partial class SemanticFact
 {
+    // Value-like checked decision: a boundary consumes a whole local aggregate.
+    // The existing operand symbol remains its canonical storage identity.
+    internal bool TransfersOwnership;
+
     internal SemanticAnalysis? Analysis;
     internal SyntaxNode? Node;
     internal SemanticSymbol? Symbol;

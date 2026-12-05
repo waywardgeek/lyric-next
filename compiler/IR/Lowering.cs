@@ -2462,7 +2462,7 @@ internal sealed partial class Compilation
                                 old = Add(region, IrKind.Load, node.ChildAt(0), destination.Type, IrResult.Value);
                                 Input(old, destination);
                             }
-                            Expression(node.ChildAt(1), region, loop, value =>
+                            void StoreValue(IrNode value)
                             {
                                 if (old is not null)
                                 {
@@ -2473,7 +2473,18 @@ internal sealed partial class Compilation
                                     value = combined;
                                 }
                                 Store(destination, value, node, region);
-                            });
+                            }
+                            SyntaxNode source = node.ChildAt(1);
+                            if (source.Fact!.TransfersOwnership && Owned(source.Fact.Type))
+                            {
+                                // Select the original owner: an ordinary expression read
+                                // would copy its backing before Store transfers the copy.
+                                SelectStorage(source, region, loop, StoreValue);
+                            }
+                            else
+                            {
+                                Expression(source, region, loop, StoreValue);
+                            }
                         });
                         return;
                     case SyntaxKind.ExpressionStatement:
@@ -2494,6 +2505,13 @@ internal sealed partial class Compilation
                         if (node.ChildCount() == 0)
                         {
                             End(region, IrKind.Return, node, SuccessfulReturn(region, node), declaration.Type!);
+                        }
+                        else if (node.ChildAt(0).Fact!.TransfersOwnership
+                            && Owned(node.ChildAt(0).Fact!.Type))
+                        {
+                            // Select the owner itself: End transfers it before cleanup.
+                            SelectStorage(node.ChildAt(0), region, loop,
+                                value => End(region, IrKind.Return, node, value, declaration.Type!));
                         }
                         else
                         {

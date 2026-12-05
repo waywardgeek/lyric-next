@@ -6,14 +6,29 @@ This book is being developed with the implementation, not reconstructed after a 
 
 Authoring collaboration follows the [recorded agreements](notes/authoring.md).
 
-## Current Chapter 24 boundary
+## Accepted Chapter 25 boundary
+
+[Chapter 25 — Transferring Local Ownership](chapter-25.md) adds deterministic
+transfer of a whole named local aggregate owner into an owning return or a
+whole-global replacement. Later use requires whole-local reinitialization;
+`copy` preserves the source. Borrowed aliases, parameters, projections and global
+sources still require an explicit copy at these boundaries. No `move` keyword
+or copy fallback is introduced.
+
+The published focused matrix, retained checks, and one code and one text review
+are complete at their recorded scope. The agent-run walkthrough passed, and Bill accepted the chapter and walkthrough.
+A scoped local commit is authorized; no Chapter 25 student trial is
+authorized or claimed. See the [grader contract](../graders/ch25/README.md) and
+[development record](notes/ch25-development.md) for exact evidence and limits.
+
+## Accepted Chapter 24 boundary (historical)
 
 [Chapter 24 — Explicit Copies and Default Borrowing](chapter-24.md) introduces
 bounded, fixed-target borrowing for existing aggregate storage in ordinary local
 bindings and parameters. Independent aggregate copying requires `copy`; fresh
 aggregate owners remain owned and writable. Named aggregate returns and
-whole-global replacements require explicit copying. Named-owner `move` remains a
-separate, deferred increment.
+whole-global replacements require explicit copying. At that accepted endpoint, named-owner transfer was deferred; Chapter 25
+supersedes this boundary without adding a `move` keyword.
 
 The reference checks and one code and text review are complete at their recorded
 scope. The isolated student trial was stopped at Bill's direction and is not a
@@ -25,12 +40,14 @@ including targeted checks after the final native-argument correction.
 Chapters 0–23 retain their accepted historical construction sequence. Their earlier
 implicit-copy guidance has not yet been absorbed into a revised sequence, and
 historical passes do not certify the changed defaults. Before another whole-book
-reconstruction, integrate Chapter 24's rules at their original teaching points and
+reconstruction, integrate Chapters 24–25's rules at their original teaching points and
 exercises. The [current specification](../lyric-language-spec.md) and
-[public grader contract](../graders/fixit-copy/README.md) state the current behavior
-and executable checks.
+[Chapter 24 grader contract](../graders/fixit-copy/README.md), together with the
+Chapter 25 contract above, state the current behavior and executable checks.
 
 ## Current drafts
+
+- [Chapter 25 — Transferring Local Ownership](chapter-25.md): reference checks and both reviews complete; chapter and walkthrough human-accepted; scoped local commit authorized. No reconstruction trial authorized or claimed.
 
 - [Chapter 24 — Explicit Copies and Default Borrowing](chapter-24.md): reference implementation and both reviews complete; isolated student trial stopped at Bill's direction. Chapter and walkthrough accepted by Bill; scoped local commit authorized.
 

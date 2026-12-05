@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Retained checks for explicit copying across return/global ownership boundaries.
+"""Retained ownership-boundary checks, aligned with Chapter 25 transfers.
 
 Invoke with DOTNET COMPILER_DLL. Positive cases require exit 0 and empty streams;
 negative cases require exit 1, empty stdout, and the located ownership diagnostic.
@@ -12,10 +12,11 @@ import sys
 import tempfile
 
 CASES = {
-    "return-local": (False, "func f()->[u8] { let bytes=[1u8]; return bytes }"),
+    # Chapter 25 consumes whole local owners; borrowed/projection cases still copy.
+    "return-local": (True, "func f()->[u8] { let bytes=[1u8]; return bytes }"),
     "return-parameter": (False, "func f(bytes:[u8])->[u8] { return bytes }"),
     "return-field": (False, "struct Box { bytes:[u8] }; func f(box:Box)->[u8] { return box.bytes }"),
-    "global-named": (False, "var saved:[u8]; func f() { let bytes=[1u8]; saved=bytes }"),
+    "global-named": (True, "var saved:[u8]; func f() { let bytes=[1u8]; saved=bytes }"),
     "return-copy": (True, "func f(bytes:[u8])->[u8] { return copy bytes }"),
     "return-fresh": (True, "func f()->[u8] { return [1u8] }"),
     "global-copy": (True, "var saved:[u8]; func f() { let bytes=[1u8]; saved=copy bytes }"),

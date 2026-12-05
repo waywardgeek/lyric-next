@@ -1909,6 +1909,7 @@ internal sealed partial class Compilation
             List<(List<int> Holders, List<SemanticSymbol> Storage)> cleanupFrames =
                 new() { (new(), new()) };
             Dictionary<int, SemanticSymbol> endedStorage = new();
+            Dictionary<int, SemanticSymbol> sourceAvailability = new();
             List<SemanticType> holderTypes = new();
             Dictionary<SemanticSymbol, int> localHolders = new();
             // Aggregate expression owners follow emitted temporary transfers.
@@ -2102,8 +2103,10 @@ internal sealed partial class Compilation
             occupiedHolders[entry] = new();
             // Storage expiry includes scalars and descriptor slots, not just owned
             // payloads. Keep it separate from exported mutation causes.
+            HashSet<SemanticSymbol>?[] consumedLocals = new HashSet<SemanticSymbol>?[graph.Count];
             HashSet<int>?[] expiredStorage = new HashSet<int>?[graph.Count];
             expiredStorage[entry] = new();
+            consumedLocals[entry] = new();
             // Target identities are flow state, not lexical alias substitutions.
             // Each event owns its incoming sets; outgoing changes never mutate a
             // predecessor. Union at joins preserves every possible branch target.
@@ -2122,8 +2125,26 @@ internal sealed partial class Compilation
                 var state = new HashSet<(int Borrow, ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) Cause)>(incoming[index]!);
                 HashSet<int> objectState = new(invalidObjects[index]!);
                 HashSet<int> holderState = new(occupiedHolders[index]!);
+                var consumedState = new HashSet<SemanticSymbol>(consumedLocals[index]!);
                 HashSet<int> expiredState = new(expiredStorage[index]!);
+                if (step.Operation is 22 or 23 or 24)
+                {
+                    SemanticSymbol owner = sourceAvailability[index];
+                    if (step.Operation == 22 && consumedState.Contains(owner))
+                    {
+                        Fail(step.Node, "LYC307", "Aggregate owner was transferred and must be reinitialized before use.");
+                    }
+                    else if (step.Operation == 23)
+                    {
+                        consumedState.Add(owner);
+                    }
+                    else if (step.Operation == 24)
+                    {
+                        consumedState.Remove(owner);
+                    }
+                }
                 var targetState = CopyTargets(targets[index]!);
+
                 var storageState = CopyStorage(referentSlots[index]!);
                 void ReplaceTargets(
                     int destination,
@@ -2852,12 +2873,15 @@ internal sealed partial class Compilation
                         invalidObjects[next] = new(objectState);
                         occupiedHolders[next] = new(holderState);
                         expiredStorage[next] = new(expiredState);
+                        consumedLocals[next] = new(consumedState);
                         targets[next] = CopyTargets(targetState);
                         referentSlots[next] = CopyStorage(storageState);
                         pending.Enqueue(next);
                     }
                     else
                     {
+                        int consumedBefore = consumedLocals[next]!.Count;
+                        consumedLocals[next]!.UnionWith(consumedState);
                         int before = incoming[next]!.Count + invalidObjects[next]!.Count
                             + occupiedHolders[next]!.Count + expiredStorage[next]!.Count;
                         incoming[next]!.UnionWith(state);
@@ -2889,7 +2913,8 @@ internal sealed partial class Compilation
                             }
                             targetsChanged |= MergeStorage(slots, pair.Value);
                         }
-                        if (targetsChanged || incoming[next]!.Count + invalidObjects[next]!.Count
+                        if (consumedBefore != consumedLocals[next]!.Count
+                            || targetsChanged || incoming[next]!.Count + invalidObjects[next]!.Count
                             + occupiedHolders[next]!.Count + expiredStorage[next]!.Count != before)
                         {
                             pending.Enqueue(next);
@@ -3190,8 +3215,35 @@ internal sealed partial class Compilation
                 }
                 return true;
             }
+            void SourceAvailability(SyntaxNode node, SemanticSymbol? owner, int operation)
+            {
+                if (owner?.Kind == SymbolKind.Local && !owner.IsReference
+                    && AggregateStorage(owner.Type!))
+                {
+                    sourceAvailability.Add(Event(node, operation, 0), owner);
+                }
+            }
             void MoveAggregate(SyntaxNode node)
             {
+                if (node.Fact?.TransfersOwnership == true)
+                {
+                    SyntaxNode source = node;
+                    while (source.Kind == SyntaxKind.Group)
+                    {
+                        source = source.ChildAt(0);
+                    }
+                    SemanticSymbol owner = source.Fact!.Symbol!;
+                    SourceAvailability(node, owner, 23);
+                    if (localHolders.TryGetValue(owner, out int localHolder))
+                    {
+                        // Transfer disarms cleanup without invoking finalizers.
+                        Event(node, 10, localHolder);
+                    }
+                    // Remaining cleanup must not use aliases of the consumed source.
+                    int end = Event(node, 12, 0);
+                    endedStorage.Add(end, owner);
+                    return;
+                }
                 while (node.Kind == SyntaxKind.Group)
                 {
                     node = node.ChildAt(0);
@@ -3522,16 +3574,20 @@ internal sealed partial class Compilation
             }
             // Select each containing descriptor before evaluating the next
             // index. Later index/argument effects must not invalidate it.
-            int Select(SyntaxNode node)
+            int Select(SyntaxNode node, bool initializing = false)
             {
                 if (node.Kind == SyntaxKind.Group)
                 {
-                    return Select(node.ChildAt(0));
+                    return Select(node.ChildAt(0), initializing);
                 }
                 if (node.Kind == SyntaxKind.Name
                     || node.Fact?.Symbol?.Kind is SymbolKind.Global or SymbolKind.Constant)
                 {
                     SemanticSymbol symbol = node.Fact!.Symbol!;
+                    if (!initializing)
+                    {
+                        SourceAvailability(node, symbol, 22);
+                    }
                     if (aliases.TryGetValue(symbol, out int alias))
                     {
                         Use(node, alias);
@@ -3608,9 +3664,12 @@ internal sealed partial class Compilation
                     return ObserveArray(node.ChildAt(0));
                 }
                 if (node.Kind == SyntaxKind.Member
-                    && (node.ChildAt(0).Fact!.Type.Kind == SemanticTypeKind.Tuple
-                        || node.ChildAt(0).Fact!.Type.Declaration?.Kind == SymbolKind.Struct))
+                    && node.ChildAt(0).Fact is SemanticFact receiverFact
+                    && (receiverFact.Type.Kind == SemanticTypeKind.Tuple
+                        || receiverFact.Type.Declaration?.Kind == SymbolKind.Struct))
                 {
+                    // A package qualifier has no runtime receiver fact; it must
+                    // reach canonical-symbol selection below, not projection.
                     // Follow inline projections without copying their receiver.
                     // Computed owners retain normal cleanup and carry a private
                     // temporary root so projections preserve the same identity.
@@ -3665,6 +3724,10 @@ internal sealed partial class Compilation
                 }
                 void Visit(SyntaxNode node)
                 {
+                    if (node.Kind == SyntaxKind.Name)
+                    {
+                        SourceAvailability(node, node.Fact?.Symbol, 22);
+                    }
                     // A bare enum variant has no evaluated receiver or arguments.
                     // Its qualifier is a type name, not an object access.
                     if (node.Kind is SyntaxKind.Name or SyntaxKind.Member
@@ -4787,6 +4850,7 @@ internal sealed partial class Compilation
                                 UseObject(initializer);
                                 MoveAggregate(initializer);
                             }
+                            SourceAvailability(statement, symbol, 24);
                             if (!symbol.IsReference && symbol.Type is SemanticType ownedLocal)
                             {
                                 cleanupFrames[^1].Storage.Add(symbol);
@@ -4836,7 +4900,7 @@ internal sealed partial class Compilation
                                 BuildExpression(statement.ChildAt(1));
                                 break;
                             }
-                            int destination = Select(target);
+                            int destination = Select(target, target.Kind == SyntaxKind.Name);
                             if (target.Kind == SyntaxKind.Member
                                 && target.Fact?.Symbol?.Kind != SymbolKind.Global
                                 && target.ChildAt(0).Fact!.Type.Class is not null)
@@ -4883,6 +4947,10 @@ internal sealed partial class Compilation
                             if (target.Fact!.Type.ArrayDepth > 0)
                             {
                                 Event(target, 3, destination);
+                            }
+                            if (target.Kind == SyntaxKind.Name)
+                            {
+                                SourceAvailability(target, target.Fact.Symbol, 24);
                             }
                             break;
                         case SyntaxKind.ExpressionStatement:
@@ -5422,12 +5490,26 @@ internal sealed partial class Compilation
                         }
                         RequireType(statement.ChildCount() == 0 ? function.Declaration! : statement.ChildAt(0),
                             actual, function.Type!);
-                        // Named aggregate storage needs explicit ownership intent.
+                        // A return may consume a whole named local owner. Borrowed
+                        // storage and partial projections still require copy.
                         if (statement.ChildCount() != 0 && AggregateStorage(actual)
                             && ExistingStorage(statement.ChildAt(0)))
                         {
-                            Fail(statement.ChildAt(0), "LYC306",
-                                "Existing aggregate storage requires explicit 'copy'.");
+                            SyntaxNode operand = statement.ChildAt(0);
+                            SyntaxNode source = operand;
+                            while (source.Kind == SyntaxKind.Group)
+                            {
+                                source = source.ChildAt(0);
+                            }
+                            SemanticSymbol? owner = source.Kind == SyntaxKind.Name
+                                ? source.Fact?.Symbol : null;
+                            if (owner?.Kind != SymbolKind.Local || owner.IsReference
+                                || actual != function.Type)
+                            {
+                                Fail(operand, "LYC306",
+                                    "Existing aggregate storage requires explicit 'copy'.");
+                            }
+                            operand.Fact!.TransfersOwnership = true;
                         }
                         RequireInitializedReceiver(function.Declaration!);
                         continues = false;
@@ -7671,8 +7753,23 @@ internal sealed partial class Compilation
                 if (symbol.Kind == SymbolKind.Global && AggregateStorage(actual)
                     && ExistingStorage(value))
                 {
-                    Fail(value, "LYC306",
-                        "Existing aggregate storage requires explicit 'copy'.");
+                    SyntaxNode source = value;
+                    while (source.Kind == SyntaxKind.Group)
+                    {
+                        source = source.ChildAt(0);
+                    }
+                    if (source.Kind == SyntaxKind.Name
+                        && source.Fact?.Symbol is SemanticSymbol owner
+                        && owner.Kind == SymbolKind.Local && !owner.IsReference
+                        && actual == symbol.Type)
+                    {
+                        value.Fact!.TransfersOwnership = true;
+                    }
+                    else
+                    {
+                        Fail(value, "LYC306",
+                            "Existing aggregate storage requires explicit 'copy'.");
+                    }
                 }
             }
             // Resolving the destination did not perform the store. RHS branches

@@ -30,9 +30,10 @@ public fixtures, not hidden requirements.
   owners, call-end finalization, and survival of named caller-owned arguments.
 - `generator_borrow.py`: explicit/default aggregate captures, consumer effects,
   and fresh owners retained across yields until expansion exit.
-- `owned_boundaries.py`: existing aggregate storage requires explicit `copy` at
-  returns and whole-global replacement, including structs, tuples, and qualified
-  globals. Fresh expressions and explicit copies remain accepted.
+- `owned_boundaries.py`: owned return/global boundaries, including structs, tuples,
+  and qualified globals. Chapter 25 permits transfer of whole local owners;
+  borrowed and partial sources still require explicit copy. Fresh expressions and
+  explicit copies remain accepted.
 - `local_allocations.py`: differential generated-C allocator observations for
   aliases, scalar reads, length, ordinary calls, and generator captures. Explicit
   copy is the positive allocation control. Each comparison runs at C `-O0` and
