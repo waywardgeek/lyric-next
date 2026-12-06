@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 from xml.sax.saxutils import escape
@@ -108,8 +109,17 @@ func plain() -> i32 { return 7 }
 func plainUnit() {}
 func box() -> Box<i32> { return Box<i32>.Ok(7) }
 """)
+        # The production build combines ordinary library sources with the
+        # authoritative Ryu port. Load the same composition without changing
+        # the candidate tree; older candidates need only their own stdlib.
+        candidate = args.candidate_root.resolve()
+        library = work / 'stdlib'
+        shutil.copytree(candidate / 'stdlib', library)
+        ryu = candidate / 'third_party/ryu/src'
+        if ryu.is_dir():
+            shutil.copytree(ryu, library / 'ryu', dirs_exist_ok=True)
         observed = run([args.dotnet, str(assembly), str(work / 'program'),
-                        str(args.candidate_root.resolve() / 'stdlib')])
+                        str(library)])
         assert not observed.stderr, observed.stderr
         value = json.loads(observed.stdout)
         expected = dict(canonicalStatus=True, canonicalResult=True,

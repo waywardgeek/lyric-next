@@ -13,9 +13,9 @@ internal sealed partial class SemanticScope
             // but is not an unqualified lexical namespace.
             if (scope.MemberOwner is not null)
             {
-                // A concrete enum's type parameters are lexical type bindings,
-                // not receiver members. Do not expose its variants or fields.
-                if (scope.MemberOwner.Kind == SymbolKind.Enum
+                // A concrete nominal type's parameters are lexical type bindings,
+                // not receiver members. Do not expose its variants, fields, or methods.
+                if (scope.MemberOwner.Kind is SymbolKind.Enum or SymbolKind.Struct or SymbolKind.Class
                     && scope.MemberOwner.Specialization is not null)
                 {
                     SemanticSymbol? binding = scope.LookupMember(name);

@@ -1,5 +1,39 @@
 # Agreed next construction increments
 
+## Current boundary and next chapter
+
+Chapter 28 integrates floating-point formatting through `std.ryu`. Bill has
+reviewed the chapter and run its walkthrough successfully. Renewed compiler and
+numerical regressions remain in progress after the lifetime-convergence repair;
+the current performance gate has not yet run. Human acceptance does not stand in
+for those pending results.
+
+Bill authorized closing and committing Chapter 28 with background verification
+pending; failures remain follow-up obligations. Long campaigns will use isolated
+sub-agent snapshots rather than block interactive development.
+
+Next, **Chapter 29 introduces generic classes and structs as a bounded
+language increment**. Reuse existing generic specialization while preserving the
+distinct ordinary semantics: shared handles and reference-counted destruction for
+classes; aggregate storage, borrowing, explicit copies, and ownership transfer for
+structs. Cover specialization identity, fields, construction, methods, existing
+inference rules, and cleanup. Use useful
+small examples; neither `Dict` nor `HashList` is a completion prerequisite.
+Source-grounded inspection notes are in [Chapter 29 planning](notes/ch29-planning.md).
+
+Keep the relationship chapter separate. Its demanding example is a generic,
+multi-class `HashList`: the parent has a Swiss hash table of actual children,
+keyed by a selected child field. Provide unordered and ordered variants. Ordered
+means insertion/list order with explicit repositioning, not sorted-key order;
+keys are unique within each parent. Details of mutation, capabilities, ownership,
+and iteration will be designed in that chapter, not settled by this roadmap.
+Rune's `builtin` templates are relationship-design references, not a requirement
+to copy their bucket-chain algorithms or transformer machinery.
+
+Hash foundations must precede their consumers without a `Dict`/`Sym` cycle.
+The detailed order of the remaining library increments will be settled after
+generic classes and structs; this plan keeps those library increments separate from Chapter 29.
+
 ## Pre-self-hosting checklist
 
 - [x] Chapter 17: modules, packages, separate implementations, and native compilation.
@@ -9,19 +43,19 @@
       basic raw I/O, ownership, borrow lifetimes, and errors.
 - [X] Floating-point support: `f32`/`f64` semantics and execution conformance.
 - [ ] Typed string formatting and convenient output, including floating point.
-- [ ] Constant initialization for basic data types.
-- [ ] Relation declarations and standard-library basics: Rune-style relationships
-      that do not require generic classes, plus compiler byte/string utilities.
-- [ ] Generic classes demonstrated through real container behavior.
+- [x] Chapter 23: constant initialization for basic data types.
+- [ ] Chapter 29: generic classes and structs, separately from container and relationship algorithms.
+- [ ] Relation declarations and standard-library basics, including generic
+      Swiss-table `HashList` relationships and compiler byte/string utilities.
 - [ ] Required hashing/container/interner library: `Dict<K,V>`, `HashList`, and `Sym`.
 - [ ] Full language review against actual self-hosting needs.
 - [ ] Lyric coding cheat sheet for the modified coding skill.
 - [ ] Specification overhaul and closure of required self-hosting gaps.
 
-This is the agreed dependency order; chapter numbering and splits after Chapter 18
-remain provisional. Chapter 17 is complete and committed (`554b6ca`), including
-reviews, assisted reconstruction, and Bill's executed walkthrough. Unchecked items
-are planned work, not claims of implementation or execution authorization.
+The current boundary above supersedes the older ordering discussion below.
+Unchecked items are pending or planned work, not claims of completed verification
+or implementation authorization. Floating-point formatting remains unchecked
+until Chapter 28's remaining automated verification is resolved.
 
 NFI/raw I/O establish the writing/error boundary before formatting. Float semantics
 come next, so formatting rests on the complete numeric foundation. Decimal
@@ -264,10 +298,10 @@ Variable-length parameter lists are deferred. Bill explicitly dropped them from
 the current plan: add them later only when a concrete need justifies them.
 Typed formatting and interpolation should not depend on variadic tuple packing.
 
-## Standard-library relationships before generic classes and Dict
+## Relationship and container requirements after generic classes and structs
 
-Bill requests a standard-library chapter covering reusable relationships before
-the generic-class/Dict chapter. Use Rune's builtin library as a source of concrete
+Generic classes and structs now come first as their own chapter. Later relationship and
+container chapters use Rune's builtin library as a source of concrete
 requirements, not as an implementation to copy blindly. Read-only source inventory
 at `/Users/bill/projects/rune`, commit
 `a8fb12f974736f20eaefb1f614df68411dac7bc8`, identifies LinkedList, TailLinked,
@@ -284,8 +318,8 @@ owns/refs semantics, labeled independent memberships, collision-correct equality
 and traversal/cleanup behavior. Iteration must obey Lyric's own lifetime and cleanup
 contracts; source inventory is not an audit or execution of Rune's algorithms.
 
-The same standard-library chapter must include proper `Sym` support, as Bill
-explicitly requests. Follow the existing specification's Symbols and interning
+The remaining standard-library work includes proper `Sym` support, as Bill
+explicitly requests; its chapter boundary is not fixed here. Follow the existing specification's Symbols and interning
 contract: counted value class, private immutable byte name and cached hash,
 canonical program-lifetime interning, full-name equality under hash collisions,
 valid empty names, independent name copies, and backtick literals equivalent to
@@ -298,17 +332,19 @@ A direct hash-relationship intern table can precede generic Dict; do not introdu
 a circular prerequisite merely for implementation convenience. `Dict<Sym,V>` then
 becomes a compiler-relevant test of the generic container.
 
-A following chapter introduces generic classes with `Dict<K,V>` as its demanding
-example. Bill previously used a HashedList relation between Table and Entry; this
-is an option, not a requirement. Rune's dict.rn uses a generic nested Entry and a
-Hashed relationship; choose explicit generic entry classes versus nested generic
-classes based on the demonstrated Lyric design, not accidental source imitation.
-Verify specialization identity, hashing/equality collisions, resize/rehash, key
-stability, entry identity/lifetime, value replacement, removal and cleanup.
-Retained Lyric dictionary decisions remain authoritative unless explicitly revised.
-Module/library foundations and reusable relationship composition must be scheduled
-where their actual dependencies require them. Exact chapter numbers remain open;
-this plan does not expand the current Chapter13 reconstruction inputs.
+`Dict<K,V>` will exercise the completed generic-class foundation, rather than
+introduce generic classes and a hash algorithm in one chapter. `HashList` is a
+required generic multi-class relationship with a Swiss-table parent index,
+unique child keys, and ordered/unordered variants as described above. Rune's
+`dict.rn` uses a generic nested Entry and a Hashed relationship; that does not
+require nested generic classes in Lyric. Choose explicit generic entry classes
+versus nesting from actual requirements, not source imitation.
+Verify hashing/equality collisions, resize/rehash, key stability, entry identity
+and lifetime, value replacement, removal, and cleanup in the relevant collection
+chapter. Retained Lyric dictionary decisions remain authoritative unless explicitly
+revised. Schedule module/library foundations and relationship composition where
+their actual dependencies require them; do not expand Chapter 29 to implement
+these later algorithms.
 
 ## First-edition readiness means a good self-hosted compiler
 

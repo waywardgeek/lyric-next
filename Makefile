@@ -5,10 +5,13 @@ NODE ?= node
 NPM ?= npm
 GRADERS ?= graders
 
-.PHONY: release spin01 spin02 spin03 spin04 spin05 spin06 spin07 spin08 spin09 spin10 spin11 spin12 test grammar-setup grammar-check syntax spin21
+.PHONY: release spin01 spin02 spin03 spin04 spin05 spin06 spin07 spin08 spin09 spin10 spin11 spin12 test grammar-setup grammar-check syntax spin21 billtest
 
 release:
 	"$(DOTNET)" build compiler/Lyric.csproj -c Release --nologo --tl:off
+
+billtest:
+	 compiler/bin/Release/net10.0/lyric foo.ly
 
 # Build first so the walkthrough never silently uses an old executable.
 spin01: release

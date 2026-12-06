@@ -182,3 +182,32 @@ accepted snapshot's evidence limits. No new reviewer or student trial was run.
 Future long verification campaigns run in isolated sub-agent workspaces against
 frozen snapshots rather than blocking interactive development. This changes
 execution and acceptance timing, not test expectations or the duty to report failures.
+
+## Post-acceptance package visibility repair
+
+The background Chapter 25 matrix exposed `qualified-global-owner`: its application
+package `state` collided with the local receiver `state` in the automatically
+loaded Ryu library. Recognition previously searched all loaded packages before
+checking availability, so an importer could change dependency lexical resolution.
+Bill approved a visibility-based contract correction: only a package with a source
+module available to the referring file competes with lexical qualifiers. Visible
+collisions remain errors; selected members retain module/privacy checks. Aliases
+do not grant availability. The specification and Chapter 17 now teach this rule.
+
+The implementation uses existing package source memberships and module/import
+relationships, without a new cache. A first focused run built cleanly but exposed
+an error-reporting regression in `enum-indirect` (LYC306 instead of LYC302). The
+first attempted correction imposed LYC302 uniformly, but `qualified-no-import`
+requires its existing context-specific diagnostic instead. The final correction
+bypasses unavailable packages only for actual lexical receivers, preserving the
+original invalid-package/member path when no lexical alternative exists. This
+retains caller-specific diagnostics and unknown-name lookup. The new Chapter 17 positive fixture exercises an importer's `package state`
+against a dependency's local `state`; existing visible ambiguity and indirect
+access refusals remain mandatory. Focused rerun is pending at this entry.
+
+Bill authorized an isolated full-book test campaign without blocking Chapter 29.
+Worker `ch28-full-book-visibility` owns that validation, not implementation; its
+snapshot must include the final corrected source. No broad pass, timing result,
+new commit, or installation is claimed by this repair record.
+
+Focused final verification: job 1907 exited 0; offline Release build clean, Chapter 17 package checker passed 128 scenarios plus two emitted-C executions, and Chapter 25 transfers passed all 12 cases including qualified-global-owner. Existing diagnostic expectations were preserved. Full-book worker released to snapshot this final source; broad results remain pending. The resolver-only patch and spec/Chapter 17/grader updates were carried into the unfinished Chapter 29 worktree without replacing its generic changes.

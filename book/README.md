@@ -47,6 +47,8 @@ Chapter 25 contract above, state the current behavior and executable checks.
 
 ## Current drafts
 
+- [Chapter 29 — Generic Classes and Structs](chapter-29.md): canonical nominal specialization, merged class contributions, concrete member discovery, and unchanged ownership semantics.
+
 - [Chapter 27 — Optimization, execution contracts, and exact numerical primitives](chapter-27.md): accepted by Bill and committed as `3a9fd4a`; the measured Ryu follow-up is committed as `a7d0e56`. No new independent reviews or reconstruction trial were run.
 
 - [Chapter 25 — Transferring Local Ownership](chapter-25.md): reference checks and both reviews complete; chapter and walkthrough human-accepted; scoped local commit authorized. No reconstruction trial authorized or claimed.

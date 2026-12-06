@@ -119,8 +119,22 @@ For a declaration to be available, its source must be the referring source, belo
 to the same module, or belong to a directly imported module. Same-package access
 may then use private declarations. Cross-package use requires `pub` and an
 explicit package-qualified name, possibly shortened by a file-local alias.
-Aliases confer neither loading nor permission. Recognizing an inaccessible package
-qualification must reject it, not fall back to an unrelated receiver expression.
+Aliases confer neither loading nor permission.
+
+Before treating a name as a package qualifier, check whether any source module
+in that package is available to the referring file: its own module, a direct
+import, or an automatically available standard-library module. Loading a package
+elsewhere in the program does not make it a qualifier here. For example, an
+application's `package state` must not break `state.lower` inside a library that
+uses a local variable named `state` and does not import that application module.
+Use the package's existing source memberships and each file's module/import
+relationships for this check; no second visibility registry is needed.
+
+A visible package and lexical declaration with the same qualifier are still
+ambiguous. Once a visible package qualifier is selected, check the requested
+member's module availability and privacy as before: rejection must not fall back
+to an unrelated receiver expression. Package visibility does not expose all its
+contributing modules, and an alias does not widen visibility.
 
 Apply that same resolution rule to enum constructors, `is` tests, and match
 patterns. Resolve the enum's package or alias before looking up its variant;

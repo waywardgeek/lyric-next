@@ -327,6 +327,11 @@ def main():
                     + "func consume() -> u32 { return extract(library.model.Box<u32>.Value(7u32)) }\n",
                 "library/a.ly": "package library.model\npub enum Box<T> { Value(value:T) }\n",
             }, None, None))
+        # An importing application's package must not reserve a name in a library.
+        cases.append(("unavailable-package-does-not-shadow-receiver", {
+            "main.ly": 'package state\nimport "library"\nfunc consume() -> i32 { return library.read() }\n',
+            "library/a.ly": 'package library\nstruct State { lower:i32 }\npub func read() -> i32 { let state=State { lower:7 }; return state.lower }\n',
+        }, None, None))
         cases.append(("generic-inference-declaration-file-alias", {
             "a.ly": 'import "library"\nimport "helper"\nfunc consume() -> u32 { return helper.extract(library.model.Box<u32>.Value(7u32)) }\n',
             "helper/a.ly": 'package helper\nimport "library"\nalias library.model as local\npub func extract<T>(item:local.Box<T>) -> T { return match item { local.Box<T>.Value(number) => { number } } }\n',

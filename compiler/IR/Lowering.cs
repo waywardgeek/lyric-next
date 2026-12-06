@@ -24,41 +24,13 @@ internal sealed partial class Compilation
                     SyntaxNode declaration = root.ChildAt(i);
                     if (declaration.Kind == SyntaxKind.Class)
                     {
-                        SemanticSymbol nominal = declaration.DeclaredSymbol!;
-                        if (!ReferenceEquals(nominal.Declaration, declaration))
-                        {
-                            continue;
-                        }
-                        _ = new IrFunction(program, nominal, IrFunctionKind.Destruction);
-                        // Contributions belong to semantic scopes, not the parsed
-                        // class tree. Discover the actual concrete members once.
-                        foreach (SemanticSymbol method in nominal.MemberScope!.Methods())
-                        {
-                            _ = new IrFunction(program, method);
-                        }
+                        // Canonical identities below include specialization-owned roots.
                         continue;
                     }
                     if (declaration.Kind == SyntaxKind.Struct)
                     {
-                        // Methods are ordinary functions; structs do not acquire a
-                        // class destruction body or allocate an object receiver.
-                        for (int m = 0; m < declaration.ChildCount(); m += 1)
-                        {
-                            SyntaxNode member = declaration.ChildAt(m);
-                            if (member.DeclaredSymbol is SemanticSymbol method
-                                && method.Kind == SymbolKind.Function)
-                            {
-                                _ = new IrFunction(program, method);
-                            }
-                        }
-                        // Field defaults retain their distinct execution role.
-                        foreach (SemanticSymbol field in declaration.DeclaredSymbol!.MemberScope!.Fields())
-                        {
-                            if (field.InitializerScope is not null)
-                            {
-                                _ = new IrFunction(program, field, IrFunctionKind.FieldInitializer);
-                            }
-                        }
+                        // Concrete struct bodies are registered below, including
+                        // members of specializations discovered during checking.
                         continue;
                     }
                     if (declaration.Kind is SyntaxKind.Package or SyntaxKind.PackageAlias or SyntaxKind.Import
@@ -94,6 +66,43 @@ internal sealed partial class Compilation
                         continue;
                     }
                     _ = new IrFunction(program, symbol);
+                }
+            }
+            // Register concrete class callables before lowering any bodies.
+            foreach (SemanticType type in Analysis.CanonicalTypes())
+            {
+                SemanticSymbol? nominal = type.Declaration;
+                if (nominal is null || nominal.Kind != SymbolKind.Class ||
+                    nominal.GenericParameters() is not null)
+                {
+                    continue;
+                }
+                _ = new IrFunction(program, nominal, IrFunctionKind.Destruction);
+                foreach (SemanticSymbol method in nominal.MemberScope!.Methods())
+                {
+                    _ = new IrFunction(program, method);
+                }
+            }
+            // Canonical types lead to the declarations that own concrete member
+            // scopes. Parsed templates do not contain specialization bodies.
+            foreach (SemanticType type in Analysis.CanonicalTypes())
+            {
+                SemanticSymbol? structure = type.Declaration;
+                if (structure?.Kind != SymbolKind.Struct
+                    || (structure.Specialization is null && structure.GenericParameters() is not null))
+                {
+                    continue;
+                }
+                foreach (SemanticSymbol method in structure.MemberScope!.Methods())
+                {
+                    _ = new IrFunction(program, method);
+                }
+                foreach (SemanticSymbol field in structure.MemberScope!.Fields())
+                {
+                    if (field.InitializerScope is not null)
+                    {
+                        _ = new IrFunction(program, field, IrFunctionKind.FieldInitializer);
+                    }
                 }
             }
             foreach (GenericSpecialization specialization in Analysis.ConcreteFunctions())

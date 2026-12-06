@@ -107,7 +107,7 @@ import "common"
 alias logical.network as net
 ```
 
-If `common` supplies a public `Net` in package `logical.network`, the file can name `logical.network.Net` or `net.Net`. Unknown, duplicate, or ambiguous qualifiers are diagnosed; the compiler does not guess a shortest unique prefix or reinterpret a recognized inaccessible package name as an object receiver. There are no re-exports.
+If `common` supplies a public `Net` in package `logical.network`, the file can name `logical.network.Net` or `net.Net`. A package competes with lexical names as a qualifier only when at least one of its source modules is available to the referring file: its own module, a directly imported module, or an automatically available standard-library module. Merely loading a package elsewhere in the program does not reserve its name in this file. A visible package qualifier that also names a lexical declaration is ambiguous and is rejected. Unknown, duplicate, or ambiguous qualifiers are diagnosed; the compiler does not guess a shortest unique prefix. After recognizing a visible package qualifier, inaccessible or private members are rejected, not reinterpreted as object receivers. Aliases use this same availability rule. There are no re-exports.
 
 A bodyless concrete declaration ending in `;` is not an implemented empty `{}` body. The implementation must be in the same package and have access to the declaration module. Callers import the declaration module, not the implementation module; some input/import path must still load that body into the program.
 
@@ -2132,7 +2132,17 @@ The compiler checks hint shape, types, roles, and effects. That does not prove a
 
 Capability requirements inspect an existing implementation. They do not silently add fields when an unrelated algorithm is called. Storage injection happens at the explicit relation or storage-implementation declaration.
 
+### Generic structs and explicit nominal applications
+
+Structs and classes may declare type parameters and be applied to explicit type arguments. An application supplies exactly one concrete type per declared parameter, in declaration order. Repeating an application of the same nominal declaration to the same ordered concrete types denotes the same type; changing an argument does not silently convert one specialization into another. A bare generic nominal name is not a concrete type. This increment does not add constructor type-argument inference.
+
+The enclosing type parameters are visible in the specialized fields and ordinary method signatures and bodies. Concrete members must satisfy the same initialization, receiver, result, persistent-storage, and cleanup rules as nongeneric members. An independently generic method is a separate scope question, not implied by support for an ordinary method using its enclosing type parameters.
+
+Specialization does not change ownership. A generic struct remains aggregate storage with the existing borrowing, explicit-copy, and whole-local ownership-transfer rules. A generic class retains its declared ordinary or counted handle policy. Recursive references may name a specialization while its members are being resolved, but every completed inline layout must be finite. Recursion through array storage or class handles can be legal; an invalid inline type remains invalid even when another type reaches it through an array. Nested type applications do not introduce nested type declarations.
+
 ### Generic classes and partial impls
+
+All declarations contributing to one generic class must repeat the same type-parameter names in the same order. Corresponding parameters are not renamed positionally: `class Box<T>` and `class Box<U>` cannot contribute to the same class. Generic and nongeneric headers cannot be mixed for one class identity. Validate header agreement before attaching a contribution; a rejected contribution does not change the class.
 
 ```lyric
 value class Box<T> {

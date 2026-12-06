@@ -111,16 +111,6 @@ internal sealed partial class Compilation
                 }
                 if (declaration.Kind is SyntaxKind.Class or SyntaxKind.Struct)
                 {
-                    if (declaration.Kind == SyntaxKind.Class)
-                    {
-                        SemanticSymbol classSymbol = declaration.DeclaredSymbol!;
-                        if (!ReferenceEquals(classSymbol.Declaration, declaration))
-                        {
-                            continue;
-                        }
-                        classes.Add(classSymbol);
-                        Name(classSymbol);
-                    }
                     continue;
                 }
                 if (declaration.DeclaredSymbol is not SemanticSymbol function
@@ -135,6 +125,17 @@ internal sealed partial class Compilation
                 {
                     entry = function;
                 }
+            }
+        }
+        // Concrete classes include roots owned by generic specializations.
+        foreach (SemanticType type in Analysis!.CanonicalTypes())
+        {
+            SemanticSymbol? nominal = type.Declaration;
+            if (nominal?.Kind == SymbolKind.Class && nominal.GenericParameters() is null &&
+                !classes.Contains(nominal))
+            {
+                classes.Add(nominal);
+                Name(nominal);
             }
         }
         // IR already contains every concrete callable, including discoveries

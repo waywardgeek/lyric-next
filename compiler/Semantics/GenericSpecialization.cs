@@ -8,7 +8,7 @@ internal sealed partial class GenericSpecialization
     internal partial GenericSpecialization(SemanticSymbol template, IReadOnlyList<SemanticType> types)
     {
         SemanticAnalysis? analysis = template.Scope?.Analysis;
-        if (template.Destroyed || template.Kind is not (SymbolKind.Function or SymbolKind.Enum)
+        if (template.Destroyed || template.Kind is not (SymbolKind.Function or SymbolKind.Enum or SymbolKind.Struct or SymbolKind.Class)
             || template.Specialization is not null || template.Declaration is null
             || template.GenericParameters()?.ChildCount() != types.Count
             || analysis is null || analysis.Destroyed)
@@ -37,6 +37,18 @@ internal sealed partial class GenericSpecialization
             // Keep the contract first: Root() is the concrete declaration, not
             // an implementation whose signature could silently replace it.
             CloneRoot(template.Declaration!);
+            // A class has one identity but may have several source contributions.
+            // All cloned roots remain owned by this specialization's node list.
+            if (template.Kind == SymbolKind.Class)
+            {
+                foreach (SyntaxNode contribution in template.Declarations)
+                {
+                    if (!ReferenceEquals(contribution, template.Declaration!))
+                    {
+                        CloneRoot(contribution);
+                    }
+                }
+            }
             if (template.Implementation is SyntaxNode implementation)
             {
                 ImplementationRoot = CloneRoot(implementation);
@@ -187,6 +199,23 @@ internal sealed partial class GenericSpecialization
         declaration.Specialization = this;
     }
 
+    internal partial void AttachClassContributions()
+    {
+        SemanticSymbol declaration = Declaration
+            ?? throw new InvalidOperationException("Concrete class is not attached.");
+        if (Destroyed || declaration.Kind != SymbolKind.Class || declaration.Declaration != Root())
+        {
+            throw new InvalidOperationException("Concrete class primary declaration is not ready.");
+        }
+        foreach (SyntaxNode root in Nodes)
+        {
+            if (root.Parent is null && root.Kind == SyntaxKind.Class && root != Root())
+            {
+                root.AddDeclaredSymbol(declaration);
+            }
+        }
+    }
+
     internal partial void RemoveDeclaration(SemanticSymbol declaration)
     {
         if (Declaration != declaration || declaration.Specialization != this || !declaration.Destroyed)
@@ -327,7 +356,7 @@ internal sealed partial class SemanticSymbol
 
     internal partial void AddSpecialization(GenericSpecialization specialization)
     {
-        if (Destroyed || Kind is not (SymbolKind.Function or SymbolKind.Enum) || specialization.Destroyed
+        if (Destroyed || Kind is not (SymbolKind.Function or SymbolKind.Enum or SymbolKind.Struct or SymbolKind.Class) || specialization.Destroyed
             || specialization.Template is not null || specialization.Analysis != Scope?.Analysis)
         {
             throw new InvalidOperationException("Cannot attach specialization template.");

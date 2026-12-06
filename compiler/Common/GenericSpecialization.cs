@@ -35,6 +35,11 @@ internal sealed partial class GenericSpecialization
     // Admits only a fresh derived node for this compilation, never parsed syntax.
     internal partial void AddSyntaxNode(SyntaxNode node, SourceFile source);
     internal partial void RemoveSyntaxNode(SyntaxNode node);
+    /// <summary>
+    /// Attach cloned additional class roots after the concrete symbol has attached
+    /// its primary declaration. Syntax memberships are maintained at both ends.
+    /// </summary>
+    internal partial void AttachClassContributions();
     // Attaches a same-kind concrete declaration and establishes its back-reference.
     internal partial void AddDeclaration(SemanticSymbol declaration);
     internal partial void RemoveDeclaration(SemanticSymbol declaration);
