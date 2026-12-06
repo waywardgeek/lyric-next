@@ -172,9 +172,11 @@ Finally, keep three questions separate: was a named field omitted legally, can a
 
 ## 4. Add methods without adding object identity
 
-A struct method is an ordinary callable associated with the struct's declaration. It does not allocate an object or turn every receiver into a shared handle. A first parameter named `self` has the enclosing struct's type and is passed by value. `self: ref Point` instead requires a writable reference receiver. Keep that mode in the signature.
+A struct method is an ordinary callable associated with the struct's declaration. It does not allocate an object or turn every receiver into a shared handle. A first parameter named `self` has the enclosing struct's type and borrows mutable caller storage, just like an ordinary struct parameter. Keep that mode in the signature.
 
-The calls are deliberately different: `point.sum()` supplies a value receiver, while `(ref point).translate(3, 4)` supplies an explicit reference receiver. Do not automatically borrow `point` because a selected method happens to require it. Check the receiver once, preserve its value or address, then evaluate ordinary arguments in order. Later arguments can invalidate a saved reference or change the original value's storage; existing argument lifetime and snapshot rules still apply.
+Plain `point.translate(3, 4)` therefore changes `point`; there is no hidden receiver copy. Use `var working = copy point` before calling a method when independent storage is wanted. Explicit `self: ref Point` and `self: const ref Point` remain available and require `(ref point)` and `(const ref point)` at the call site respectively. A read-only view cannot provide the mutable borrow required by plain `self`.
+
+Select the receiver storage before evaluating later arguments. In-place updates by later arguments are visible when the method runs, but invalidating the selected address is rejected. Keep a fresh computed receiver alive through the call, then release its temporary ownership. Existing argument-lifetime rules apply; a borrow is neither ownership transfer nor lifetime extension.
 
 A method without `self` is static and is selected through the type namespace, as in `Point.origin()`. Type-namespace lookup is not a runtime receiver expression. Such a method has no hidden instance and no special construction privilege. A factory still has to supply required fields normally.
 

@@ -184,7 +184,9 @@ internal sealed partial class Compilation
                     ? function.Scope.Class! : owner;
                 SemanticType type = receiver.Kind == SymbolKind.Struct
                     ? analysis.StructType(receiver) : analysis.ClassType(receiver);
-                return (type, false, false);
+                // Plain struct self follows the ordinary aggregate borrowing default.
+                // Class self remains a handle, not a borrow of a handle slot.
+                return (type, receiver.Kind == SymbolKind.Struct, false);
             }
             if (parameter.ChildCount() != 1)
             {
@@ -314,6 +316,7 @@ internal sealed partial class Compilation
             {
                 CheckGeneratorSyntax(function);
                 CheckSignatureCore(function);
+                CheckStructuralConstraints(function);
                 completedSignatures.Add(function);
             }
             finally
@@ -322,6 +325,178 @@ internal sealed partial class Compilation
                 activeSignatures.Remove(function);
             }
         }
+        // Structural requirements inspect existing concrete methods. They never
+        // instantiate a storage-contributing interface or inject implementations.
+        void CheckStructuralConstraints(SemanticSymbol function)
+        {
+            for (int clauseIndex = 0; clauseIndex < function.Declaration!.ChildCount(); clauseIndex++)
+            {
+                SyntaxNode clause = function.Declaration.ChildAt(clauseIndex);
+                if (clause.Kind != SyntaxKind.Where)
+                {
+                    continue;
+                }
+                for (int requirementIndex = 0; requirementIndex < clause.ChildCount(); requirementIndex++)
+                {
+                    SyntaxNode requirement = clause.ChildAt(requirementIndex);
+                    if (requirement.Kind != SyntaxKind.Requirement)
+                    {
+                        Fail(requirement, "LYC303", "Expected a named structural requirement.");
+                    }
+                    SemanticSymbol? binding = function.FunctionScope!.Lookup(Text(requirement));
+                    if (binding?.Kind != SymbolKind.Type || binding.Type is null)
+                    {
+                        Fail(requirement, "LYC303", "A structural requirement must name a bound type parameter.");
+                    }
+                    for (int contractIndex = 0; contractIndex < requirement.ChildCount(); contractIndex++)
+                    {
+                        SyntaxNode contractName = requirement.ChildAt(contractIndex);
+                        SemanticSymbol? contract = contractName.Kind == SyntaxKind.Name
+                            ? function.Scope!.LookupVisible(Text(contractName), contractName.Source)
+                            : ResolveQualifiedDeclaration(contractName, function.Scope!, out _);
+                        if (contract?.Kind != SymbolKind.Interface
+                            || !contract.IsDeclarationAccessible(requirement.Source))
+                        {
+                            Fail(contractName, "LYC303", "Unknown or inaccessible structural interface.");
+                        }
+                        CheckStructuralInterface(binding!.Type!, contract!, requirement);
+                    }
+                }
+            }
+        }
+
+        void CheckStructuralInterface(
+            SemanticType concrete,
+            SemanticSymbol contract,
+            SyntaxNode requirement)
+        {
+            SyntaxNode declaration = contract.Declaration!;
+            SyntaxNode? parameters = declaration.ChildCount() > 0
+                && declaration.ChildAt(0).Kind == SyntaxKind.TypeParameters
+                ? declaration.ChildAt(0) : null;
+            if (parameters is null || parameters.ChildCount() != 1
+                || parameters.ChildAt(0).ChildCount() != 0)
+            {
+                Fail(requirement, "LYC303", "Structural requirements currently need one plain type parameter.");
+            }
+            SyntaxNode? participant = null;
+            for (int index = 1; index < declaration.ChildCount(); index++)
+            {
+                SyntaxNode child = declaration.ChildAt(index);
+                if (child.Kind == SyntaxKind.Visibility)
+                {
+                    continue;
+                }
+                if (child.Kind != SyntaxKind.Class || participant is not null)
+                {
+                    Fail(requirement, "LYC303", "Structural requirements currently need one participant class.");
+                }
+                participant = child;
+            }
+            if (participant is null)
+            {
+                Fail(requirement, "LYC303", "Structural interface requires a participant class.");
+            }
+            string typeName = Text(parameters!.ChildAt(0));
+            if (Text(participant!) != typeName)
+            {
+                Fail(requirement, "LYC303", "Structural interface participant must name its type parameter.");
+            }
+
+            // Parent this ephemeral scope in the contract's lexical environment,
+            // not the caller specialization: retiring a specialization-owned
+            // scope would retire that entire specialization.
+            SemanticScope substitutions = new(analysis, contract.Scope);
+            try
+            {
+                _ = new SemanticSymbol(substitutions, null, typeName, SymbolKind.Type, concrete, false);
+                SyntaxNode members = participant!;
+                for (int memberIndex = 0; memberIndex < members.ChildCount(); memberIndex++)
+                {
+                    SyntaxNode member = members.ChildAt(memberIndex);
+                    if (member.Kind != SyntaxKind.Function || member.ChildCount() > 0 && member.ChildAt(0).Kind == SyntaxKind.TypeParameters)
+                    {
+                        Fail(member, "LYC303", "Structural contracts require ordinary bodyless methods.");
+                    }
+                    SyntaxNode? requiredParameters = null;
+                    SemanticType result = analysis.ScalarType(ScalarKind.Unit);
+                    for (int childIndex = 1; childIndex < member.ChildCount(); childIndex++)
+                    {
+                        SyntaxNode child = member.ChildAt(childIndex);
+                        if (child.Kind == SyntaxKind.Parameters)
+                        {
+                            requiredParameters = child;
+                        }
+                        else if (child.Kind == SyntaxKind.ResultType)
+                        {
+                            SyntaxNode syntax = child.ChildAt(0);
+                            result = ReadType(syntax, substitutions, true);
+                        }
+                        else if (child.Kind != SyntaxKind.Visibility)
+                        {
+                            Fail(child, "LYC303", "Unsupported structural method contract shape.");
+                        }
+                    }
+                    SemanticSymbol? actual = concrete.Declaration?.MemberScope?.LookupMember(Text(member.ChildAt(0)));
+                    if (actual?.Kind != SymbolKind.Function
+                        || !actual.IsDeclarationAccessible(requirement.Source))
+                    {
+                        Fail(requirement, "LYC303", "Required structural method is missing or inaccessible.");
+                    }
+                    if (actual!.GenericParameters() is not null)
+                    {
+                        Fail(requirement, "LYC303", "A required ordinary method cannot select a generic method template.");
+                    }
+                    CheckSignature(actual);
+                    if (actual.GeneratorYieldSyntax() is not null)
+                    {
+                        Fail(requirement, "LYC303", "A generator method cannot satisfy this ordinary contract.");
+                    }
+                    SemanticScope actualParameters = actual.FunctionScope!;
+                    if (requiredParameters is null || actualParameters.ParameterCount() != requiredParameters.ChildCount()
+                        || actual.Type != result)
+                    {
+                        Fail(requirement, "LYC303", "Structural method signature does not match its requirement.");
+                    }
+                    for (int index = 0; index < actualParameters.ParameterCount(); index++)
+                    {
+                        SyntaxNode parameter = requiredParameters!.ChildAt(index);
+                        SemanticType expected;
+                        bool reference = false;
+                        bool readOnly = false;
+                        if (index == 0 && Text(parameter) == "self" && parameter.ChildCount() == 0)
+                        {
+                            expected = concrete;
+                            reference = concrete.Declaration?.Kind == SymbolKind.Struct;
+                        }
+                        else
+                        {
+                            if (parameter.ChildCount() != 1)
+                            {
+                                Fail(parameter, "LYC303", "Required parameters need explicit types.");
+                            }
+                            SyntaxNode syntax = parameter.ChildAt(0);
+                            reference = syntax.Kind == SyntaxKind.TypePrefix
+                                && (Text(syntax) == "ref" || Text(syntax) == "const");
+                            readOnly = reference && Text(syntax) == "const";
+                            expected = ReadType(reference ? syntax.ChildAt(0) : syntax, substitutions, true);
+                            reference = reference || AggregateStorage(expected);
+                        }
+                        SemanticSymbol supplied = actualParameters.ParameterAt(index);
+                        if (supplied.Type != expected || supplied.IsReference != reference
+                            || (reference && supplied.Mutable == readOnly))
+                        {
+                            Fail(requirement, "LYC303", "Structural method parameter does not match its requirement.");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                substitutions.Destroy();
+            }
+        }
+
         void CheckSignatureCore(SemanticSymbol function)
         {
             SemanticScope scope = function.FunctionScope ?? new SemanticScope(function);
@@ -376,7 +551,9 @@ internal sealed partial class Compilation
                             if (signature.Type != supplied.Type
                                 || signature.Reference != supplied.Reference
                                 || signature.ReadOnly != supplied.ReadOnly
-                                || (contractName == "self") != (name == "self"))
+                                || (contractName == "self") != (name == "self")
+                                || (contractName == "self"
+                                    && (contract.ChildCount() == 0) != (parameter.ChildCount() == 0)))
                             {
                                 Fail(parameter, "LYC342", "Implementation parameter type, reference mode, or receiver status does not match its declaration.");
                             }
@@ -433,7 +610,7 @@ internal sealed partial class Compilation
                 {
                     // The binding selected this policy before publishing the body.
                 }
-                else if (child.Kind != SyntaxKind.Block && child.Kind != SyntaxKind.Visibility)
+                else if (child.Kind != SyntaxKind.Block && child.Kind != SyntaxKind.Visibility && child.Kind != SyntaxKind.Where)
                 {
                     Unsupported(child);
                 }
@@ -7131,12 +7308,20 @@ internal sealed partial class Compilation
                                 Fail(callee, "LYC301", $"Unknown or inaccessible method: {Text(callee)}");
                             }
                             SemanticSymbol self = method!.FunctionScope!.ParameterAt(0);
-                            if (self.IsReference != referenceReceiver)
+                            // Plain self follows default aggregate borrowing. Explicitly
+                            // annotated receivers retain their explicit acquisition syntax.
+                            bool implicitReceiver = ParametersOf(method.Declaration!).ChildAt(0).ChildCount() == 0;
+                            if (!implicitReceiver && self.IsReference != referenceReceiver)
                             {
                                 Fail(receiverNode, "LYC325", "Receiver mode must match: use explicit ref only for a reference receiver.");
                             }
-                            SemanticType actual = self.IsReference
-                                ? CheckReference(receiverNode, scope) : CheckExpression(receiverNode, scope);
+                            SemanticType actual = referenceReceiver
+                                ? CheckReference(receiverNode, scope, self.Mutable)
+                                : CheckExpression(receiverNode, scope);
+                            if (implicitReceiver && !referenceReceiver && ExistingStorage(receiverNode))
+                            {
+                                WritableRoot(receiverNode, scope, self.Mutable);
+                            }
                             RequireType(receiverNode, actual, self.Type!);
                             CheckArguments(node, method, scope, 1);
                             _ = new SemanticFact(analysis, node, method.Type!, method);

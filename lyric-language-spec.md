@@ -467,11 +467,13 @@ func translate(point: ref Point, dx: f64) {
 translate(ref p, 3.0)
 ```
 
-Structs may have methods without acquiring object identity, class allocation, or an object lifetime. A by-value receiver follows ordinary struct-copy rules; a writable reference receiver follows ordinary explicit borrowing and stable-storage rules. A method mutates the caller's struct only through such a writable reference, not by silently treating every struct receiver as an object handle. A struct instance method declares its first parameter as `self` for a by-value receiver, or `self: ref StructName` for a writable reference receiver. The implicit type of unannotated `self` is the enclosing struct. The receiver passing mode is part of the signature and must match in a separately supplied body.
+Structs may have methods without acquiring object identity, class allocation, or an object lifetime. An instance method's unannotated `self` has the enclosing struct type and follows the ordinary aggregate-parameter default: it borrows mutable caller storage, rather than copying the struct. Changes through `self` affect that storage. This is a storage borrow, not a class handle, and obeys ordinary permissions, stable-storage, and last-use rules. The receiver passing mode is part of the signature and must match in a separately supplied body.
 
 Struct methods follow Section 2's separate declaration/body model. Declare the callable with the struct in Common; a functional source file in another directory of the same explicitly configured package may supply its body using the qualified name `Point.method`. This is one callable on the original type, with exactly one matching body, not a wrapper or a duplicate type. Directory boundaries do not create package boundaries or extra access rights.
 
-Value-receiver calls use ordinary member syntax, such as `point.sum()`. A writable reference-receiver call requires an explicit reference receiver, such as `(ref point).translate(3, 4)`. Calling `point.translate(3, 4)` does not implicitly borrow the value and is rejected when `translate` requires a reference receiver. The reference expression must select writable, initialized storage and remains subject to the ordinary stable-storage and last-use rules. Parentheses make the receiver boundary explicit rather than introducing a second method-specific borrowing operator.
+Calls to a method declaring plain `self` use ordinary member syntax, such as `point.sum()` or `point.translate(3, 4)`. Existing receiver storage must permit mutable borrowing, even when a particular body only reads it. A fresh computed struct is kept alive through the call and cleaned up afterward. The receiver storage is selected before later arguments: later in-place updates are visible to the method, but invalidating the selected storage before the call is rejected. Use an explicit `copy` when independent storage is wanted, by binding `var working = copy point` and calling `working.translate(3, 4)`.
+
+Explicit receiver declarations remain available: `self: ref Point` requires `(ref point).method(...)`; `self: const ref Point` requires `(const ref point).method(...)` and forbids writes through the receiver. These explicit forms retain the ordinary reference-argument contract. They are not required for the default mutable borrow of plain `self`.
 
 ```lyric
 // Common/Point.ly
@@ -480,7 +482,7 @@ struct Point {
     y: i32
 
     func sum(self) -> i32;
-    func translate(self: ref Point, dx: i32, dy: i32);
+    func translate(self, dx: i32, dy: i32);
 }
 
 // Geometry/Point.ly — same explicitly configured package
@@ -488,16 +490,17 @@ func Point.sum(self) -> i32 {
     return self.x + self.y
 }
 
-func Point.translate(self: ref Point, dx: i32, dy: i32) {
+func Point.translate(self, dx: i32, dy: i32) {
     self.x = self.x + dx
     self.y = self.y + dy
 }
 
 // In a function body:
 var point = Point { x: 1, y: 2 }
-let total = point.sum()             // value copy; total is 3
-(ref point).translate(3, 4)         // modifies point to x=4, y=6
-// point.translate(3, 4)            // rejected: no implicit receiver borrow
+let total = point.sum()             // borrowed receiver; total is 3
+point.translate(3, 4)               // modifies point to x=4, y=6
+var working = copy point
+working.translate(1, 1)             // changes only the independent copy
 ```
 
 A struct may also declare static methods: ordinary functions associated with its type namespace, declared without a `self` parameter and called as `Point.origin()`. No `static` keyword is required. A separate body uses the same qualified name and signature-matching rules as an instance method. Static methods have no receiver and gain no special allocation, initialization, ownership, or access privileges beyond ordinary package rules. A factory must construct its result under the same named-field and required-field rules as any other code.
@@ -1204,6 +1207,8 @@ arms nor weakens lifetime checking. An outgoing owned value survives arm-local
 cleanup; an escaping reference to expired arm-local storage is rejected.
 
 ### Ordinary parameter modes
+
+Plain struct-method `self` uses the same mutable aggregate-borrow default described below. Explicitly annotated receiver forms retain their explicit acquisition syntax; see **Methods and separate bodies**.
 
 Ordinary non-foreign parameters of array, tuple, and value-struct types are bounded mutable references by default. Their canonical parameter mode is established with their type, including generic specializations and separate declaration/body pairs. An unprefixed argument selects existing writable storage without copying, or supplies a scoped owner for a fresh construction or explicit `copy` result. Mutable borrowing cannot select a constant or readonly path. An explicitly declared `const ref` parameter instead permits readonly access; explicit scalar reference parameters still require reference acquisition.
 

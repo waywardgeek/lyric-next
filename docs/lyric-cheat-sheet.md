@@ -148,12 +148,12 @@ func make_parts() -> DecimalParts {
 struct Counter {
     amount: u64
     func read(self) -> u64 { return self.amount }
-    func increment(self: ref Counter) { self.amount = self.amount + 1 }
+    func increment(self) { self.amount = self.amount + 1 }
     func zero() -> Counter { return Counter { amount: 0 } }
 }
 ```
 
-`self` is by value; mutation of the caller requires `self: ref Counter` and `(ref counter).increment()`. Static methods omit `self` and use `Counter.zero()`, without a `static` keyword. Separate bodies use `func Counter.read(self) ...` and must match declarations. A by-value receiver containing arrays can copy them.
+Plain `self` borrows mutable struct storage: `counter.increment()` changes the caller. Use an explicit copied local for independence. Explicit `self: ref Counter` and `self: const ref Counter` retain explicit `(ref counter)` and `(const ref counter)` call syntax. Static methods omit `self` and use `Counter.zero()`, without a `static` keyword. Separate bodies must match the declared receiver form.
 
 ## 5. Arrays, strings, and efficient reads
 

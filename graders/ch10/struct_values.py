@@ -241,9 +241,6 @@ NEGATIVE_CASES.extend([
     ('struct-method-no-autoborrow', '''struct P { x:i32; func set(self:ref P,n:i32) { self.x=n } }
 func main() { var p=P { x:1 }; p.set(2) }
 ''', 'LYC325'),
-    ('struct-method-no-ref-to-value', '''struct P { x:i32; func get(self)->i32 { return self.x } }
-func main() { var p=P { x:1 }; (ref p).get() }
-''', 'LYC325'),
     ('struct-method-immutable-ref', '''struct P { x:i32; func set(self:ref P,n:i32) { self.x=n } }
 func main() { let owner=P { x:1 }; let p=const ref owner; (ref p).set(2) }
 ''', 'LYC308'),
@@ -260,7 +257,7 @@ CASES.append(('struct-method-value-snapshot', '''struct P {
     func before(self,n:i32)->i32 { return self.x }
 }
 func change(p:ref P)->i32 { p.x=9; return 0 }
-func main() { var p=P { x:1 }; assert(p.before(change(ref p))==1); assert(p.x==9); print("ok") }
+func main() { var p=P { x:1 }; var snapshot=copy p; assert(snapshot.before(change(ref p))==1); assert(p.x==9); print("ok") }
 ''', b'ok'))
 
 # Out-of-line bodies implement the original callable, independent of source order.
@@ -305,6 +302,10 @@ NEGATIVE_CASES.extend([
     ('struct-body-parameter-duplicate', 'struct P { func f(value:i32,value:i32); }\nfunc P.f(value:i32,value:i32) {}\nfunc main() {}', 'LYC302'),
     ('struct-body-return-checked', 'struct P { func f()->i32; }\nfunc P.f()->i32 { return true }\nfunc main() {}', 'LYC304'),
 ])
+
+CASES.append(('struct-method-explicit-acquisition-for-default', """struct P { x:i32; func get(self)->i32 { return self.x } }
+func main() { var p=P { x:1 }; assert((ref p).get()==1); print("ok") }
+""", b"ok"))
 
 if __name__ == '__main__':
     sys.exit(main(CASES, NEGATIVE_CASES, 'struct-value'))

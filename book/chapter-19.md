@@ -102,9 +102,9 @@ Other library packages are not automatically unqualified.
 ## Keep the representation in the library
 
 Implement ordinary struct methods: static factories `Status.ok()` and
-`Status.error(code, message)`, and value-receiver queries `status.is_ok()`,
+`Status.error(code, message)`, and mutable-borrow receiver queries `status.is_ok()`,
 `status.code()`, and `status.message()`. Reuse Chapter 10's methods; no new
-object identity, implicit writable borrow, or runtime dispatch is involved.
+object identity or runtime dispatch is involved.
 The error factory accepts a fixed non-OK `StatusCode` and a message. It rejects
 `StatusCode.Ok` rather than manufacture an error that means success. Return
 messages by ordinary value so a caller changing its copy cannot mutate stored
@@ -117,7 +117,7 @@ type name. AoS uses the existing pointer representation, and runtime-debug keeps
 its diagnostic identities and nonzero null sentinel. A four-byte SoA result is
 not a claim that all modes use four bytes or that every `Result<T>` does.
 
-The ordinary value-receiver `is_ok()` method may perform copies and drops. Do not
+The ordinary `is_ok()` method uses the normal call and receiver-lifetime machinery. Do not
 turn the compact layout result into a zero-overhead claim. Lower `?` to direct
 handle or tag tests, without calling that method or dereferencing error details
 to determine success.
@@ -272,7 +272,7 @@ error interpreter. Implement these pieces together:
 2. Supply the ordinary error library, admit unit enum payloads, recognize its
    canonical types, and validate the concrete layouts the compiler consumes.
    Expose `Status.ok()` and `Status.error(code, message)` as static factories,
-   with value-receiver `is_ok()`, `code()`, and `message()` queries. Preserve
+   with mutable-borrow receiver `is_ok()`, `code()`, and `message()` queries. Preserve
    package-qualified calls such as `std.Status.ok()` and composed calls such as
    `(Status.ok()).is_ok()`. Static type namespaces have no runtime receiver, but
    their method result types must remain available to enclosing expressions.

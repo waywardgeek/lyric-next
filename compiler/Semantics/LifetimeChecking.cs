@@ -2221,8 +2221,15 @@ internal sealed partial class Compilation
                             {
                                 reference = reference.ChildAt(0);
                             }
-                            int selected = Select(reference.ChildAt(0));
+                            bool explicitReceiver = reference.Kind == SyntaxKind.Unary
+                                && Text(reference) is "ref" or "const";
+                            int selected = explicitReceiver
+                                ? Select(reference.ChildAt(0)) : ObserveArray(receiver);
                             arguments.Add((receiver, selected));
+                            if (!target.IsForeignFunction() && selected >= 0)
+                            {
+                                callBorrowedStorage.Add(selected);
+                            }
                         }
                         else
                         {
