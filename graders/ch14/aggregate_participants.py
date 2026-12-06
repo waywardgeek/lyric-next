@@ -95,7 +95,7 @@ field_source = field_source.replace("        first: C?",
 # The temporary aggregate restriction must not be the diagnostic hiding an
 # unrelated element-type error. This is compile-only, not a lifetime experiment.
 NEGATIVE_CASES = [
-    ("class-handle-array-field-still-unsupported", field_source, "LYC306"),
+    ("managed-handle-array-owning-replacement", field_source, "LYC308"),
     ("participant-tuple-wrong-element-type", helper('''
         let saved:(C,i32)=(self.first!, true)
         self.remove(saved.0)'''), "LYC304"),

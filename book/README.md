@@ -47,6 +47,7 @@ Chapter 25 contract above, state the current behavior and executable checks.
 
 ## Current drafts
 
+- [Chapter 30 — Structural Relationship Library](chapter-30.md): five maintained relationship structures, dense ArrayList swap removal, and distinct buffer-allocation and membership ownership.
 - [Chapter 29 — Generic Classes and Structs](chapter-29.md): canonical nominal specialization, merged class contributions, concrete member discovery, and unchanged ownership semantics.
 
 - [Chapter 27 — Optimization, execution contracts, and exact numerical primitives](chapter-27.md): accepted by Bill and committed as `3a9fd4a`; the measured Ryu follow-up is committed as `a7d0e56`. No new independent reviews or reconstruction trial were run.

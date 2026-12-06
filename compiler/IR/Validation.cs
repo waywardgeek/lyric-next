@@ -72,7 +72,7 @@ internal sealed partial class IrProgram
             bool countedMembership = function.Kind == IrFunctionKind.Source
                 && designation != RelationshipOperation.None
                 && declaredOperation!.ContributingParticipant!.Instantiation!.Policy == RelationshipPolicy.Refs
-                && declaredOperation.FunctionScope!.ParameterCount() == 2
+                && declaredOperation.FunctionScope!.ParameterCount() >= 2
                 && declaredOperation.FunctionScope.ParameterAt(1).Type!.Class!.IsCountedClass();
             int retains = 0;
             int releases = 0;
@@ -566,7 +566,7 @@ internal sealed partial class IrProgram
                         && operation!.RelationshipOperationKind() == expectedOperation,
                         "membership accounting requires its designated refs operation");
                     SemanticScope? signature = operation!.FunctionScope;
-                    Require(signature?.ParameterCount() == 2, "membership accounting signature");
+                    Require(signature?.ParameterCount() >= 2, "membership accounting signature");
                     SemanticSymbol child = signature!.ParameterAt(1);
                     IrNode holder = node.OperandAt(0).Definition!;
                     Require(holder.Kind == IrKind.Local && holder.Symbol == child

@@ -478,11 +478,11 @@ internal sealed partial class Compilation
                     }
                 }
                 if (instance.Template!.ParticipantRoleAt(endpoint.Position) != ParticipantRole.Parent
-                    || scope.ParameterCount() != 2
+                    || scope.ParameterCount() < 2
                     || function.Type != analysis.ScalarType(ScalarKind.Unit))
                 {
                     Fail(declaration, "LYC304",
-                        "A relationship operation must take parent self and one child, and return unit.");
+                        "A relationship operation must take parent self followed by its child, optionally trailing arguments, and return unit.");
                 }
                 SemanticSymbol receiver = scope.ParameterAt(0);
                 SemanticSymbol childParameter = scope.ParameterAt(1);
@@ -1395,11 +1395,19 @@ internal sealed partial class Compilation
                 {
                     foreach (SemanticSymbol field in function.Scope!.Class!.MemberScope!.Fields())
                     {
-                        // Allocation installs null even in reused slots. Only
-                        // nullable managed links acquire source initialization;
-                        // a nonnullable cleanup sentinel is not a language value.
-                        if (field.IsManagedLink() && field.Type!.Kind == SemanticTypeKind.Nullable)
+                        // Allocation installs the supported bookkeeping defaults:
+                        // null links, zero scalars, and empty managed buffers.
+                        // Nonnullable handle sentinels are not language values;
+                        // ordinary class fields still require initialization.
+                        if ((field.IsManagedLink() && field.Type!.Kind == SemanticTypeKind.Nullable)
+                            || (field.ContributingParticipant?.Instantiation is MultiClassInstantiation relationship
+                                && (field.Type?.IsParticipantHandleArray(relationship) == true
+                                    || (relationship.Policy != RelationshipPolicy.None
+                                        && field.Type?.Kind == SemanticTypeKind.Scalar))))
                         {
+                            // Relationship bookkeeping starts detached/defaulted.
+                            // Allocation explicitly installs these empty values;
+                            // ordinary class fields still require initialization.
                             MarkAssigned(field);
                         }
                     }
@@ -1493,6 +1501,44 @@ internal sealed partial class Compilation
             foreach (SemanticSymbol owner in classes)
             {
                 ValidateClassStorage(owner);
+            }
+
+            // Managed buffers own their allocation, but their slots are borrowed
+            // membership links. Ordinary array aliases/copies cannot preserve that
+            // policy. Validate resolved uses after body discovery, including generic
+            // bodies, rather than trusting a built-in's spelling during parsing.
+            void ValidateParticipantBufferUses(SyntaxNode node, SyntaxNode? parent, SyntaxNode? grandparent)
+            {
+                SemanticSymbol? field = node.Fact?.Symbol;
+                if (node.Kind == SyntaxKind.Member
+                    && field?.ContributingParticipant?.Instantiation is MultiClassInstantiation relationship
+                    && field.Type?.IsParticipantHandleArray(relationship) == true)
+                {
+                    bool directIndex = parent?.Kind == SyntaxKind.Index
+                        && ReferenceEquals(parent.ChildAt(0), node);
+                    bool length = parent?.Kind == SyntaxKind.Call
+                        && parent.ChildCount() == 2
+                        && ReferenceEquals(parent.ChildAt(1), node)
+                        && parent.Fact?.Symbol?.Builtin == BuiltinKind.Length;
+                    bool storageOperation = parent?.Kind == SyntaxKind.Member
+                        && ReferenceEquals(parent.ChildAt(0), node)
+                        && grandparent?.Kind == SyntaxKind.Call
+                        && ReferenceEquals(grandparent.ChildAt(0), parent)
+                        && grandparent.Fact?.ArrayOperation is ArrayOperation.Resize
+                            or ArrayOperation.Reserve or ArrayOperation.Truncate;
+                    if (!directIndex && !length && !storageOperation)
+                    {
+                        Fail(node, "LYC308", "A managed participant buffer requires direct indexing, length, or storage operations; ordinary array aliases and values are not permitted.");
+                    }
+                }
+                for (int index = 0; index < node.ChildCount(); index++)
+                {
+                    ValidateParticipantBufferUses(node.ChildAt(index)!, node, parent);
+                }
+            }
+            foreach (SyntaxNode body in bodies.Values)
+            {
+                ValidateParticipantBufferUses(body, null, null);
             }
 
             CheckLifetimeEffects(analysis, bodies);
@@ -2872,7 +2918,6 @@ internal sealed partial class Compilation
             // Empty explicit bindings may select a relationship policy. Adapter
             // bodies remain unsupported; never silently discard an impl member.
             if (implementation.ChildCount() is not (2 or 3)
-                || implementation.ChildAt(0).Kind != SyntaxKind.Name
                 || implementation.ChildAt(1).Kind != SyntaxKind.TypeArguments
                 || (implementation.ChildCount() == 3
                     && implementation.ChildAt(2).Kind != SyntaxKind.RelationKind))
@@ -2881,7 +2926,12 @@ internal sealed partial class Compilation
             }
             SyntaxNode name = implementation.ChildAt(0);
             SemanticScope declarationScope = implementation.Source!.Package!.Scope!;
-            SemanticSymbol? template = declarationScope.LookupVisible(Text(name), name.Source);
+            // Qualified library relationships obey the same availability/privacy
+            // rules as other package-qualified declarations. Keep local lookup
+            // unchanged and retain the resolved interface's canonical identity.
+            SemanticSymbol? template = name.Kind == SyntaxKind.Name
+                ? declarationScope.LookupVisible(Text(name), name.Source)
+                : ResolveQualifiedDeclaration(name, declarationScope, out _);
             if (template?.Kind != SymbolKind.Interface)
             {
                 Fail(name, "LYC301", $"Unknown multi-class interface '{Text(name)}'.");
@@ -3052,7 +3102,8 @@ internal sealed partial class Compilation
                                     Unsupported(member);
                                 }
                                 SemanticType fieldType = ReadType(member.ChildAt(0), annotations);
-                                if ((fieldType.Class is not null && fieldType.ArrayDepth > 0)
+                                if ((fieldType.Class is not null && fieldType.ArrayDepth > 0
+                                        && !fieldType.IsParticipantHandleArray(instance))
                                     || fieldType == analysis.ScalarType(ScalarKind.Unit))
                                 {
                                     Unsupported(member);
@@ -3970,6 +4021,11 @@ internal sealed partial class Compilation
                     Unsupported(node);
                 }
                 SemanticSymbol field = CheckField(target, scope, false);
+                if (field.ContributingParticipant?.Instantiation is MultiClassInstantiation relationship
+                    && field.Type?.IsParticipantHandleArray(relationship) == true)
+                {
+                    Fail(target, "LYC308", "A managed participant buffer cannot be replaced by an owning array value.");
+                }
                 if (NativeStorageIndex(target) is null)
                 {
                     _ = WritableRoot(target, scope);

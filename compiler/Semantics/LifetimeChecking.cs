@@ -1926,8 +1926,25 @@ internal sealed partial class Compilation
             {
                 receiver = receiver.ChildAt(0);
             }
+            // Nullable unwrap preserves a borrowed participant handle in IR;
+            // it does not retain an owning temporary. Scheduling cleanup here
+            // would invent a possible finalizer during relationship prepare.
+            // Keep this tied to the same semantic predicate used by lowering:
+            // arbitrary computed receivers (including calls) still own cleanup.
+            SyntaxNode source = receiver;
+            while (source.Kind == SyntaxKind.Group
+                || (source.Kind == SyntaxKind.Postfix && Text(source) == "!"))
+            {
+                source = source.ChildAt(0);
+            }
+            if (source.Kind == SyntaxKind.Name
+                && source.Fact?.Symbol is SemanticSymbol parameter
+                && function.BorrowsParticipantParameter(parameter))
+            {
+                return;
+            }
             // Both field reads and field destinations borrow named storage.
-            // A computed receiver instead owns a temporary through the scope.
+            // Other computed receivers own a temporary through the scope.
             if (receiver.Kind != SyntaxKind.Name
                 && receiver.Fact!.Type.Class is SemanticSymbol owner
                 && owner.IsCountedClass())

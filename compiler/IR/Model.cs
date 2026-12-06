@@ -651,6 +651,23 @@ internal sealed partial class IrNode
             }
             current = origin;
         }
+        // A selected relationship slot is a borrowed link. Its array still owns
+        // its buffer; designated add/remove operations own membership accounting.
+        if (current.Kind == IrKind.SelectIndex && current.OperandCount() > 0)
+        {
+            IrNode? array = current.OperandAt(0).Definition;
+            while (array is not null && array.Kind is IrKind.Borrow or IrKind.AddressOf
+                && array.OperandCount() == 1)
+            {
+                array = array.OperandAt(0).Definition;
+            }
+            if (array?.Symbol is SemanticSymbol arrayField
+                && arrayField.ContributingParticipant?.Instantiation is MultiClassInstantiation relationship
+                && arrayField.Type?.IsParticipantHandleArray(relationship) == true)
+            {
+                return true;
+            }
+        }
         if (current.Kind == IrKind.Local
             && current.Function?.Declaration?.BorrowsParticipantLocal(current.Symbol) == true)
         {

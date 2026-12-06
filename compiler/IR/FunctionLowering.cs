@@ -981,15 +981,21 @@ internal sealed partial class Compilation
                         });
                         return;
                     case SyntaxKind.Index:
-                        if (fact.Type.Kind == SemanticTypeKind.Scalar
+                        if ((fact.Type.Kind == SemanticTypeKind.Scalar
                             && fact.Type.ArrayDepth == 0
                             && node.ChildAt(0).Fact!.Type.Kind != SemanticTypeKind.NativePointer)
+                            || (node.ChildAt(0).Fact?.Symbol is SemanticSymbol arrayField
+                                && arrayField.ContributingParticipant?.Instantiation is MultiClassInstantiation relationship
+                                && arrayField.Type?.IsParticipantHandleArray(relationship) == true))
                         {
                             // Reading one scalar needs the selected storage, not an
                             // independently owned snapshot of the entire container.
                             SelectStorage(node, region, loop, selected =>
                             {
-                                IrNode value = Add(region, ReadKind(fact.Type),
+                                IrKind readKind = selected.IsManagedHandleStorage()
+                                    ? IrKind.Load
+                                    : ReadKind(fact.Type);
+                                IrNode value = Add(region, readKind,
                                     node, fact.Type, IrResult.Value);
                                 Input(value, selected);
                                 done(value);

@@ -36,6 +36,9 @@ internal enum SemanticTypeKind
 // Payloads never change while live; removal clears relationships during teardown.
 internal sealed partial class SemanticType
 {
+    // Direct participant-handle buffers own storage, not individual memberships.
+    internal partial bool IsParticipantHandleArray(MultiClassInstantiation relationship);
+
     internal SemanticAnalysis? Analysis;
     // Native pointers also use this slot, without owning foreign resources.
     internal SemanticType? Element;
