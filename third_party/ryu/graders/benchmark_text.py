@@ -26,8 +26,15 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--repeats', type=int, default=16)
     parser.add_argument('--samples', type=int, default=5)
+    parser.add_argument('--unsafe', action='store_true')
+    parser.add_argument('--optimization', type=int, choices=range(4), default=2)
+    parser.add_argument('--seed', type=int, default=20261205)
+    parser.add_argument('--artifacts', type=Path)
     args = parser.parse_args()
     assert args.repeats > 0 and args.samples >= 3
+    schedule = random.Random(args.seed)
+    if args.artifacts:
+        args.artifacts.mkdir(parents=True, exist_ok=False)
     generator = random.Random(72591)
     rows = []
     for index in range(256):
@@ -39,9 +46,9 @@ def main():
     report = {
         'platform': platform.platform(),
         'cc': run(['cc', '--version']).splitlines()[0],
-        'flags': ['-std=c11', '-O2'],
-        'lyric_flags': ['--emit-c', '-O2'],
-        'mode': 'safe AoS; owned Lyric versus buffered and owned native',
+        'flags': ['-std=c11', f'-O{args.optimization}'],
+        'lyric_flags': ['--emit-c', f'-O{args.optimization}', *(['--unsafe'] if args.unsafe else [])],
+        'mode': ('unsafe' if args.unsafe else 'safe') + ' AoS; owned Lyric versus buffered and owned native',
         'includes': 'conversion, allocation/cleanup where owned, and every-byte checksum',
         'compiler_sha256': hashlib.sha256(args.compiler.read_bytes()).hexdigest(),
         'candidate_hashes': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(args.candidate.glob('*.ly'))},
@@ -69,7 +76,11 @@ def main():
                       '    println(to_string(checksum))', '}']
             program = root / 'main.ly'
             program.write_text('\n'.join(lines) + '\n')
-            (root / 'candidate.c').write_text(run([args.dotnet, str(args.compiler.resolve()), '--emit-c', '-O2', str(program)]))
+            emit_command = [args.dotnet, str(args.compiler.resolve()), '--emit-c', f'-O{args.optimization}']
+            if args.unsafe:
+                emit_command.append('--unsafe')
+            emit_command.append(str(program))
+            (root / 'candidate.c').write_text(run(emit_command))
             executables = {}
             for policy in ['buffered', 'owned']:
                 # 309 integer digits + point + 100 fractional digits + sign/NUL
@@ -97,13 +108,17 @@ def main():
                 (root / f'{policy}.c').write_text(source + '\n')
             for label, filename in [('lyric', 'candidate.c'), ('buffered', 'buffered.c'), ('owned', 'owned.c')]:
                 executable = root / label
-                run(['cc', '-std=c11', '-O2', '-I', str(root), str(root / filename), str(root / 'timer.c'), '-lm', '-o', str(executable)])
+                run(['cc', '-std=c11', f'-O{args.optimization}', '-I', str(root), str(root / filename), str(root / 'timer.c'), '-lm', '-o', str(executable)])
                 executables[label] = executable
             observations = {label: [] for label in executables}
             checksum = None
             labels = list(executables)
+            orders = []
             for iteration in range(args.samples + 1):
-                order = labels[iteration % 3:] + labels[:iteration % 3]
+                order = labels.copy()
+                schedule.shuffle(order)
+                if iteration:
+                    orders.append(order.copy())
                 for label in order:
                     output = run([str(executables[label])]).splitlines()
                     assert len(output) == 2, output
@@ -116,11 +131,18 @@ def main():
                         observations[label].append(elapsed)
             medians = {label: statistics.median(values) for label, values in observations.items()}
             report['results'][mode] = {
+                'sample_orders': orders,
                 'nanoseconds': observations, 'median_nanoseconds': medians, 'checksum': checksum,
                 'lyric_over_native_buffered': medians['lyric'] / medians['buffered'],
                 'lyric_over_native_owned': medians['lyric'] / medians['owned'],
             }
             print(mode, report['results'][mode], flush=True)
+            if args.artifacts:
+                shutil.copytree(root, args.artifacts / mode)
+    report['unsafe'] = args.unsafe
+    report['lyric_optimization'] = f'O{args.optimization}'
+    report['c_optimization'] = f'O{args.optimization}'
+    report['seed'] = args.seed
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + '\n')
     print('Saved measured result:', args.output)

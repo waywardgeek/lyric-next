@@ -40,7 +40,7 @@ From the repository root, supply the candidate source directory and its compatib
 
 ```sh
 : "${DOTNET:?Set DOTNET to the absolute dotnet executable}"
-: "${COMPILER:?Set COMPILER to the absolute compatible Lyric.dll}"
+: "${COMPILER:?Set COMPILER to the absolute compatible lyric.dll}"
 : "${CANDIDATE:?Set CANDIDATE to the candidate Ryu src directory}"
 python3 third_party/ryu/graders/shortest_text.py --candidate "$CANDIDATE" --dotnet "$DOTNET" --compiler "$COMPILER"
 python3 third_party/ryu/graders/shortest_text.py --candidate "$CANDIDATE" --dotnet "$DOTNET" --compiler "$COMPILER" --soa

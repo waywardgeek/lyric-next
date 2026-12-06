@@ -102,7 +102,7 @@ containing `third_party/ryu`). Supply your own candidate module, not the referen
 ```sh
 : "${CANDIDATE:?Set CANDIDATE to your module directory}"
 : "${DOTNET:?Set DOTNET to the .NET executable}"
-: "${COMPILER:?Set COMPILER to Lyric.dll}"
+: "${COMPILER:?Set COMPILER to lyric.dll}"
 : "${RECEIPTS:?Set RECEIPTS to a new directory}"
 python3 third_party/ryu/graders/run_all.py \
   --candidate "$CANDIDATE" --dotnet "$DOTNET" \
@@ -111,7 +111,11 @@ python3 third_party/ryu/graders/run_all.py \
 
 The runner makes a disposable candidate copy, serializes all suites, preserves
 merged logs and exact exit codes, and verifies source/grader/compiler hashes.
-Success requires all 53 checks, final exit zero, and `complete: true` in the manifest.
+Numerical success requires all 53 checks, final exit zero, and `complete: true`
+in the manifest. Final acceptance additionally requires Chapter 6's performance
+protocol: Debug and Release numerical receipts, then matched unsafe/O3 measurements
+with all four workload medians at most 1.10 times the corresponding upstream
+median. Numerical correctness comes first; a timing checksum is not its substitute.
 A partially completed directory is evidence, not completion; use a new receipt
 location after an authorized correction. Do not rerun a healthy live campaign.
 
@@ -120,11 +124,13 @@ status. Refusals require the published error code/message/location and permit on
 recognized stack-frame continuation lines. Read each grader for the exact contract;
 there is no whitespace or numeric-tolerance blanket normalization.
 
-The frozen development compiler's two observed limitations matter: contextual byte
-literals failed in one renderer call, so typed ASCII constants are used; repeated
-`len` observations copied some array values, so measured hot loops track local
-construction counts. Preserve value semantics; do not replace the compiler or use
-unchecked mode to conceal either issue. Chapter 6 explains the evidence.
+The original reconstruction used an older frozen compiler: contextual byte
+literals failed in one renderer call, and repeated `len` observations copied some
+array values. Those are historical observations, not current Chapter 27 compiler
+requirements. Typed ASCII constants remain clear; the current workspace cursor
+tracks completed output within initialized storage, not a workaround for copying
+on `len`. Chapter 6 separates that history from the current unsafe/O3 performance
+protocol. Unsafe timing never substitutes for the required numerical checks.
 
 ## Take it for a Spin
 

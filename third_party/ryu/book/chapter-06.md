@@ -4,8 +4,10 @@
 
 The conversion core returns scalar decimal parts and allocates nothing in the
 measured paths. Rendering returns independent owned bytes and does allocate. The
-current port is slower than optimized native Ryu on the measured host. Correctness,
-ownership, and speed are three separate claims; measure each with the real code.
+required performance boundary is elapsed time within 10% of native Ryu on four
+defined workloads under matched unsafe/O3 builds. Correctness, ownership, and speed
+are separate claims; measure each with the real code. Historical timings do not
+establish whether a new candidate meets that boundary.
 
 ## Deliver one ordinary module
 
@@ -39,7 +41,7 @@ This is not process RSS, libc/OS memory, static table size, or general leak dete
 A no-allocation core case and owned-output controls prevent an always-zero observer
 from manufacturing success.
 
-The recorded four-layout observations were:
+The original pre-workspace four-layout observations were:
 
 - numerical core: zero generated allocations and frees;
 - smallest-subnormal shortest text: 4 allocations, all released, peak 18 requested bytes;
@@ -52,7 +54,7 @@ contract is no allocation for the numerical core and actual allocation plus comp
 cleanup for the tested owned-result paths. Changing a count requires investigation,
 not automatically changing a valid test or claiming a leak.
 
-### The copy that output tests could not detect
+### Historical lesson: the copy that output tests could not detect
 
 The first scientific observation made 1,257 allocations; general made 1,269. All
 were released and outputs were correct. Explicit element borrows were already in
@@ -60,7 +62,7 @@ place, but emitted C showed `ly_array_copy` immediately before some repeated
 `len(digits)` observations. The frozen compiler did not honor the coding sheet's
 broader no-copy expectation in these contexts.
 
-We did not change the compiler. Scientific construction already knows how many
+At that historical boundary we did not change the compiler. Scientific construction already knows how many
 bytes each block appends, so a local `collected` counter tracks that algorithm's
 progress. It is updated at every append/truncate; one length observation remains
 where rounding can grow the buffer. General formatting caches its immutable input
@@ -71,72 +73,69 @@ scientific fell to 4 allocations and general to 7. Return-value copies remain.
 The lesson is to inspect emitted code and measure ownership. Neither a read-only
 borrow annotation nor correct text proves an operation is allocation-free.
 
-## Time separate workloads
+## Current reference measurement
 
-`benchmark_core.py` compares scalar shortest conversion for identical finite encoded
-inputs. Each implementation returns decimal parts consumed by a matching checksum.
-A monotonic native clock surrounds only the conversion loop. Compilation, process
-startup, and final printing are excluded. One warmup precedes five samples; execution
-order rotates. Both sides use C11 `-O2`, but native Ryu can use its architecture's
-optimized arithmetic while Lyric uses the port's portable limb implementation.
+The first public gate run after workspace adoption passed: binary32 shortest core
+0.835× native elapsed time, binary64 shortest core 0.970×, owned fixed formatting
+1.081×, and owned scientific formatting 0.990×. Each variant had one warmup and
+nine randomized measured samples, with 2,000 repetitions per input. Both compilation
+stages used unsafe/O3 for Lyric, and native C used O3. Core median milliseconds
+were 14.523 versus 17.389 (binary32), and 19.214 versus 19.815 (binary64). Owned
+formatting medians were 54.159 versus 50.108 (fixed), and 25.087 versus 25.341
+(scientific). All timed checksums matched; full numerical campaigns separately
+passed 53 checks in each of Debug and Release, covering all four layouts.
 
-The recorded safe core median times were about 1.96× native for binary32 and 2.43×
-for binary64. A separately labeled unchecked diagnostic did not materially close
-those gaps. That does not prove a single cause, authorize unsafe production, or
-establish that compiler checks are free in every workload.
+These are measurements of this reference on this host, not student receipts or
+universal performance promises. Fixed formatting has only a modest margin under
+the threshold. Retain raw samples and report a failing future run honestly rather
+than rerunning until it passes. The following protocol, not these historical
+numbers, determines acceptance of a new candidate.
 
-`benchmark_text.py` separately compares fixed/scientific output with both native
-reusable buffers and native owned-result APIs. All sides consume every output byte
-in the same checksum; cleanup is inside the timed loop for owned outputs. General
-notation and shortest spelling differ from native interfaces, so no false direct
-comparison is supplied for those APIs.
+## Required performance acceptance
 
-The longer sample used 256 finite encodings, precisions 0/2/6/17/50/100, 1,024
-repetitions, and five measured samples. Lyric fixed took about 2.89× native owned
-and 3.30× native buffered time. Scientific took about 3.71× owned and 5.24× buffered
-time. Checksums matched. These are host/workload observations, not universal ratios,
-and include output consumption. JSON records retain source/compiler/upstream hashes,
-toolchain, exact timings, and checksums. No speed win was achieved. The recorded
-timings precede the declaration-only Common refactor and subsequent token-preserving
-readability cleanup; they are historical measurements of their recorded source
-hashes, not freshly timed results for every later textual revision.
+The current reconstruction must take no more than **1.10 times upstream elapsed time** on each of four workloads: binary32 shortest numerical conversion, binary64 shortest numerical conversion, owned fixed formatting, and owned scientific formatting. Both Lyric and generated C use unsafe/O3 without debug instrumentation; upstream C uses O3. Unsafe trusts valid-input preconditions, so numerical correctness is checked separately before timing. This is a workload-specific engineering target, not a promise for every platform or input distribution.
 
-## Exercises and reproduction
+Core conversion excludes strings and allocation. Complete formatting includes owned result allocation and cleanup on **both** sides. The buffered native API remains an informative control, not the acceptance denominator. All results are consumed through checksums, but a checksum cannot establish shortestness, tie handling, or precision rounding.
 
-Run all retained checks through this chapter using Chapter 0's exact command. Do
-not substitute a benchmark for numerical grading. Run the allocation checker alone
-when investigating ownership:
+From the repository root, use an installed offline .NET 10 SDK and the freshly built compiler DLLs. First run `run_all.py` for Debug and Release against the same final library and graders. Each run currently comprises 53 checks: one table-bounds check plus 13 suites (including allocation activity) in four layouts. Do not modify compiler, source, or graders while these run. The Release numerical receipt is a mandatory input to timing and must match current candidate, compiler, and grader hashes.
 
-```sh
-python3 third_party/ryu/graders/allocations.py \
-  --candidate "$CANDIDATE" --dotnet "$DOTNET" --compiler "$COMPILER"
+```bash
+# Set these paths for your installation. CANDIDATE is the src directory, not its parent.
+ROOT="$PWD"
+DOTNET=/absolute/path/to/dotnet
+CANDIDATE="$ROOT/third_party/ryu/src"
+UPSTREAM=/absolute/path/to/pinned/ryu/ryu
+EVIDENCE=$(mktemp -d)
+for CONFIG in Debug Release; do
+  DOTNET_GENERATE_ASPNET_CERTIFICATE=false "$DOTNET" build compiler/Lyric.csproj \
+    -c "$CONFIG" --no-restore --nologo --tl:off || exit
+  python3 third_party/ryu/graders/run_all.py \
+    --candidate "$CANDIDATE" \
+    --compiler "$ROOT/compiler/bin/$CONFIG/net10.0/lyric.dll" \
+    --dotnet "$DOTNET" \
+    --receipts "$EVIDENCE/$CONFIG" || exit
+done
+# Stop other CPU-intensive work before this command; it runs benchmarks serially.
+python3 third_party/ryu/graders/performance.py \
+  --candidate "$CANDIDATE" \
+  --compiler "$ROOT/compiler/bin/Release/net10.0/lyric.dll" \
+  --dotnet "$DOTNET" \
+  --upstream "$UPSTREAM" \
+  --numerical-receipts "$EVIDENCE/Release" \
+  --results "$EVIDENCE/performance"
 ```
 
-Repeat with `--soa`, `--debug`, and both for the retained layout matrix. The final
-runner already does that. It requires zero live observed blocks after cleanup.
+`UPSTREAM` contains `d2s.c`, `f2s.c`, `d2fixed.c`, and the matching headers from the pinned revision in `PROVENANCE.md`. Obtain it through the separately approved setup; these commands do not download dependencies. Use the same C compiler and machine for both sides. The tools record compiler version, platform, source hashes, actual flags, and workload definitions. Repository paths contain no implicit installation step.
 
-For a measured comparison, provide a local copy of the pinned upstream `ryu`
-directory containing the source and headers. This command does not fetch it. Keep
-other CPU-intensive campaigns stopped while timing; do not disable host services
-or change system settings without permission. Use fresh output paths:
+The performance tool validates the numerical receipt before creating its results directory. It then runs nine measured samples after warmup, 2,000 repetitions per workload input, using seeded randomized order. It retains raw samples, sample order, generated C, executables, benchmark logs and exit files. `receipt.json` records all four ratios, before/after input hashes, and the final pass decision. A ratio is the median Lyric time divided by median native time, not an average of per-sample ratios. Exit zero requires every ratio to be positive and at most 1.10, matching checksums, and unchanged inputs. A failed threshold remains a failed result: investigate interference or generated code rather than silently retry until one run passes.
 
-```sh
-: "${UPSTREAM:?Set UPSTREAM to the pinned upstream ryu directory}"
-: "${MEASUREMENTS:?Set MEASUREMENTS to an output directory}"
-mkdir -p "$MEASUREMENTS"
-python3 third_party/ryu/graders/benchmark_core.py \
-  --candidate "$CANDIDATE" --dotnet "$DOTNET" --compiler "$COMPILER" \
-  --upstream "$UPSTREAM" --output "$MEASUREMENTS/core.json"
-python3 third_party/ryu/graders/benchmark_text.py \
-  --candidate "$CANDIDATE" --dotnet "$DOTNET" --compiler "$COMPILER" \
-  --upstream "$UPSTREAM" --repeats 1024 --output "$MEASUREMENTS/text.json"
-```
+Keep the evidence directory until review is complete. It is disposable measurement output, not installed state; remove that exact directory only when its receipts are no longer needed. A clean correctness receipt, a passing timing gate, and human acceptance are three different boundaries.
 
-Record results even when slower. Matching checksums are necessary but not a
-replacement for the independent exact numerical suites. The unchecked diagnostic
-is optional investigation, never a completion requirement. A missing upstream
-checkout blocks comparison, not ordinary library use; report it rather than fetch
-or substitute a different revision silently.
+## Optional diagnostic comparisons
+
+`benchmark_core.py` and `benchmark_text.py` also run independently. Their defaults remain safe/O2; pass `--unsafe --optimization 3` explicitly for the acceptance mode. `--samples`, `--repeats`, and `--seed` support controlled investigations; `--artifacts` retains generated programs in a new directory. These standalone commands report measurements but do not enforce the acceptance threshold or substitute for the correctness prerequisite. `--unsafe-diagnostic` remains a compatibility alias in the core tool.
+
+The older Chapter 23 and intermediate Chapter 27 measurements in development records describe their own compiler, source, and workload snapshots. Do not mix their ratios with current same-run controls or imply the current gate has passed merely because an isolated candidate passed earlier. Allocation activity likewise measures generated allocation calls and requested live bytes, not process-wide memory or universal absence of leaks.
 
 ## Take it for a Spin
 

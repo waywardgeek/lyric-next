@@ -96,10 +96,14 @@ checked result conversion with modular narrowing: those would hide broken caller
 contracts rather than preserve the mathematical operation.
 
 The result-fit precondition is checked by the final conversion. It is a distinct
-failure from a bad input bound. On the current compiler, bad input assertions
+failure from a bad input bound. In safe execution on the current compiler, bad input assertions
 report located `LYR010`, while an out-of-range result reports located `LYR005`.
 Both terminate with exit code 1 and no successful result. These are programming
-errors, not recoverable `Status` values. No allocation or cleanup API is needed.
+errors, not recoverable `Status` values. Unsafe execution retains these input
+preconditions but omits their dynamic enforcement, including assertion operand
+evaluation. Execute invalid-domain diagnostic tests only in safe mode; valid
+unsafe tests must observe their results outside assertions. No allocation or
+cleanup API is needed.
 
 ## Exact divisibility
 
@@ -208,7 +212,7 @@ or unrelated diagnostic is not an expected rejection. Optional stack-frame lines
 are accepted only in the compiler's explicit `  in "function"` form.
 
 From the library root (`third_party/ryu` in the compiler checkout), supply a
-compiler with the Chapter 23 prerequisite behavior and its adjacent standard
+compiler with the Chapter 27 prerequisite behavior and its adjacent standard
 library. Native compilation also requires a working C compiler. This command
 builds and executes disposable local programs, with no network or installation:
 

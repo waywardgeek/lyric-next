@@ -38,13 +38,19 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--repeats', type=int, default=128)
     parser.add_argument('--samples', type=int, default=5)
-    parser.add_argument('--unsafe-diagnostic', action='store_true', help='diagnostic only: generated numeric checks disabled')
+    parser.add_argument('--unsafe', '--unsafe-diagnostic', dest='unsafe', action='store_true')
+    parser.add_argument('--optimization', type=int, choices=range(4), default=2)
+    parser.add_argument('--seed', type=int, default=20261205)
+    parser.add_argument('--artifacts', type=Path)
     args = parser.parse_args()
     assert args.repeats > 0 and args.samples >= 3
+    schedule = random.Random(args.seed)
+    if args.artifacts:
+        args.artifacts.mkdir(parents=True, exist_ok=False)
     report = dict(platform=platform.platform(), machine=platform.machine(),
                   compiler_sha256=hashlib.sha256(args.compiler.read_bytes()).hexdigest(),
-                  cc=run(['cc', '--version']).splitlines()[0], c_flags=['-std=c11', '-O2'], lyric_flags=['-O2'],
-                  lyric_mode=('unsafe diagnostic AoS' if args.unsafe_diagnostic else 'safe AoS; no compiler changes'), repetitions=args.repeats,
+                  cc=run(['cc', '--version']).splitlines()[0], c_flags=['-std=c11', f'-O{args.optimization}'], lyric_flags=['--emit-c', f'-O{args.optimization}', *(['--unsafe'] if args.unsafe else [])],
+                  lyric_mode=('unsafe AoS' if args.unsafe else 'safe AoS'), repetitions=args.repeats,
                   inputs=2048, samples=args.samples, widths={},
                   candidate_hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(args.candidate.glob('*.ly'))},
                   upstream_hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(args.upstream.glob('*')) if p.is_file()})
@@ -81,7 +87,7 @@ def main():
                       '    println(to_string(checksum))', '}']
             program = root / 'main.ly'
             program.write_text('\n'.join(lyric) + '\n')
-            emitted = run([args.dotnet, str(args.compiler.resolve()), '--emit-c', '-O2'] + (['--unsafe'] if args.unsafe_diagnostic else []) + [str(program)])
+            emitted = run([args.dotnet, str(args.compiler.resolve()), '--emit-c', f'-O{args.optimization}'] + (['--unsafe'] if args.unsafe else []) + [str(program)])
             (root / 'candidate.c').write_text(emitted)
             native = ['#include <stdio.h>', '#include <inttypes.h>', f'#include "ryu/{source_file}"',
                       'extern uint64_t bench_nanoseconds(void);',
@@ -98,14 +104,19 @@ def main():
             executables = {}
             for label, c_file in [('lyric', 'candidate.c'), ('native', 'native.c')]:
                 executable = root / label
-                run(['cc', '-std=c11', '-O2', '-I', str(root), str(root / c_file), str(root / 'timer.c'), '-lm', '-o', str(executable)])
+                run(['cc', '-std=c11', f'-O{args.optimization}', '-I', str(root), str(root / c_file), str(root / 'timer.c'), '-lm', '-o', str(executable)])
                 executables[label] = executable
             values = dict(lyric=[], native=[])
+            orders = []
             checksum = None
-            # Warm each executable once; alternate measured order to reduce
+            # Warm each executable once; randomize measured order to reduce
             # systematic drift. No timer or speed result is a correctness test.
             for iteration in range(args.samples + 1):
-                for label in (['lyric', 'native'] if iteration % 2 == 0 else ['native', 'lyric']):
+                order = ['lyric', 'native']
+                schedule.shuffle(order)
+                if iteration:
+                    orders.append(order.copy())
+                for label in order:
                     lines = run([str(executables[label])]).splitlines()
                     assert len(lines) == 2
                     elapsed, observed = map(int, lines)
@@ -118,8 +129,15 @@ def main():
             medians = {label:statistics.median(items) for label,items in values.items()}
             entry = dict(nanoseconds=values, median_nanoseconds=medians,
                          lyric_over_native=medians['lyric']/medians['native'], checksum=checksum)
+            entry['sample_orders'] = orders
             report['widths'][str(width)] = entry
+            if args.artifacts:
+                shutil.copytree(root, args.artifacts / f'f{width}')
             print(f'{width}-bit: Lyric/native median ratio {entry["lyric_over_native"]:.3f}; matching checksum {checksum}', flush=True)
+    report['unsafe'] = args.unsafe
+    report['lyric_optimization'] = f'O{args.optimization}'
+    report['c_optimization'] = f'O{args.optimization}'
+    report['seed'] = args.seed
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + '\n')
     print('Saved measured result:', args.output)

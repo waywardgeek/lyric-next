@@ -142,11 +142,11 @@ results, not just round trips. The numerical domain check
 index47 cannot be reached in the upstream branch structure. This latter script
 does not run a candidate; the retained scaling suite separately checks the implemented guard.
 
-From the repository root, using the Chapter23 compiler with its adjacent library:
+From the repository root, using the Chapter27 compiler with its adjacent library:
 
 ```sh
 : "${DOTNET:?Set DOTNET to the absolute dotnet executable}"
-: "${COMPILER:?Set COMPILER to the absolute Chapter23 Lyric.dll}"
+: "${COMPILER:?Set COMPILER to the absolute Chapter27 lyric.dll}"
 : "${CANDIDATE:?Set CANDIDATE to the candidate Ryu src directory}"
 python3 third_party/ryu/graders/f32_table_bounds.py
 python3 third_party/ryu/graders/f32_interval.py --candidate "$CANDIDATE" --dotnet "$DOTNET" --compiler "$COMPILER"

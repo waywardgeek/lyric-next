@@ -28,11 +28,13 @@ result record.
 
 ## TL;DR
 
-Binary64 needs wider intermediate products than Lyric's largest scalar integer. Build those products from 32-bit limbs, check them against Python's arbitrary-precision multiplication, and only then use them to scale binary64 rounding intervals. Wide multiplication, tables, and finite nonzero binary64 shortest conversion are independently sampled numerically here. Consumer rendering is taught in Chapter 4 and measured separately in Chapter 6.
+Binary64 needs wider intermediate products than Lyric's largest scalar integer. Use the exact full-width multiplication builtin, check its results against Python's arbitrary-precision multiplication, and only then use them to scale binary64 rounding intervals. Wide multiplication, tables, and finite nonzero binary64 shortest conversion are independently sampled numerically here. Consumer rendering is taught in Chapter 4 and measured separately in Chapter 6.
 
 ## Multiply without an imaginary u128
 
-The public building-block operation `multiply_wide(left: u64, right: u64) -> WideProduct` accepts the entire unsigned input domain. Split each operand into its low and high 32-bit limbs, widened to `u64` before multiplication. Four partial products suffice. Each fits because `(2^32 - 1)^2 < 2^64`.
+The public library operation `multiply_wide(left: u64, right: u64) -> WideProduct` accepts the entire unsigned input domain. Implement it with the Chapter 27 builtin `mul_wide_u64(left, right)`, which returns `(low, high)` in that order. Destructure the tuple and return `WideProduct { low: low, high: high }`. The mathematical product is `low + high × 2^64`. Arguments are evaluated exactly once in source order; the operation allocates nothing, cannot overflow, and has the same result in safe and unsafe execution. No public `u128` type or Ryu-specific backend hook is needed.
+
+The compiler selects native unsigned wide multiplication where supported. Its portable fallback follows Ryu's `umul128`; understand the following derivation without forcing the library to use the slower fallback on every target. Split each operand into low and high 32-bit limbs, widened to `u64` before multiplication. Four partial products suffice because `(2^32 - 1)^2 < 2^64`.
 
 Let `bottom` be low-times-low, `cross_left` high-times-low, `cross_right` low-times-high, and `top` high-times-high. Assemble them in readable stages:
 
@@ -43,15 +45,7 @@ Let `bottom` be low-times-low, `cross_left` high-times-low, `cross_right` low-ti
 
 Each cross product plus a 32-bit carry fits in `u64`: the largest partial product is `2^64 - 2^33 + 1`, leaving more than enough room. The final high sum is the high half of a product strictly below `2^128`, so it also fits. Keep these operations checked. Use `!as u32` only where the algorithm intentionally extracts a low limb; widen that limb again before shifting it into place. Ordinary `as u32` would incorrectly reject valid products with high bits.
 
-The derivation above describes the original portable implementation, adapted
-from Ryu's `umul128`. The current Chapter 27 compiler supplies the same exact
-operation as `mul_wide_u64(left, right) -> (u64, u64)`, in low/high order.
-Implement the library adapter by destructuring that tuple and returning
-`WideProduct { low: low, high: high }`. Keep callers and scaling bounds unchanged.
-The compiler selects native unsigned wide multiplication when supported and a
-portable 32-bit-limb fallback otherwise. Neither path adds an overflow failure
-or changes safe versus unsafe results; there is no public `u128` type.
-See `PROVENANCE.md` for attribution and the compiler prerequisite change.
+Keep the library helper's full input domain and callers' scaling bounds unchanged. See `PROVENANCE.md` for attribution and the Chapter 27 prerequisite.
 
 ## Distinguish truncating shifts from fitting results
 
@@ -81,7 +75,7 @@ From the library root, set absolute toolchain paths and supply your candidate:
 
 ```sh
 : "${DOTNET:?Set an absolute dotnet executable}"
-: "${COMPILER:?Set an absolute Lyric.dll with adjacent stdlib}"
+: "${COMPILER:?Set an absolute lyric.dll with adjacent stdlib}"
 : "${CANDIDATE:?Set the candidate source directory}"
 python3 graders/wide_arithmetic.py --candidate "$CANDIDATE" --dotnet "$DOTNET" --compiler "$COMPILER"
 python3 graders/wide_arithmetic.py --candidate "$CANDIDATE" --dotnet "$DOTNET" --compiler "$COMPILER" --soa

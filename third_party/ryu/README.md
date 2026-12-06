@@ -5,7 +5,17 @@ An Apache-2.0 adaptation of Ulf Adams's Ryu at revision
 [codebook](book/chapter-00.md), independent Python graders, and pinned table imports.
 The production library is ordinary Lyric: it does not call native Ryu.
 
-**Status:** reference verification, one code review, one text review, and one fresh
+**Current follow-up:** the initialized-workspace implementation is adopted. Fresh
+Debug and Release numerical campaigns each passed all 53 checks with unchanged
+inputs. The public unsafe/O3 performance gate passed all four workloads: elapsed
+time relative to native was 0.835× for binary32 shortest core, 0.970× for binary64
+shortest core, 1.081× for owned fixed formatting, and 0.990× for owned scientific
+formatting. These are nine-sample medians on the measured host, not universal
+performance guarantees. Chapter 6 defines the reproducible within-10% protocol.
+Earlier reviews and reconstruction do not certify these changes; no new student
+trial has been run. Broader compiler regression and human acceptance are separate.
+
+**Historical verification:** reference verification, one code review, one text review, and one fresh
 independent reconstruction are complete. The reconstruction passed the published
 contract but was substantially less efficient than the reference. Human acceptance
 of the library walkthrough remains separate. This is not a published release,
@@ -62,13 +72,14 @@ independent construction grading, but are **not stable consumer APIs**; their
 preconditions are documented in `common.ly` and the relevant chapter.
 
 Precision is not an allocation budget. Very large requests can exhaust memory;
-allocation failure is fatal under the current compiler. The port does not promise
+safe-mode allocation failure is fatal; unsafe execution requires allocation success. The port does not promise
 recoverable OOM, bounded latency for arbitrary precision, or a streaming writer.
 Binary32 widens exactly for precision formatting; shortest binary32 must not widen.
 
 ## Supported baseline and verification
 
-Development used the accepted Chapter-23 compiler, frozen Release DLL SHA-256
+Current source requires the accepted Chapter 27 compiler and its adjacent stdlib.
+The original historical development used the Chapter-23 compiler, frozen Release DLL SHA-256
 `34531f759baa93a4118138ba5c8c7619f19b48045057a036b55de50a81eb3095`, with its matching
 stdlib, .NET 10, Python 3, and a C11 compiler. Tested on the recorded macOS/ARM64
 host; no universal target or exhaustive IEEE-input claim is made. Safe generated
@@ -78,7 +89,7 @@ From the repository root, set absolute paths and use a fresh receipts directory:
 
 ```sh
 : "${DOTNET:?Set DOTNET to the .NET executable}"
-: "${COMPILER:?Set COMPILER to Lyric.dll with adjacent stdlib}"
+: "${COMPILER:?Set COMPILER to lyric.dll with adjacent stdlib}"
 : "${RECEIPTS:?Set RECEIPTS to a new directory}"
 python3 third_party/ryu/graders/run_all.py \
   --candidate third_party/ryu/src --dotnet "$DOTNET" \
@@ -92,7 +103,11 @@ zero exit receipts, and unchanged recorded input hashes—not intermediate PASS 
 See [Chapter 0](book/chapter-00.md) for reconstruction rules and
 [Chapter 6](book/chapter-06.md) for measurements and a disposable walkthrough.
 
-## Performance and memory
+## Current adoption and acceptance
+
+The current ordinary-Lyric implementation uses the Chapter 27 compiler, full-width multiplication, exact reciprocal reduction, initialized workspaces, and padded paired-digit writing. The construction sequence is in Chapters 3 and 5. Chapter 6 requires fresh numerical verification followed by `graders/performance.py`: each of the two shortest numerical cores and two owned precision formatters must take at most 1.10× matched upstream time under unsafe/O3. The gate retains raw evidence and refuses stale numerical receipts. New production adoption is being verified; an isolated candidate measurement is not a production acceptance receipt.
+
+## Historical frozen reference measurement
 
 Measured safe numerical core medians were approximately 1.96× native Ryu time for
 binary32 and 2.43× for binary64. The longer owned-text sample measured fixed at

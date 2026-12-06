@@ -631,3 +631,77 @@ Prepared /tmp/ch27-workspace-exact-edit.py and -experiment.py. Source candidate 
 Bill accepted Chapter 27 ("LTGM"), explicitly authorized committing all authored work, and will push. No push or installation by Cadence. Isolated candidate ch27-workspace-exact-akly9wx7 completed job1177: fixed/scientific/general rational oracles passed; nine randomized measured samples after warmup yielded fixed1.0720/scientific0.9868 native time. Both receipts passed; 55 stored frozen inputs freshly reverified. Candidate remains outside production, with no new reconstruction claim.
 
 Bill specifically required every useful performance lesson to enter the Ryu codebook and student parity within10% upstream. Audit found conflicting prerequisites (Chapter23 commands versus Chapter27 builtin), four-limb-first teaching followed by a builtin patch, outdated per-block resize/reserve instructions, and Chapter6 explicitly saying speed is not required. Public benchmark scripts still hard-code O2 and text lacks unsafe selection. Follow-up must coherently teach builtin low/high order and adaptation, exact reciprocal, paired digits, initialized128-byte/doubling workspace, used cursor and truncation boundaries, overlap-safe mantissa assembly, and lessons from rejected experiments; provide matched unsafe/O3 executable speed acceptance with correctness prerequisite and retained samples/checksums. Do not demand our private layout or trigger an unauthorized student/reviewer trial. Lyric chapter owns compiler mechanisms; Ryu book owns port construction.
+
+### Ryu workspace adoption and public acceptance tooling
+
+After Chapter 27 acceptance and commit, adopted the isolated exact-pair workspace
+candidate into common.ly, fixed_text.ly, and scientific_text.ly. The initialized
+workspace starts at 128 bytes and doubles before destination borrows; used length
+is published after writes, and truncation separates collection from rounding and
+ordinary final assembly. No new buffer API or optimizer assumption was added.
+
+Both public benchmark tools now expose matched optimization/unsafe options,
+seeded randomized order, and retained generated artifacts. Short public smoke
+runs passed compilation, execution and checksum checks; their two repetitions are
+not performance acceptance evidence. The new performance.py requires matching
+53-check numerical receipts and runs four unsafe/O3 owned-comparison workloads
+with nine samples and 2,000 repetitions, enforcing each median ratio <= 1.10.
+Receipt validation was corrected against run_all.py's actual layout-major order
+and hashes helper; a retained stale receipt was correctly refused.
+
+Fresh serial Debug/Release numerical campaign is running as job 1253, evidence
+/Users/bill/ensemble-edition3-cadence/tmp/ryu-adoption-1pGCaC and log
+/tmp/ryu-adoption-public.log. No final numerical or performance acceptance yet.
+Source, graders, and compiler outputs remain frozen while it runs. Book revisions
+make the builtin primary, teach exact paired writing and workspace transitions,
+and replace optional speed policy with the required public gate. Human acceptance,
+new review/reconstruction, and any follow-up commit remain separate boundaries.
+
+### Adopted workspace: public numerical and performance gates passed
+
+The public Debug/Release build-and-run_all campaign finished as job 1253, exit 0.
+Evidence: `/Users/bill/ensemble-edition3-cadence/tmp/ryu-adoption-1pGCaC`.
+Audit job 1303 checked the exact 53 names per configuration, all zero exit files
+and present logs, candidate/grader before-after-current identities, and compiler
+hashes. Audit preparation errors (nonexistent compiler path key, layout tuple
+unpacking) were corrected against actual schemas; no numerical rerun was needed.
+
+Public `performance.py` ran once, job 1305 exit 0, after numerical work ended.
+Its receipt retains frozen inputs, nine randomized samples and 2,000 repeats,
+generated programs, and matching checksums. All four <=1.10 ratios passed:
+f32 core 0.8351659095, f64 core 0.9696694423, owned fixed 1.0808453740,
+owned scientific 0.9899777787. Compact audit verified all nine positive samples
+and recomputed medians; both benchmark exit files are zero. No retry-to-pass.
+This is workload-specific evidence, not universal parity or a student trial.
+
+Broader make test Chapters 1–15 is now running serially as job 1308, after timing,
+with compiler/grader/Ryu source hashes frozen around the build-and-test recipe.
+It covers the late accepted byte-initialization compiler change beyond Ryu.
+Human acceptance, new review/reconstruction, and follow-up commit remain separate.
+
+### Ryu follow-up final regression and walkthrough
+
+The broader `make test` campaign completed successfully in Debug and Release
+(job 1308, exit 0), with all 287 frozen compiler-source, grader, library-source,
+and Makefile inputs unchanged. The saved cumulative receipt has `complete`,
+`exit`, `unchanged`, and equal `before`/`after` maps; the external consumer initially
+assumed different field names and failed before the walkthrough. The receipt
+was audited using its actual schema, without rerunning the regression.
+
+The exact Chapter 6 walkthrough then passed (job 1330), including expected stdout
+and empty stderr. Its first invocation omitted the three required environment
+variables and stopped before compilation; that setup-failure log and exit remain
+separate from the successful receipt. The final output was `0.1`, `1.2`,
+`1.25e+03`, `1.25e+03`, and `-0`, each on its own line.
+
+Evidence remains under
+`/Users/bill/ensemble-edition3-cadence/tmp/ryu-adoption-1pGCaC/`.
+Together with both 53-check numerical campaigns and the single passing public
+four-workload performance gate recorded above, this closes the planned automated
+verification. The follow-up is ready for Bill's walkthrough and acceptance;
+no new independent review, student trial, commit, push, or installation occurred.
+
+Bill approved committing this follow-up after the verified results were reported
+and requested discussion of Chapter 28 next. The agent executed the published
+walkthrough; a separate human execution was not reported. This approval authorizes
+the scoped local commit, not a push, installation, or new student/reviewer trial.

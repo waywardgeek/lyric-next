@@ -4,6 +4,8 @@
 // are immutable Common data companions, not runtime initialization modules.
 package ryu
 
+// Immutable decimal pairs, adapted from the pinned upstream digit table.
+const decimal_pairs: [u8] = "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"
 
 // Implemented in arithmetic.ly
 // Return floor(m * factor / 2^shift) without a 96-bit integer type.
@@ -272,3 +274,13 @@ pub func shift_wide_low(product: WideProduct, distance: u32) -> u64;
 // The numerator is at most 55 bits; shift is 65..127 and the result must
 // fit u64. These are checked preconditions, not silently truncated results.
 pub func mul_shift_64(m: u64, factor_low: u64, factor_high: u64, shift: u32) -> u64;
+
+// Workspace length is initialized, indexable storage; used counts completed output.
+// Require used <= len(output). Grow before borrowing any destination, then publish
+// used only after the write. buffer_block requires count <= 9 and block < 10^count
+// (count zero is a no-op). Truncate to used before handing output to rounding or
+// ordinary append operations. Implementations live in fixed_text.ly.
+func buffer_room(output: ref [u8], required: u64);
+func buffer_byte(output: ref [u8], used: ref u64, value: u8);
+func buffer_zeroes(output: ref [u8], used: ref u64, count: u64);
+func buffer_block(output: ref [u8], used: ref u64, block: u32, count: u32);

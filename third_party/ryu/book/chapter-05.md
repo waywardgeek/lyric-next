@@ -48,7 +48,23 @@ Decode the original encoding into an integer significand and binary exponent. Fo
 
 The integer path selects an exponent group, reads its block offset, and walks blocks from most significant to least significant. Suppress leading all-zero blocks. Emit the first nonzero block with its natural digit count; emit later blocks as exactly nine digits, including leading zeros. If no integer block is nonzero, emit one zero.
 
-Implement `append_decimal_block` for a block that fits its requested width (at most nine digits). A zero width appends nothing. Otherwise save the old length, resize once for the whole suffix, and fill that suffix backwards using remainder and division by the constant ten. Continue for the full width even after the remaining value is zero, preserving leading zeroes. Do not select an element address until after resizing. This replaces repeated pushes and division by changing powers of ten without altering the block order.
+### Initialized workspace and a completed-prefix cursor
+
+An array's capacity, initialized length, and completed text length are different facts. Reserving capacity does not make spare elements legal to index. Use an ordinary byte array resized initially to 128 initialized bytes, and a `u64` cursor `used = 0`. During collection, array length describes indexable workspace; `used` describes the completed prefix. No uninitialized-buffer API, unsafe indexing, or compiler-specific Ryu path is needed.
+
+Declare `buffer_room`, `buffer_byte`, `buffer_zeroes`, and `buffer_block` in Common and implement them with the fixed-output helpers. `buffer_room(ref output, required)` returns immediately when the initialized length suffices. Otherwise start at at least 128 bytes and double until sufficient, saturating to `required` if doubling would overflow. Resize once to that length. This policy belongs to the formatter, not to every array in the language.
+
+Each writer computes its end, grows first, then selects destination references and writes. Publish `used = end` only after completing the bytes. Byte output writes one byte; zero padding writes ASCII zero over the requested range. A zero-width block does nothing. Every block must fit its requested width, which is at most nine. Preserve leading zeroes even after the remaining numeric value becomes zero.
+
+### Exact paired decimal writing
+
+Store the immutable 200-byte sequence `000102...9899` as `decimal_pairs`, retaining upstream attribution. Pair `p` occupies indices `2*p` and `2*p+1`. For a nine-digit zero block, fill nine ASCII zeroes. For any other nine-digit block, process two four-digit groups at offsets zero and four from the suffix: calculate `quotient = digits / 10000` and `group = digits - 10000*quotient`, then retain `quotient` for the next iteration. Split each group into high and low pairs. Select the four destination references before making the four stores; growth is already finished. At offset zero these are positions 5 through 8, and at offset four positions 1 through 4. Write the remaining leading digit at position zero. All positions are relative to the block start.
+
+For widths below nine, work backward two digits at a time using remainder/division by 100 and the pair table; write one final digit for an odd width. This is padded writing, not an unpadded integer formatter. In particular, block 7 at width four produces `0007`.
+
+Retain an ordinary `append_decimal_block` for general formatting and scientific exponent assembly. Here array length is the actual text length: resize once for the suffix, use bounded four-digit groups, then pairs and an odd digit. Do not route these callers through a stale collection cursor.
+
+The fixed formatter starts its workspace after special-value returns. Route sign, integer blocks, decimal point, fractional blocks, and zero padding through the workspace writers. Truncate to `used` before any finite early return, before calling the rounding helper, and at final return. Rounding may insert a new leading digit, so refresh `used = len(output)` after it. These transitions make array length authoritative again wherever the rounding helper expects actual text.
 
 Emit a point only when precision is nonzero. For fractional output select the group from the negative binary exponent. Its minimum-block metadata lets you emit known leading zero blocks without accessing nonexistent rows. Stop at the next offset; remaining decimal places beyond the table's exact expansion are zeros. The last block may supply fewer than nine visible digits. Divide off its unwanted digits, retaining the first discarded digit.
 
@@ -60,7 +76,7 @@ At a discarded digit greater than five, round upward. Below five, retain the dig
 
 End interior borrows before growing the array. Copy each source byte into a scalar before assigning its destination during the shift. The output descriptor is borrowed by helpers, but its backing is not held across a `push`. Each returned array is an ordinary owned value.
 
-Use u64 for output positions and widen u32 precision before adding reserved capacity. The implementation reserves precision plus 312 bytes for the maximum integer part, sign, point, and carry. It does not impose a hidden small precision limit. Huge requests still require huge resources and can fail under the safe language's fatal allocation policy (unsafe mode does not promise those diagnostics); no claim of practical u32.max output or recoverable OOM is made.
+Use `u64` for positions and widen `u32` precision before arithmetic. The initialized workspace grows from 128 bytes by doubling; it is not an up-front reservation proportional to the requested precision. Huge final outputs still require huge resources. Safe allocation failure is fatal; unsafe execution does not promise those diagnostics. Neither mode promises practical output at `u32.max` precision or recoverable OOM.
 
 ## Scientific precision: stop after significant digits
 
@@ -68,19 +84,25 @@ Use u64 for output positions and widen u32 precision before adding reserved capa
 
 Use the same exact decimal-block factors, but suppress leading zero blocks on either side of the point. The first nonzero integer block of width `w` at block position `b` establishes decimal exponent `9*b+w-1`. The first nonzero fractional block establishes `-9*(b+1)+w-1`. Once started, every following block contributes exactly nine digits.
 
-Collect only enough blocks for `precision+1` significant digits and one guard digit. Those counts are u64, with precision widened before addition. If the finite exact expansion ends first, stop table access and pad output with zeros. Track the number of collected digits locally as each known-width block is appended. This is the number of significant digits available for rounding, distinct from the later output length. Historically, the Chapter 23 compiler copied local arrays for `len`, and these counters avoided repeated copies; that observation is not a claim about the current compiler's borrowing semantics. Retain the allocation grader and balanced-cleanup controls as behavior checks.
+Collect only enough blocks for `precision+1` significant digits and one guard digit, widening precision before addition. Use an initialized 128-byte digit workspace and `collected` as its completed-prefix cursor. The workspace helpers update that cursor themselves; do not also increment it at call sites. For zero, write the first zero digit and set `collected = 1`. Stop table access when the finite expansion ends; final output padding is a separate task.
 
-The temporary digit buffer reserves 1,400 bytes, enough for the exact binary64 expansion; it does not reserve billions of temporary digits merely because the requested precision is large. Final output still necessarily scales with requested precision.
+Truncate the workspace to `collected` before testing guards and rounding. From this boundary onward, ordinary array length describes live text again. The collected cursor is no longer an append position. In particular, exponent assembly must use ordinary `append_decimal_block`; using `buffer_block` with the old cursor overwrites the mantissa or exponent. Include zero with precision zero as a regression for this transition.
 
 The first discarded digit controls rounding. At five, let `k = precision+1-decimalExponent`. An exact half requires the significand to contain the necessary factors of two from `-binaryExponent-k`; when `k` is negative, it must also contain `-k` factors of five. Test those divisibilities on the original significand. A discarded five alone does not prove a tie. This is the key difference from rounding an already-produced shortest string.
 
-Truncate the owned digit array only after copying its guard digit into a scalar. Reuse the backward carry helper without a sign or point in this temporary array. A carry can produce one extra leading digit; remove its final zero and increment the decimal exponent. Construct the final signed scientific spelling only after this adjustment, reusing the rounded digit owner rather than copying into a second array. Compute the mantissa length from the sign width, significant-digit count, and optional point. Resize before selecting element addresses. Move retained digits from right to left: digit zero goes after the sign; later digits go after the sign and point. Read each digit into a scalar before writing its destination. Backward traversal preserves unread digits when ranges overlap. Then write the sign and point, fill any missing trailing significant digits with zeroes, append the exponent, and return this same owner. Precision zero needs no point; a positive value with precision zero requires no shift. The rounding and exponent adjustment are unchanged.
+Truncate the owned digit array only after copying its guard digit into a scalar. Reuse the backward carry helper without a sign or point in this temporary array. A carry can produce one extra leading digit; remove its final zero and increment the decimal exponent. Construct the final signed scientific spelling only after this adjustment, reusing the rounded digit owner rather than copying into a second array. Compute the mantissa length from the sign width, significant-digit count, and optional point. Resize before selecting element addresses. Move retained digits after digit zero from right to left with a constant sign-plus-point offset. Read each into a scalar before writing its destination, so overlap cannot destroy an unread digit. Handle the first digit separately after that loop: it belongs after the sign but before the point. This avoids a per-digit first-element branch while preserving overlap safety. Then write the sign and point, fill any missing trailing significant digits with zeroes, append the exponent, and return this same owner. Precision zero needs no point; a positive value with precision zero requires no shift. The rounding and exponent adjustment are unchanged.
 
 ## General notation changes spelling, not the rounded number
 
 `general_f64(value, precision)` and `general_f32` require precision at least one. The encoding entry is `general64_bits`. Round once through scientific precision with `precision-1` fractional digits. Then read that internal, specified byte representation, removing insignificant trailing zeros and a now-unused point. No second numerical conversion or rounding occurs.
 
 Choose scientific form when the **rounded** exponent is below -4 or at least precision. Otherwise place the decimal point in fixed notation and supply necessary leading or trailing zeros. Retain one zero digit and its sign. Selection after rounding matters when a carry crosses a power of ten. Width, external sign options, alignment, padding, and compiler interpolation integration are separate consumer policy, outside this port.
+
+## Why these boundaries matter for speed
+
+Numerical precision formatting is not the shortest-decimal core: improving shortest multiplication alone does not establish formatting parity. The exact reciprocal removes dependent remainder reductions without narrowing the public arithmetic domain. The workspace removes repeated general resize bookkeeping; merely reserving 128 bytes does not do that. Exact padded pair writing shortens dependency chains, but the table alone was insufficient when every block still resized. Keep these changes together and measure their interactions rather than adding isolated percentage improvements.
+
+Do not infer a need for uninitialized arrays, a pair-copy primitive, forced inlining, or global array-policy changes from this formatter. The ordinary initialized workspace and explicit references suffice. Conversely, a matching timing checksum cannot justify substituting upstream arithmetic with narrower preconditions: the full-domain oracle must pass first. Chapter 6 makes correctness, allocation observation, and the four-workload performance gate separate executable obligations.
 
 ## Pinned upstream precision regressions
 
@@ -104,7 +126,7 @@ Implement the arithmetic helper first, then the verified table import and fixed 
 
 ```sh
 : "${DOTNET:?Set DOTNET to the absolute dotnet executable}"
-: "${COMPILER:?Set COMPILER to the absolute compatible Lyric.dll}"
+: "${COMPILER:?Set COMPILER to the absolute compatible lyric.dll}"
 : "${CANDIDATE:?Set CANDIDATE to the candidate Ryu src directory}"
 for grader in precision_arithmetic fixed_text scientific_text general_text precision_vectors; do
     python3 "third_party/ryu/graders/$grader.py" --candidate "$CANDIDATE" --dotnet "$DOTNET" --compiler "$COMPILER"

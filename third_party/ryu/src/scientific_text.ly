@@ -48,7 +48,7 @@ pub func scientific64_bits(encoding: u64, precision: u32) -> [u8] {
     var collected: u64 = 0
     // Exact binary64 decimal expansions terminate within 1074 fractional
     // places. Do not allocate the requested zero padding in this work buffer.
-    digits.reserve(1_400)
+    digits.resize(128)
     var decimal_exponent: i32 = 0
     if binary_exponent >= -52 && significand != 0 {
         var group: u32 = 0
@@ -63,13 +63,11 @@ pub func scientific64_bits(encoding: u64, precision: u32) -> [u8] {
             let factor = const ref precision_integer_factors[offset + block_index]
             let block = mul_shift_mod_billion(significand << 8u32, factor.0, factor.1, factor.2, shift)
             if collected != 0 {
-                append_decimal_block(ref digits, block, 9)
-                collected += 9
+                buffer_block(ref digits, ref collected, block, 9)
             } else if block != 0 {
                 let width = decimal_block_width(block)
                 decimal_exponent = (9u32 * block_index + width - 1) as i32
-                append_decimal_block(ref digits, block, width)
-                collected += width as u64
+                buffer_block(ref digits, ref collected, block, width)
             }
         }
     }
@@ -94,21 +92,22 @@ pub func scientific64_bits(encoding: u64, precision: u32) -> [u8] {
                 block = mul_shift_mod_billion(significand << 8u32, factor.0, factor.1, factor.2, shift)
             }
             if collected != 0 {
-                append_decimal_block(ref digits, block, 9)
-                collected += 9
+                buffer_block(ref digits, ref collected, block, 9)
             } else if block != 0 {
                 let width = decimal_block_width(block)
                 decimal_exponent = -(9i32 * (block_index as i32 + 1)) + width as i32 - 1
-                append_decimal_block(ref digits, block, width)
-                collected += width as u64
+                buffer_block(ref digits, ref collected, block, width)
             }
             block_index += 1
         }
     }
     if collected == 0 {
-        digits.push(ascii_zero)
+        digits[0] = ascii_zero
         collected = 1
     }
+    // End workspace collection: rounding and final assembly use ordinary
+    // array length, not the spare initialized workspace or its old cursor.
+    digits.truncate(collected)
     if collected > significant_count {
         let guard_byte = const ref digits[significant_count]
         let discarded = guard_byte - ascii_zero
@@ -150,16 +149,17 @@ pub func scientific64_bits(encoding: u64, precision: u32) -> [u8] {
     }
     let mantissa_length = sign_width + significant_count + point_width
     digits.resize(mantissa_length)
+    // Move the tail backwards to preserve overlapping source bytes. Its
+    // offset is uniform; handle the first digit separately outside the loop.
+    let first_digit = digits[0]
     var remaining = collected
-    while remaining > 0 {
+    let tail_offset = sign_width + point_width
+    while remaining > 1 {
         remaining -= 1
-        var destination = sign_width + remaining
-        if remaining != 0 {
-            destination += point_width
-        }
         let digit = digits[remaining]
-        digits[destination] = digit
+        digits[remaining + tail_offset] = digit
     }
+    digits[sign_width] = first_digit
     if negative {
         digits[0] = ascii_minus
     }
