@@ -2,6 +2,7 @@
 """Exact rational scientific-decimal oracle, independent of Ryu block tables."""
 import re
 import argparse
+from candidate_environment import stage_candidate
 from fractions import Fraction
 from pathlib import Path
 import random
@@ -80,7 +81,7 @@ def main():
             for precision in [1, 2, 3, 8, 9, 10, 17, 50, 324, 1074, 1080]]
     rng = random.Random(640009)
     rows.extend((rng.getrandbits(64), rng.choice([1,2,3,6,9,18,30,100,350])) for _ in range(1000))
-    source = 'import "candidate"\nconst inputs: [(u64,u32)] = [\n'
+    source = 'alias std.ryu as ryu\nconst inputs: [(u64,u32)] = [\n'
     source += ',\n'.join(f'({bits}u64,{precision}u32)' for bits, precision in rows)
     source += ''']
 func main() {
@@ -93,11 +94,11 @@ func main() {
     flags = (['--soa'] if args.soa else []) + (['--debug'] if args.debug else [])
     with tempfile.TemporaryDirectory(prefix='ryu-general-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         program = root / 'main.ly'
         program.write_text(source)
         executable = root / 'scientific'
-        compiled = subprocess.run([args.dotnet, args.compiler, str(program), '-o', str(executable)] + flags, capture_output=True, timeout=300)
+        compiled = subprocess.run([args.dotnet, str(staged_compiler), str(program), '-o', str(executable)] + flags, capture_output=True, timeout=300)
         assert compiled.returncode == 0 and not compiled.stdout and not compiled.stderr, compiled
         actual = subprocess.run([str(executable)], capture_output=True, timeout=120)
         assert actual.returncode == 0 and not actual.stderr, actual
@@ -105,8 +106,8 @@ func main() {
         assert len(lines) == len(wanted), (len(lines), len(wanted))
         for index, (observed, reference) in enumerate(zip(lines, wanted)):
             assert observed == reference, (rows[index] if index < len(rows) else index, observed, reference)
-        program.write_text('import "candidate"\nfunc main() { println(ryu.general64_bits(0, 0)) }\n')
-        refused_build = subprocess.run([args.dotnet, args.compiler, str(program), '-o', str(executable)] + flags, capture_output=True, timeout=300)
+        program.write_text('alias std.ryu as ryu\nfunc main() { println(ryu.general64_bits(0, 0)) }\n')
+        refused_build = subprocess.run([args.dotnet, str(staged_compiler), str(program), '-o', str(executable)] + flags, capture_output=True, timeout=300)
         assert refused_build.returncode == 0 and not refused_build.stdout and not refused_build.stderr, refused_build
         refused = subprocess.run([str(executable)], capture_output=True, timeout=30)
         assert refused.returncode == 1 and not refused.stdout, refused

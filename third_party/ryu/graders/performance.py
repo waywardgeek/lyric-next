@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 import run_all
+from candidate_environment import compiler_environment_hashes
 
 
 def validate_numerics(receipts: Path, candidate: Path, compiler: Path) -> None:
@@ -31,6 +32,10 @@ def validate_numerics(receipts: Path, candidate: Path, compiler: Path) -> None:
             raise ValueError(f'stale numerical receipt: {key} changed')
     if manifest['compiler_sha256'] != hashlib.sha256(compiler.read_bytes()).hexdigest():
         raise ValueError('stale numerical receipt: compiler changed')
+    environment = compiler_environment_hashes(compiler)
+    for key in ['compiler_environment_before', 'compiler_environment_after']:
+        if manifest.get(key) != environment:
+            raise ValueError('stale numerical receipt: compiler environment changed or absent')
     for check in checks:
         name = check['name']
         if check['exit_code'] != 0 or (receipts / f'{name}.exit').read_text().strip() != '0':
@@ -65,6 +70,7 @@ def main() -> int:
             'graders': run_all.hashes(graders),
             'upstream': run_all.hashes(upstream),
             'compiler_sha256': hashlib.sha256(compiler.read_bytes()).hexdigest(),
+            'compiler_environment': compiler_environment_hashes(compiler),
         }
 
     before = snapshot()

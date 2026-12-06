@@ -47,14 +47,24 @@ internal sealed partial class Compilation
             (HashSet<(SemanticSymbol Root, int Depth, int Component)> Targets,
              HashSet<(SemanticSymbol Root, int Depth, int Component)> Causes,
              bool Expired, List<HashSet<int>> Referents, bool Repeated)>> initializerResults = new();
+        // Summaries only gain facts. A complete unchanged sweep therefore
+        // establishes the same fixed point in either traversal direction.
+        // Alternate directions so a long call chain does not propagate only
+        // one edge per sweep while repeatedly checking unrelated library bodies.
+        // This is an ordering improvement, not a dependency scheduler: every
+        // sweep still visits every function, and arbitrary graphs may need more
+        // rounds. The list holds temporary traversal references, not new facts.
+        // Final diagnostic validation below retains the original body order.
+        var sweepFunctions = new List<SemanticSymbol>(bodies.Keys);
         bool changed;
         do
         {
             changed = false;
-            foreach (SemanticSymbol function in bodies.Keys)
+            foreach (SemanticSymbol function in sweepFunctions)
             {
                 changed |= CheckBorrows(analysis, function, bodies[function], effects, obligations, classEffects, replacements, returningFunctions, initializerResults, false);
             }
+            sweepFunctions.Reverse();
         }
         while (changed);
         // Preparation may validate and reserve storage, but may not publish

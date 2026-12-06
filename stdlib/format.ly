@@ -2,6 +2,11 @@
 // these helpers do not perform external I/O or borrow a destination writer.
 package std.format
 
+// Ryu remains ordinary Lyric library code; this directory import is relative
+// to the installed standard-library root, not to the user program.
+import "ryu"
+alias std.ryu as ryu
+
 // Produce an independent owned byte string for an unsigned magnitude. Keeping
 // sign handling separate lets signed minimum values use their full magnitude
 // without overflowing a signed negation. This routine supports only the four
@@ -173,4 +178,46 @@ func join_fields(parts: const ref [[u8]]) -> [u8] {
         index = index + 1u64
     }
     return copy result
+}
+
+// Ryu converts at the original IEEE width and owns rounding and spelling.
+// The spelling owner survives padding; nonfinite values always use spaces.
+func format_f32(value: f32, presentation: u8, precision: u32, sign: u8,
+                width: u32, left: bool, zero: bool) -> [u8] {
+    // ASCII f/e/g select precision formatting; zero selects shortest. The
+    // checker admits these options before lowering calls this helper.
+    var spelling: [u8] = []
+    if presentation == 102u8 {
+        spelling = ryu.fixed_f32(value, precision)
+    } else if presentation == 101u8 {
+        spelling = ryu.scientific_f32(value, precision)
+    } else if presentation == 103u8 {
+        spelling = ryu.general_f32(value, precision)
+    } else {
+        spelling = ryu.shortest_f32(value)
+    }
+    let bits = f32_bits(value)
+    let nonfinite = (bits & 2139095040u32) == 2139095040u32
+    return pad_number(ref spelling, sign, width, left, zero && !nonfinite)
+}
+
+// Ryu converts at the original IEEE width and owns rounding and spelling.
+// The spelling owner survives padding; nonfinite values always use spaces.
+func format_f64(value: f64, presentation: u8, precision: u32, sign: u8,
+                width: u32, left: bool, zero: bool) -> [u8] {
+    // ASCII f/e/g select precision formatting; zero selects shortest. The
+    // checker admits these options before lowering calls this helper.
+    var spelling: [u8] = []
+    if presentation == 102u8 {
+        spelling = ryu.fixed_f64(value, precision)
+    } else if presentation == 101u8 {
+        spelling = ryu.scientific_f64(value, precision)
+    } else if presentation == 103u8 {
+        spelling = ryu.general_f64(value, precision)
+    } else {
+        spelling = ryu.shortest_f64(value)
+    }
+    let bits = f64_bits(value)
+    let nonfinite = (bits & 9218868437227405312u64) == 9218868437227405312u64
+    return pad_number(ref spelling, sign, width, left, zero && !nonfinite)
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Independent full-integer oracle for portable wide multiplication and shifts."""
 import argparse
+from candidate_environment import stage_candidate
 from pathlib import Path
 import random
 import re
@@ -55,7 +56,7 @@ def main():
             for numerator in [0, 1, (1 << 53) + 1, (1 << 55) - 1]:
                 table_lines.append(f'    println(f"{{ryu.{helper}({numerator}u64, {index}u32, 125u32)}}")')
                 table_expected.append(f'{(numerator * factor) >> 125}\n')
-    source = '''import "candidate"
+    source = '''alias std.ryu as ryu
 const inputs: [(u64, u64)] = [ROWS]
 const scaled_inputs: [(u64, u64, u64, u32)] = [SCALED]
 func main() {
@@ -85,11 +86,11 @@ func main() {
     expected.extend(table_expected)
     with tempfile.TemporaryDirectory(prefix='ryu-wide-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         program = root / 'main.ly'
         program.write_text(source)
         executable = root / 'wide'
-        command = [args.dotnet, args.compiler, str(program), '-o', str(executable)]
+        command = [args.dotnet, str(staged_compiler), str(program), '-o', str(executable)]
         if args.soa:
             command.append('--soa')
         if args.debug:
@@ -107,7 +108,7 @@ func main() {
             'ryu.mul_double_power(1u64, 326u32, 125u32)',
         ]
         for refusal in refusals:
-            program.write_text('import "candidate"\nfunc main() {\n'
+            program.write_text('alias std.ryu as ryu\nfunc main() {\n'
                                '    let pair = ryu.multiply_wide(1u64, 1u64)\n'
                                f'    let invalid = {refusal}\n'
                                '    println(f"{invalid}")\n}\n')

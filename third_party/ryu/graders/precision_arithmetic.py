@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Independent full-product oracle for Ryu precision block arithmetic."""
 import argparse
+from candidate_environment import stage_candidate
 from pathlib import Path
 import random
 import re
@@ -51,7 +52,7 @@ def main():
     for numerator, low, middle, high, shift in rows:
         factor = low + (middle << 64) + (high << 128)
         expected.append(str(((numerator * factor) >> shift) % 1_000_000_000))
-    source = 'import "candidate"\nconst rows: [(u64,u64,u64,u64,u32)] = [\n'
+    source = 'alias std.ryu as ryu\nconst rows: [(u64,u64,u64,u64,u32)] = [\n'
     source += ',\n'.join('(' + ','.join(f'{value}u{32 if i == 4 else 64}' for i, value in enumerate(row)) + ')' for row in rows)
     source += ''']
 func main() {
@@ -67,12 +68,12 @@ func main() {
         flags.append('--unsafe')
     with tempfile.TemporaryDirectory(prefix='ryu-precision-arithmetic-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         program = root / 'main.ly'
         executable = root / 'program'
         def compile_program(text):
             program.write_text(text)
-            result = subprocess.run([args.dotnet, args.compiler, str(program), '-o', str(executable)] + flags, capture_output=True, timeout=300)
+            result = subprocess.run([args.dotnet, str(staged_compiler), str(program), '-o', str(executable)] + flags, capture_output=True, timeout=300)
             assert result.returncode == 0 and not result.stdout and not result.stderr, result
         compile_program(source)
         actual = subprocess.run([str(executable)], capture_output=True, timeout=120)
@@ -81,7 +82,7 @@ func main() {
         assert actual.stdout == wanted, 'precision full-product mismatch'
         # Invalid unsafe inputs are outside the contract, not diagnostic tests.
         for invalid in (() if args.unsafe else (127, 181)):
-            compile_program('import "candidate"\nfunc main() { let result = ryu.mul_shift_mod_billion(1, 1, 1, 1, ' + str(invalid) + '); println(f"{result}") }\n')
+            compile_program('alias std.ryu as ryu\nfunc main() { let result = ryu.mul_shift_mod_billion(1, 1, 1, 1, ' + str(invalid) + '); println(f"{result}") }\n')
             rejected = subprocess.run([str(executable)], capture_output=True, timeout=30)
             assert rejected.returncode == 1 and not rejected.stdout, rejected
             diagnostic = rejected.stderr.decode()

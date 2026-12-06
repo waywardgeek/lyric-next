@@ -1,4 +1,4 @@
-package ryu
+package std.ryu
 
 // floor(m * (low + middle*2^64 + high*2^128) / 2^shift) mod 10^9.
 // This is Ryu's three-product assembly followed by an exact reciprocal

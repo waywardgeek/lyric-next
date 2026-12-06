@@ -2,7 +2,7 @@
 // Licensed under Apache-2.0; see ../LICENSE-APACHE and ../PROVENANCE.md.
 // Adapted from portable umul128 in pinned Ryu d2s_intrinsics.h,
 // revision 4c0618b0e44f7ef027ebae05d2cc7812048f7c8f.
-package ryu
+package std.ryu
 
 // Value-like exact unsigned product, low + high * 2^64. No owned resources.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare candidate decimal interval state with exact rational arithmetic."""
 import argparse
+from candidate_environment import stage_candidate
 from fractions import Fraction
 from pathlib import Path
 import random
@@ -70,7 +71,7 @@ def main():
     rng = random.Random(32024)
     cases.update(rng.randrange(1, 0x7f800000) for _ in range(2000))
     ordered = sorted(cases)
-    source = '''import "candidate"
+    source = '''alias std.ryu as ryu
 const encodings: [u32] = [DATA]
 func main() {
     for encoding in encodings {
@@ -81,11 +82,11 @@ func main() {
 '''.replace('DATA', ', '.join(f'{bits}u32' for bits in ordered))
     with tempfile.TemporaryDirectory(prefix='ryu-scaling-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         program = root / 'main.ly'
         program.write_text(source)
         executable = root / 'scaling'
-        command = [args.dotnet, args.compiler, str(program), '-o', str(executable)]
+        command = [args.dotnet, str(staged_compiler), str(program), '-o', str(executable)]
         if args.soa:
             command.append('--soa')
         if args.debug:

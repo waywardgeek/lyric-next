@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Count actual generated allocation calls and live bytes, not whole-process memory."""
 import argparse
+from candidate_environment import stage_candidate
 from pathlib import Path
 import re
 import shutil
@@ -121,11 +122,11 @@ def main():
         cases[name] = 'let text = ' + expression + '\n    assert(len(text) > 0)'
     with tempfile.TemporaryDirectory(prefix='ryu-allocations-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         for name, body in cases.items():
             program = root / 'main.ly'
-            program.write_text('import "candidate"\nfunc main() {\n    ' + body + '\n}\n')
-            emitted = subprocess.run([args.dotnet, str(args.compiler.resolve()), '--emit-c'] + flags + [str(program)],
+            program.write_text('alias std.ryu as ryu\nfunc main() {\n    ' + body + '\n}\n')
+            emitted = subprocess.run([args.dotnet, str(staged_compiler), '--emit-c'] + flags + [str(program)],
                                      capture_output=True, text=True, timeout=300)
             assert emitted.returncode == 0 and not emitted.stderr, emitted
             text = emitted.stdout

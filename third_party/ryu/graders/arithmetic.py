@@ -6,6 +6,7 @@ permitted. Copying the candidate into a disposable project supplies the module
 layout; it does not alter the candidate or implement its arithmetic.
 """
 import argparse
+from candidate_environment import stage_candidate
 from pathlib import Path
 import random
 import re
@@ -63,8 +64,8 @@ def main():
     samples = cases()
     with tempfile.TemporaryDirectory(prefix='ryu-arithmetic-') as temporary:
         root = Path(temporary)
-        shutil.copytree(candidate, root / 'library')
-        lines = ['import "library"', 'func main() {']
+        compiler = stage_candidate(root, compiler, candidate)
+        lines = ['alias std.ryu as ryu', 'func main() {']
         for m, factor, shift, _ in samples:
             lines.append(
                 f'    println(to_string(ryu.mul_shift_32({m}u32, {factor}u64, {shift}u32)))')
@@ -115,7 +116,7 @@ def main():
                         f'{numerator}u32, {exponent}u32, 60u32)))')
         lines.append('}')
         (root / 'main.ly').write_text('\n'.join(lines) + '\n')
-        command = [str(dotnet), str(compiler), str(root), '-o', str(root / 'probe')]
+        command = [str(dotnet), str(compiler), str(root / 'main.ly'), '-o', str(root / 'probe')]
         if args.soa:
             command.append('--soa')
         if args.debug:
@@ -154,7 +155,7 @@ def main():
         ]
         for name, expression, code, message in invalid:
             (root / 'main.ly').write_text(
-                'import "library"\nfunc main() {\n'
+                'alias std.ryu as ryu\nfunc main() {\n'
                 f'    println(to_string({expression}))\n'
                 '}\n')
             (root / 'probe').unlink()

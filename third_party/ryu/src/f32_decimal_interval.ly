@@ -1,7 +1,7 @@
 // Copyright 2018 Ulf Adams
 // Apache-2.0; see ../LICENSE-APACHE. Adapted from pinned Ryu f2s.c,
 // revision 4c0618b0e44f7ef027ebae05d2cc7812048f7c8f.
-package ryu
+package std.ryu
 
 // Value-like digit-removal state. Trailing-zero flags are Ryu's guarded
 // exactness state, not a general assertion that every false flag is inexact.

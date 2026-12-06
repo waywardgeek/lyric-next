@@ -1,4 +1,4 @@
-package ryu
+package std.ryu
 
 // Scientific precision counts digits after the leading digit. Widening f32
 // preserves its exact value for precision rounding (unlike shortest selection).

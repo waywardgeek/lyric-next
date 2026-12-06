@@ -1,7 +1,7 @@
 // Copyright 2018 Ulf Adams
 // Apache-2.0; see ../LICENSE-APACHE and ../PROVENANCE.md.
 // Adapted from d2d in pinned Ryu d2s.c; integer state, not rendered text.
-package ryu
+package std.ryu
 
 // Value-like interval and rounding state; no references or owned buffers.
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exact rational fixed-decimal oracle, independent of Ryu block tables."""
 import argparse
+from candidate_environment import stage_candidate
 from fractions import Fraction
 from pathlib import Path
 import random
@@ -48,7 +49,7 @@ def main():
             for precision in [0, 1, 2, 8, 9, 10, 17, 50, 324, 1074, 1080]]
     rng = random.Random(640009)
     rows.extend((rng.getrandbits(64), rng.choice([0,1,2,6,9,18,30,100,350])) for _ in range(1000))
-    source = 'import "candidate"\nconst inputs: [(u64,u32)] = [\n'
+    source = 'alias std.ryu as ryu\nconst inputs: [(u64,u32)] = [\n'
     source += ',\n'.join(f'({bits}u64,{precision}u32)' for bits, precision in rows)
     source += ''']
 func main() {
@@ -61,11 +62,11 @@ func main() {
     flags = (['--soa'] if args.soa else []) + (['--debug'] if args.debug else [])
     with tempfile.TemporaryDirectory(prefix='ryu-fixed-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         program = root / 'main.ly'
         program.write_text(source)
         executable = root / 'fixed'
-        compiled = subprocess.run([args.dotnet, args.compiler, str(program), '-o', str(executable)] + flags, capture_output=True, timeout=300)
+        compiled = subprocess.run([args.dotnet, str(staged_compiler), str(program), '-o', str(executable)] + flags, capture_output=True, timeout=300)
         assert compiled.returncode == 0 and not compiled.stdout and not compiled.stderr, compiled
         actual = subprocess.run([str(executable)], capture_output=True, timeout=120)
         assert actual.returncode == 0 and not actual.stderr, actual

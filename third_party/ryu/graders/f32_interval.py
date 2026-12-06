@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Grade exact binary32 rounding intervals against rational neighbor midpoints."""
 import argparse
+from candidate_environment import stage_candidate
 from fractions import Fraction
 from pathlib import Path
 import random
@@ -46,7 +47,7 @@ def main():
     cases.update(random_source.randrange(1, 0x7f800000) for _ in range(400))
     ordered = sorted(cases)
     data = ', '.join(f'{bits}u32' for bits in ordered)
-    source = '''import "candidate"
+    source = '''alias std.ryu as ryu
 const encodings: [u32] = [DATA]
 func main() {
     for encoding in encodings {
@@ -57,11 +58,11 @@ func main() {
 '''.replace('DATA', data)
     with tempfile.TemporaryDirectory(prefix='ryu-interval-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         program = root / 'main.ly'
         program.write_text(source)
         executable = root / 'interval'
-        command = [args.dotnet, args.compiler, str(program), '-o', str(executable)]
+        command = [args.dotnet, str(staged_compiler), str(program), '-o', str(executable)]
         if args.soa:
             command.append('--soa')
         if args.debug:
@@ -85,7 +86,7 @@ func main() {
         invalid = [(8_388_608, 1), (1, 255), (0, 0)]
         for mantissa, exponent_field in invalid:
             program.write_text(
-                'import "candidate"\nfunc main() {\n'
+                'alias std.ryu as ryu\nfunc main() {\n'
                 f'    let rejected = ryu.binary32_interval({mantissa}u32, {exponent_field}u32)\n'
                 '    println(f"{rejected.central}")\n}\n')
             executable.unlink()

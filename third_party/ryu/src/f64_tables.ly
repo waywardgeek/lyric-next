@@ -3,7 +3,7 @@
 // Generated from Ryu 4c0618b0e44f7ef027ebae05d2cc7812048f7c8f d2s_full_table.h.
 // Input SHA-256: 2618f6e5fae6c4443899b184efe3d08295dd267dc9f1a994c983c7caca59ebe6
 // Regenerate with tools/import_f64_tables.py; factors checked exactly.
-package ryu
+package std.ryu
 
 const double_inverse_factors: [(u64, u64)] = [
     (1u64, 2305843009213693952u64),

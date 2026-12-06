@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from candidate_environment import compiler_environment_hashes
 
 SUITES = [
     'arithmetic', 'f32_interval', 'f32_scaling', 'f32_shortest',
@@ -37,7 +38,8 @@ def main():
     args.receipts.mkdir(parents=True, exist_ok=False)
     before = hashes(candidate)
     receipt = {'candidate_before': before, 'compiler_sha256': hashlib.sha256(compiler.read_bytes()).hexdigest(),
-               'graders_before': hashes(grader_root), 'checks': []}
+               'graders_before': hashes(grader_root),
+               'compiler_environment_before': compiler_environment_hashes(compiler), 'checks': []}
     receipt_path = args.receipts / 'manifest.json'
     receipt_path.write_text(json.dumps(receipt, indent=2) + '\n')
     with tempfile.TemporaryDirectory(prefix='ryu-retained-') as directory:
@@ -65,6 +67,8 @@ def main():
     assert receipt['candidate_after'] == before, 'Original candidate changed during campaign'
     assert receipt['graders_after'] == receipt['graders_before'], 'Grader inputs changed during campaign'
     assert hashlib.sha256(compiler.read_bytes()).hexdigest() == receipt['compiler_sha256']
+    receipt['compiler_environment_after'] = compiler_environment_hashes(compiler)
+    assert receipt['compiler_environment_after'] == receipt['compiler_environment_before'], 'Compiler environment changed'
     receipt['complete'] = True
     receipt_path.write_text(json.dumps(receipt, indent=2) + '\n')
     print('PASS all retained port checks; hashes unchanged', flush=True)

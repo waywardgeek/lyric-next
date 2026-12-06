@@ -5,7 +5,7 @@ An Apache-2.0 adaptation of Ulf Adams's Ryu at revision
 [codebook](book/chapter-00.md), independent Python graders, and pinned table imports.
 The production library is ordinary Lyric: it does not call native Ryu.
 
-**Current follow-up:** the initialized-workspace implementation is adopted. Fresh
+**Pre-integration verification (Chapter 27 follow-up):** the initialized-workspace implementation is adopted. Fresh
 Debug and Release numerical campaigns each passed all 53 checks with unchanged
 inputs. The public unsafe/O3 performance gate passed all four workloads: elapsed
 time relative to native was 0.835× for binary32 shortest core, 0.970× for binary64
@@ -25,13 +25,14 @@ compiler integration, or a performance win. See
 
 ## Use
 
-Copy `src/` to `ryu/` immediately below your program's import root. Keep every `.ly`
-file, including `common.ly` and generated tables. Import `"ryu"`; the package is
-named `ryu`. No native adapter, network access, installation step, or runtime table
-initialization is required. The compiler still needs its normal adjacent stdlib.
+The Chapter 28 compiler ships these authoritative sources as `std.ryu` in its
+adjacent standard library. Use a package alias, not a directory import. No native
+adapter, network access, runtime table initialization, or separate library copy is
+required. Independent graders replace this bundled package with the supplied
+candidate in a disposable compiler environment; they never modify the installation.
 
 ```lyric
-import "ryu"
+alias std.ryu as ryu
 
 func main() {
     println(ryu.shortest_f32(0.1f32))
@@ -62,7 +63,8 @@ ordinary Lyric value lifetimes. The library neither prints nor writes files.
 Scientific exponents use lowercase `e`, explicit sign, and at least two digits.
 Negative zero retains its sign. Infinity is `inf`/`-inf`; NaN is `nan`, regardless
 of its sign or payload. There is no locale dependency, width/padding option, parser,
-rounding-mode parameter, or implicit compiler-formatting integration.
+rounding-mode parameter in this numerical API. Standard `to_string` and interpolation
+use these conversions through `std.format`, which owns sign options and padding.
 
 Encoding entry points `shortest32_bits(u32)`, `shortest64_bits(u64)`,
 `fixed64_bits(u64,u32)`, `scientific64_bits(u64,u32)`, and
@@ -78,7 +80,7 @@ Binary32 widens exactly for precision formatting; shortest binary32 must not wid
 
 ## Supported baseline and verification
 
-Current source requires the accepted Chapter 27 compiler and its adjacent stdlib.
+Current source requires the Chapter 28 compiler and its adjacent stdlib.
 The original historical development used the Chapter-23 compiler, frozen Release DLL SHA-256
 `34531f759baa93a4118138ba5c8c7619f19b48045057a036b55de50a81eb3095`, with its matching
 stdlib, .NET 10, Python 3, and a C11 compiler. Tested on the recorded macOS/ARM64
@@ -105,7 +107,7 @@ See [Chapter 0](book/chapter-00.md) for reconstruction rules and
 
 ## Current adoption and acceptance
 
-The current ordinary-Lyric implementation uses the Chapter 27 compiler, full-width multiplication, exact reciprocal reduction, initialized workspaces, and padded paired-digit writing. The construction sequence is in Chapters 3 and 5. Chapter 6 requires fresh numerical verification followed by `graders/performance.py`: each of the two shortest numerical cores and two owned precision formatters must take at most 1.10× matched upstream time under unsafe/O3. The gate retains raw evidence and refuses stale numerical receipts. New production adoption is being verified; an isolated candidate measurement is not a production acceptance receipt.
+The current ordinary-Lyric implementation requires the Chapter 28 compiler and installed standard-library layout, including Chapter 27's full-width multiplication, exact reciprocal reduction, initialized workspaces, and padded paired-digit writing. The construction sequence is in Chapters 3 and 5. Chapter 6 requires fresh numerical verification followed by `graders/performance.py`: each of the two shortest numerical cores and two owned precision formatters must take at most 1.10× matched upstream time under unsafe/O3. The gate retains raw evidence and refuses stale numerical receipts. New production adoption is being verified; an isolated candidate measurement is not a production acceptance receipt.
 
 ## Historical frozen reference measurement
 

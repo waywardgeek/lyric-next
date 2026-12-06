@@ -53,7 +53,7 @@ branch conditions; do not treat an exponent-only enumeration as that proof.
 ## Construct the bounded multiply-and-shift helper
 
 Implement `pub func mul_shift_32(m: u32, factor: u64, shift: u32) -> u32`
-in package `ryu`, in the library source directory. This operation is value-like:
+in package `std.ryu`, in the library source directory. This operation is value-like:
 its arguments and result are scalars, it holds no relationships, and it owns no
 storage. Public visibility lets separately compiled clients and the external
 grader call it; this is an arithmetic building block, not yet the consumer
@@ -153,7 +153,7 @@ beyond each domain must produce the intended assertion diagnostic.
 ## Immutable binary32 scaling tables
 
 Ryu supplies 55 inverse factors and 47 power factors. Keep them as private
-module-level `const` arrays of `u64` in `src/f32_tables.ly`, in package `ryu`.
+module-level `const` arrays of `u64` in `src/f32_tables.ly`, in package `std.ryu`.
 They are static data, not a lazily initialized object or an array allocated at
 startup. Preserve the upstream copyright, pinned revision, and Apache license.
 
@@ -212,7 +212,7 @@ or unrelated diagnostic is not an expected rejection. Optional stack-frame lines
 are accepted only in the compiler's explicit `  in "function"` form.
 
 From the library root (`third_party/ryu` in the compiler checkout), supply a
-compiler with the Chapter 27 prerequisite behavior and its adjacent standard
+compiler with the Chapter 28 prerequisite behavior and its adjacent standard
 library. Native compilation also requires a working C compiler. This command
 builds and executes disposable local programs, with no network or installation:
 

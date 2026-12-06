@@ -1,4 +1,4 @@
-package ryu
+package std.ryu
 
 // General notation rounds to precision significant digits, then selects fixed
 // notation for -4 <= exponent < precision. Precision must be at least one.

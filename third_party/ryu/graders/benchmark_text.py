@@ -5,6 +5,7 @@ No speed threshold. All timings include an identical byte checksum. Compilation,
 startup, and printing are outside the timed interval. This is not a numerics grader.
 """
 import argparse
+from candidate_environment import stage_candidate
 import hashlib
 import json
 from pathlib import Path
@@ -57,11 +58,11 @@ def main():
     }
     with tempfile.TemporaryDirectory(prefix='ryu-text-benchmark-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         shutil.copytree(args.upstream.resolve(), root / 'ryu')
         (root / 'timer.c').write_text(TIMER)
         for mode, native_name in [('fixed', 'd2fixed'), ('scientific', 'd2exp')]:
-            lines = ['import "candidate"', 'extern "C" func bench_nanoseconds() -> u64;',
+            lines = ['alias std.ryu as ryu', 'extern "C" func bench_nanoseconds() -> u64;',
                      'ffi func now() -> u64 { return bench_nanoseconds() }',
                      'const inputs: [(u64, u32)] = [']
             lines += [f'    ({bits}u64, {precision}u32),' for bits, precision in rows]
@@ -76,7 +77,7 @@ def main():
                       '    println(to_string(checksum))', '}']
             program = root / 'main.ly'
             program.write_text('\n'.join(lines) + '\n')
-            emit_command = [args.dotnet, str(args.compiler.resolve()), '--emit-c', f'-O{args.optimization}']
+            emit_command = [args.dotnet, str(staged_compiler), '--emit-c', f'-O{args.optimization}']
             if args.unsafe:
                 emit_command.append('--unsafe')
             emit_command.append(str(program))

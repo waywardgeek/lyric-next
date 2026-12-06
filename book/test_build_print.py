@@ -12,6 +12,23 @@ spec.loader.exec_module(build)
 
 
 class PrintBuildTests(unittest.TestCase):
+    def test_wrapped_literal_hyphen_preserves_title_identity(self):
+        title = "Chapter 28 — Standard-Library Floating-Point Formatting"
+        text = "Chapter 28 — Standard-Library Floating-\nPoint Formatting\nIntroduction"
+        self.assertTrue(build.first_line(text).startswith(title))
+        self.assertFalse(build.first_line(text).startswith(title.replace("Floating-Point", "FloatingPoint")))
+
+    def test_pdf_extraction_preserves_printed_line_end_hyphen(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            pdf = Path(temporary) / "wrapped.pdf"
+            with pymupdf.open() as document:
+                page = document.new_page()
+                page.insert_text((72, 72), "Chapter 28 - Floating-")
+                page.insert_text((72, 88), "Point Formatting")
+                document.save(pdf)
+            title = "Chapter 28 - Floating-Point Formatting"
+            self.assertEqual(build.build_map(pdf, [title]), {title: 1})
+
     def test_title_and_dedication_precede_contents(self):
         html = ('<header id="title-block-header">Duplicate title</header>'
                 '<nav id="TOC" role="doc-toc"><ul><li><a href="#preface">Preface</a></li></ul></nav>'

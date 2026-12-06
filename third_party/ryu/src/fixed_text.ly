@@ -1,4 +1,4 @@
-package ryu
+package std.ryu
 
 // Fixed precision rounds the original binary value, not its shortest decimal.
 // Precision counts digits after the point. Output is owned; allocation failures

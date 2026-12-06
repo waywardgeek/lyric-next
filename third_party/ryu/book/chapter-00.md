@@ -8,7 +8,7 @@ or correctly rounded at an explicit precision. We will keep those obligations
 separate and test them with exact arithmetic outside the implementation language.
 
 The implementation remains a Lyric library, not a native Ryu backend. The current
-compiler prerequisite is Chapter 27, including the general-purpose `mul_wide_u64`
+compiler prerequisite is Chapter 28, including the general-purpose `mul_wide_u64`
 builtin. The original reconstruction used Chapter 23 and portable Lyric limb
 multiplication; its retained evidence describes that version, not this update.
 Report further compiler limitations rather than quietly adding language features
@@ -39,7 +39,7 @@ or substituting native Ryu for the port.
 
 ## Shared vocabulary and module shape
 
-Use one module directory with package `ryu`. `common.ly` declares the value-like
+Use one module directory with package `std.ryu`. `common.ly` declares the value-like
 records and bodyless callable contracts. Functional files supply matching bodies.
 Generated `f32_tables.ly`, `f64_tables.ly`, and `precision_tables.ly` are immutable
 Common data companions. They do not execute initialization code.
@@ -73,6 +73,9 @@ Report a suspected grader/setup error to the orchestrator, who owns amendments.
 
 All of these checks are **retained**; there are no chapter-only exceptions:
 
+- RYU-SETUP: `environment.py` — candidate replacement, unchanged installation,
+  environment fingerprint sensitivity, and a real diagnostic from supplied source.
+  Run separately before the numerical campaign; it is not one of its 53 checks.
 - RYU-1: `arithmetic.py`, `f32_table_bounds.py` — products, divisibility, scale
   helpers, every table entry through its wrapper, and conditional index bounds.
 - RYU-2: `f32_interval.py`, `f32_scaling.py`, `f32_shortest.py` — exact midpoint
@@ -104,13 +107,16 @@ containing `third_party/ryu`). Supply your own candidate module, not the referen
 : "${DOTNET:?Set DOTNET to the .NET executable}"
 : "${COMPILER:?Set COMPILER to lyric.dll}"
 : "${RECEIPTS:?Set RECEIPTS to a new directory}"
+python3 third_party/ryu/graders/environment.py \
+  --candidate "$CANDIDATE" --dotnet "$DOTNET" --compiler "$COMPILER"
 python3 third_party/ryu/graders/run_all.py \
   --candidate "$CANDIDATE" --dotnet "$DOTNET" \
   --compiler "$COMPILER" --receipts "$RECEIPTS"
 ```
 
 The runner makes a disposable candidate copy, serializes all suites, preserves
-merged logs and exact exit codes, and verifies source/grader/compiler hashes.
+merged logs and exact exit codes, and verifies candidate, grader, compiler, and
+consumed standard-library environment hashes.
 Numerical success requires all 53 checks, final exit zero, and `complete: true`
 in the manifest. Final acceptance additionally requires Chapter 6's performance
 protocol: Debug and Release numerical receipts, then matched unsafe/O3 measurements
@@ -126,7 +132,7 @@ there is no whitespace or numeric-tolerance blanket normalization.
 
 The original reconstruction used an older frozen compiler: contextual byte
 literals failed in one renderer call, and repeated `len` observations copied some
-array values. Those are historical observations, not current Chapter 27 compiler
+array values. Those are historical observations, not current Chapter 28 compiler
 requirements. Typed ASCII constants remain clear; the current workspace cursor
 tracks completed output within initialized storage, not a workaround for copying
 on `len`. Chapter 6 separates that history from the current unsafe/O3 performance

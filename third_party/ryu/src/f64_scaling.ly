@@ -1,6 +1,6 @@
 // Copyright 2018 Ulf Adams
 // Apache-2.0; see ../LICENSE-APACHE and ../PROVENANCE.md.
-package ryu
+package std.ryu
 
 // Numerical building blocks, not the final consumer formatting API.
 // Borrow only the selected static tuple; no table value copy or allocation.

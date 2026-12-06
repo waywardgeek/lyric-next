@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Independent rational search for nearest shortest binary32 decimal results."""
 import argparse
+from candidate_environment import stage_candidate
 import json
 from pathlib import Path
 import random
@@ -83,7 +84,7 @@ def main():
         cases.add(bits)
         upstream_count += 1
     ordered = sorted(cases)
-    source = '''import "candidate"
+    source = '''alias std.ryu as ryu
 const encodings: [u32] = [DATA]
 func main() {
     for encoding in encodings {
@@ -94,11 +95,11 @@ func main() {
 '''.replace('DATA', ', '.join(f'{bits}u32' for bits in ordered))
     with tempfile.TemporaryDirectory(prefix='ryu-shortest-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         program = root / 'main.ly'
         program.write_text(source)
         executable = root / 'shortest'
-        command = [args.dotnet, args.compiler, str(program), '-o', str(executable)]
+        command = [args.dotnet, str(staged_compiler), str(program), '-o', str(executable)]
         if args.soa:
             command.append('--soa')
         if args.debug:

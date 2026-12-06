@@ -47,7 +47,7 @@ Chapter 25 contract above, state the current behavior and executable checks.
 
 ## Current drafts
 
-- [Chapter 27 — Optimization, execution contracts, and exact numerical primitives](chapter-27.md): implementation, public focused walkthrough, and final frozen regressions verified; human walkthrough and acceptance pending. No new independent reviews or reconstruction trial authorized.
+- [Chapter 27 — Optimization, execution contracts, and exact numerical primitives](chapter-27.md): accepted by Bill and committed as `3a9fd4a`; the measured Ryu follow-up is committed as `a7d0e56`. No new independent reviews or reconstruction trial were run.
 
 - [Chapter 25 — Transferring Local Ownership](chapter-25.md): reference checks and both reviews complete; chapter and walkthrough human-accepted; scoped local commit authorized. No reconstruction trial authorized or claimed.
 - [Chapter 26 — Making the Semantic Checker Navigable](chapter-26.md): expanded checker, IR, and emission simplification and final regression verification complete. The completed walkthrough and one code and one text review cover only the earlier checker slice. Bill accepted the expanded chapter text and walkthrough and authorized a local commit; no additional reviews or reconstruction trial authorized or claimed.
@@ -267,3 +267,5 @@ for the selected paper and final page count.
 `make diagrams DOTNET=/path/to/dotnet` regenerates the source-checked diagrams
 separately when Common declarations change. Building a PDF does not compile the
 Lyric compiler, certify its behavior, publish the book, or commit generated files.
+
+- [Chapter 28 — Standard-library floating-point formatting](chapter-28.md): accepted by Bill after chapter review and walkthrough; focused checks passed. Broader regression and renewed performance verification continue in the background and are not yet certified. See [development notes](notes/ch28-development.md).

@@ -18,6 +18,15 @@
              Link="stdlib/%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
+    <!-- Ship the authoritative numerical sources as ordinary std.ryu library code. -->
+    <Content Include="../third_party/ryu/src/**/*.ly"
+             Link="stdlib/ryu/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../third_party/ryu/LICENSE-APACHE"
+             Link="stdlib/ryu/LICENSE-APACHE"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="NameLyricAppHost" AfterTargets="_ComputeNETCoreBuildOutputFiles">
     <ItemGroup>

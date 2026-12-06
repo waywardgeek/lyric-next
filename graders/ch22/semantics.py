@@ -21,7 +21,6 @@ POSITIVE = {
     "explicit-conversion": 'struct Item { value:i32; }; func describe(value:Item)->[u8] { return "item"; }; func render(value:Item)->[u8] { return f"{describe(value)}"; }',
 }
 NEGATIVE = {
-    "to-string-float": ('func render(value:f64)->[u8] { return to_string(value); }', "Floating-point formatting is not implemented."),
     "to-string-reference": ('func render()->[u8] { var bytes:[u8]=[65]; return to_string((ref bytes)); }', "Formatting requires a value, not a reference acquisition."),
     "to-string-const-acquisition": (
         'func inspect()->[u8] { let bytes:[u8]=[65]; return to_string((const ref bytes)); }',
@@ -49,11 +48,9 @@ NEGATIVE = {
 }
 
 
-# Real decimal conversion arrives with Chapter 23's pinned library. These are
-# deliberate capability checks, not permission to return placeholder text.
-for name in ("float-options", "maximum-precision", "all-widths"):
-    NEGATIVE[name] = (POSITIVE.pop(name),
-                      "Floating-point formatting is not implemented.")
+# Chapter 28 supplies real float conversion; these formerly temporary
+# capability refusals now require successful typed admission.
+POSITIVE["to-string-float"] = 'func render(value:f64)->[u8] { return to_string(value); }'
 POSITIVE["integer-widths"] = (
     'func render(a:i8,b:u8,c:i16,d:u16,e:i32,f:u32,g:i64,h:u64)->[u8] '
     '{ return f"{a}{b}{c}{d}{e}{f}{g}{h}"; }'

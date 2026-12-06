@@ -4,7 +4,7 @@
 // 4c0618b0e44f7ef027ebae05d2cc7812048f7c8f.
 // Lyric adaptation: bounded float-to-string domain, checked intermediates,
 // explicit low-word extraction, and checked result conversion. No C backend.
-package ryu
+package std.ryu
 
 // Return floor(m * factor / 2^shift) without a 96-bit integer type.
 // Preconditions: m < 2^26, factor < 2^61, 33 <= shift <= 63,

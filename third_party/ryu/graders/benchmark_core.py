@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Measured core-only comparison; no universal speed threshold or speed claim."""
 import argparse
+from candidate_environment import stage_candidate
 import hashlib
 import json
 from pathlib import Path
@@ -56,7 +57,7 @@ def main():
                   upstream_hashes={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(args.upstream.glob('*')) if p.is_file()})
     with tempfile.TemporaryDirectory(prefix='ryu-core-benchmark-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         shutil.copytree(args.upstream.resolve(), root / 'ryu')
         (root / 'timer.c').write_text(TIMER)
         for width, fraction_bits, exponent_limit, source_file, native_type, native_func in [
@@ -71,7 +72,7 @@ def main():
                 if exponent == 0 and mantissa == 0:
                     mantissa = 1
                 rows.append((mantissa, exponent))
-            lyric = ['import "candidate"', 'extern "C" func bench_nanoseconds() -> u64;',
+            lyric = ['alias std.ryu as ryu', 'extern "C" func bench_nanoseconds() -> u64;',
                      'ffi func now() -> u64 { return bench_nanoseconds() }',
                      f'const inputs: [(u{width}, u32)] = [']
             lyric += [f'    ({m}u{width}, {e}u32),' for m,e in rows]
@@ -87,7 +88,7 @@ def main():
                       '    println(to_string(checksum))', '}']
             program = root / 'main.ly'
             program.write_text('\n'.join(lyric) + '\n')
-            emitted = run([args.dotnet, str(args.compiler.resolve()), '--emit-c', f'-O{args.optimization}'] + (['--unsafe'] if args.unsafe else []) + [str(program)])
+            emitted = run([args.dotnet, str(staged_compiler), '--emit-c', f'-O{args.optimization}'] + (['--unsafe'] if args.unsafe else []) + [str(program)])
             (root / 'candidate.c').write_text(emitted)
             native = ['#include <stdio.h>', '#include <inttypes.h>', f'#include "ryu/{source_file}"',
                       'extern uint64_t bench_nanoseconds(void);',

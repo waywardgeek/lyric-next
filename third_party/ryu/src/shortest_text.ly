@@ -1,4 +1,4 @@
-package ryu
+package std.ryu
 
 // Explicit ASCII bytes avoid the frozen compiler's rejected Byte literal in
 // push arguments. This is a source spelling workaround, not a runtime adapter.

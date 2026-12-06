@@ -1,4 +1,4 @@
-package ryu
+package std.ryu
 
 // Adapted from Ulf Adams' Ryu f2s.c, revision
 // 4c0618b0e44f7ef027ebae05d2cc7812048f7c8f, under Apache-2.0.

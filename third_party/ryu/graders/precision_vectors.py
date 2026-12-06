@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Execute all pinned precision fixtures; independently validate every expected result."""
 import argparse
+from candidate_environment import stage_candidate
 import json
 from pathlib import Path
 import shutil
@@ -26,8 +27,8 @@ def main():
     flags = (['--soa'] if args.soa else []) + (['--debug'] if args.debug else [])
     with tempfile.TemporaryDirectory(prefix='ryu-precision-vectors-') as temporary:
         root = Path(temporary)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
-        source = ['import "candidate"', 'const inputs: [(u64, u32, bool)] = [']
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
+        source = ['alias std.ryu as ryu', 'const inputs: [(u64, u32, bool)] = [']
         for row in rows:
             fixed = 'true' if row['mode'] == 'fixed' else 'false'
             source.append(f'    ({row["bits"]}u64, {row["precision"]}u32, {fixed}),')
@@ -39,7 +40,7 @@ def main():
         program = root / 'main.ly'
         program.write_text('\n'.join(source) + '\n')
         executable = root / 'precision'
-        build = subprocess.run([args.dotnet, str(args.compiler.resolve()), str(program), '-o', str(executable)] + flags,
+        build = subprocess.run([args.dotnet, str(staged_compiler), str(program), '-o', str(executable)] + flags,
                                capture_output=True, timeout=300)
         assert build.returncode == 0 and not build.stdout and not build.stderr, build
         actual = subprocess.run([str(executable)], capture_output=True, timeout=120)

@@ -1,6 +1,6 @@
 // Adapted from Ulf Adams' Ryu f2s_intrinsics.h, pinned revision
 // 4c0618b0e44f7ef027ebae05d2cc7812048f7c8f. Apache-2.0; see ../LICENSE.
-package ryu
+package std.ryu
 
 // Scale using the upward-rounded inverse factor. The caller selects the
 // exponent and shift from the conversion interval; mul_shift_32 checks bounds.

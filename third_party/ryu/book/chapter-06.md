@@ -97,7 +97,7 @@ The current reconstruction must take no more than **1.10 times upstream elapsed 
 
 Core conversion excludes strings and allocation. Complete formatting includes owned result allocation and cleanup on **both** sides. The buffered native API remains an informative control, not the acceptance denominator. All results are consumed through checksums, but a checksum cannot establish shortestness, tie handling, or precision rounding.
 
-From the repository root, use an installed offline .NET 10 SDK and the freshly built compiler DLLs. First run `run_all.py` for Debug and Release against the same final library and graders. Each run currently comprises 53 checks: one table-bounds check plus 13 suites (including allocation activity) in four layouts. Do not modify compiler, source, or graders while these run. The Release numerical receipt is a mandatory input to timing and must match current candidate, compiler, and grader hashes.
+From the repository root, use an installed offline .NET 10 SDK and the freshly built compiler DLLs. First run `run_all.py` for Debug and Release against the same final library and graders. Each run currently comprises 53 checks: one table-bounds check plus 13 suites (including allocation activity) in four layouts. Do not modify compiler, source, or graders while these run. The Release numerical receipt is a mandatory input to timing and must match current candidate, compiler, staged standard-library environment, and grader hashes.
 
 ```bash
 # Set these paths for your installation. CANDIDATE is the src directory, not its parent.
@@ -139,21 +139,20 @@ The older Chapter 23 and intermediate Chapter 27 measurements in development rec
 
 ## Take it for a Spin
 
-Run from any writable working directory with absolute `CANDIDATE`, `DOTNET`, and
-`COMPILER` paths. This makes temporary local files, compiles, executes a program,
+Run from any writable working directory with absolute `DOTNET` and `COMPILER`
+paths to the Chapter 28 build. This exercises its bundled standard-library package,
+not an independently supplied candidate; use the numerical graders for that. This makes temporary local files, compiles, executes a program,
 checks exact stdout and empty stderr, then deletes only its own temporary directory.
 It makes no network requests and writes no user files outside that directory.
 
 ```sh
 set -eu
-: "${CANDIDATE:?Set CANDIDATE to the absolute candidate module directory}"
 : "${DOTNET:?Set DOTNET to the absolute .NET executable}"
 : "${COMPILER:?Set COMPILER to the absolute compiler DLL}"
 work=$(mktemp -d ./ryu-spin.XXXXXX)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
-cp -R "$CANDIDATE" "$work/ryu"
 cat > "$work/main.ly" <<'LYRIC'
-import "ryu"
+alias std.ryu as ryu
 func main() {
     println(ryu.shortest_f32(0.1f32))
     println(ryu.fixed_f64(1.25f64, 1))

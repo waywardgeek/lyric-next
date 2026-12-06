@@ -2,7 +2,7 @@
 // Records are value-like: no identity, parent links, or owned resources.
 // Functional files implement these contracts. Generated *_tables.ly files
 // are immutable Common data companions, not runtime initialization modules.
-package ryu
+package std.ryu
 
 // Immutable decimal pairs, adapted from the pinned upstream digit table.
 const decimal_pairs: [u8] = "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899"

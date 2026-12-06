@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exact bytes for shortest rendering; numerical pairs use independent oracles."""
 import argparse
+from candidate_environment import stage_candidate
 import json
 from pathlib import Path
 import random
@@ -68,7 +69,7 @@ def main():
         positive.update(case['bits'] & ((1 << (width - 1)) - 1) for case in fixture['cases'])
         positive.update(rng.randrange(1 << (width - 1)) for _ in range(300))
         groups[width] = sorted(positive | {value | (1 << (width - 1)) for value in positive})
-    source = 'import "candidate"\n'
+    source = 'alias std.ryu as ryu\n'
     for width, values in groups.items():
         source += f'const inputs{width}: [u{width}] = [' + ','.join(f'{value}u{width}' for value in values) + ']\n'
     source += '''func main() {
@@ -83,11 +84,11 @@ def main():
     wanted += '0.1\n-0\n1e+05\n'
     with tempfile.TemporaryDirectory(prefix='ryu-text-') as directory:
         root = Path(directory)
-        shutil.copytree(args.candidate.resolve(), root / 'candidate')
+        staged_compiler = stage_candidate(root, Path(args.compiler), args.candidate)
         program = root / 'main.ly'
         program.write_text(source)
         executable = root / 'render'
-        command = [args.dotnet, args.compiler, str(program), '-o', str(executable)]
+        command = [args.dotnet, str(staged_compiler), str(program), '-o', str(executable)]
         if args.soa:
             command.append('--soa')
         if args.debug:

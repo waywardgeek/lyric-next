@@ -5790,12 +5790,8 @@ internal sealed partial class Compilation
                 }
                 SemanticType valueType = CheckExpression(argument, scope);
                 bool bytes = valueType == analysis.ArrayType(analysis.ScalarType(ScalarKind.U8));
-                if (SemanticTypes.IsFloat(valueType))
-                {
-                    Fail(argument, "LYC306", "Floating-point formatting is not implemented.");
-                }
                 if (!bytes && valueType != analysis.ScalarType(ScalarKind.Bool)
-                    && !SemanticTypes.IsInteger(valueType))
+                    && !SemanticTypes.IsInteger(valueType) && !SemanticTypes.IsFloat(valueType))
                 {
                     Fail(argument, "LYC306", "Formatting requires bytes, bool, or a numeric value.");
                 }
@@ -6051,6 +6047,10 @@ internal sealed partial class Compilation
                 "format_signed" => [analysis.ScalarType(ScalarKind.I64), u64, boolean,
                     u8, u32, boolean, boolean],
                 "format_unsigned" => [u64, u64, boolean, u8, u32, boolean, boolean],
+                "format_f32" => [analysis.ScalarType(ScalarKind.F32), u8, u32,
+                    u8, u32, boolean, boolean],
+                "format_f64" => [analysis.ScalarType(ScalarKind.F64), u8, u32,
+                    u8, u32, boolean, boolean],
                 _ => throw new InvalidOperationException("Unknown compiler formatting helper.")
             };
             bool compatible = function.Type == bytes && !function.IsForeignFunction();
@@ -6676,12 +6676,6 @@ internal sealed partial class Compilation
                         {
                             Fail(part, "LYC306", "General float precision must be at least one.");
                         }
-                        // Float option checking is retained, but decimal conversion is a
-                        // later capability. Never let a placeholder produce plausible output.
-                        if (floating)
-                        {
-                            Fail(part, "LYC306", "Floating-point formatting is not implemented.");
-                        }
                         // Bind the admitted library declaration here. Lowering uses
                         // this tracked identity rather than searching names in the emitter.
                         string formatterName;
@@ -6692,6 +6686,11 @@ internal sealed partial class Compilation
                         else if (boolean)
                         {
                             formatterName = "format_bool";
+                        }
+                        else if (SemanticTypes.IsFloat(valueType))
+                        {
+                            formatterName = valueType == analysis.ScalarType(ScalarKind.F32)
+                                ? "format_f32" : "format_f64";
                         }
                         else if (SemanticTypes.IsSigned(valueType))
                         {
@@ -7061,6 +7060,8 @@ internal sealed partial class Compilation
                 bool bytes = valueType == analysis.ArrayType(analysis.ScalarType(ScalarKind.U8));
                 string formatterName = bytes ? "format_bytes"
                     : valueType == analysis.ScalarType(ScalarKind.Bool) ? "format_bool"
+                    : valueType == analysis.ScalarType(ScalarKind.F32) ? "format_f32"
+                    : valueType == analysis.ScalarType(ScalarKind.F64) ? "format_f64"
                     : SemanticTypes.IsSigned(valueType) ? "format_signed" : "format_unsigned";
                 SemanticSymbol? formatter = analysis.FindPackage("std.format")?.Scope?.LookupMember(formatterName);
                 if (formatter is null || formatter.Kind != SymbolKind.Function)

@@ -639,7 +639,19 @@ internal sealed partial class Compilation
                     Analysis!.ScalarType(ScalarKind.Bool), IrResult.Value,
                     literal: new IrLiteral(value)));
             }
-            if (!bytesField && !boolean)
+            if (SemanticTypes.IsFloat(captured.Type!))
+            {
+                // Precision alone selects general; absent options select shortest.
+                char presentation = options.Presentation;
+                if (presentation == '\0' && options.Precision.HasValue)
+                {
+                    presentation = 'g';
+                }
+                Number(ScalarKind.U8, presentation);
+                Number(ScalarKind.U32, options.Precision ?? 6U);
+                Number(ScalarKind.U8, options.Sign);
+            }
+            else if (!bytesField && !boolean)
             {
                 ulong radix = options.Presentation switch
                 {

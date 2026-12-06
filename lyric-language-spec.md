@@ -2849,7 +2849,7 @@ Positive and negative infinity use `inf` and `-inf`. Every NaN uses `nan`; its p
 
 #### Examples and boundaries
 
-These examples define expected fields, not already-implemented compiler support:
+These examples define expected fields:
 
 ```text
 name = "Ada"       {name:<6}       -> "Ada   "
@@ -2875,7 +2875,7 @@ let progress = file.write_all(ref text);
 
 The caller must inspect `progress.status` and preserve `progress.written` on failure. The ordinary WriteProgress struct does not inherit Status's mandatory-handling rule. No hidden write occurs during interpolation, and retrying the entire string after partial failure may duplicate the prefix.
 
-Implementation status: Chapter 22's reference implementation now supports option suffixes, eager byte-string/bool/integer interpolation, matching `to_string` conversion, and promoted `std.io` adapters. Focused public graders cover both parser paths, intended semantic rejections, evaluation order/value snapshots, exact formatted bytes, and real formatted-file output. Reference retained verification, one code review, one text review, and one clarification- and setup-assisted student reconstruction are complete; Bill has approved the chapter and walkthrough and authorized its scoped completion commit. The stopped student candidate has not replaced the reference implementation. Floating-point formatting is deliberately rejected rather than approximated; Chapter 23 supplies immutable static data and exact-width bit extraction. A later float-formatting integration chapter must replace the temporary capability rejections with successful numerical checks after the separately developed conversion library is accepted.
+Implementation status: Chapter 22's reference implementation now supports option suffixes, eager byte-string/bool/integer interpolation, matching `to_string` conversion, and promoted `std.io` adapters. Focused public graders cover both parser paths, intended semantic rejections, evaluation order/value snapshots, exact formatted bytes, and real formatted-file output. Reference retained verification, one code review, one text review, and one clarification- and setup-assisted student reconstruction are complete; Bill has approved the chapter and walkthrough and authorized its scoped completion commit. The stopped student candidate has not replaced the reference implementation. Chapter 28 now connects f32/f64 formatting through typed `std.format` helpers to the ordinary-Lyric `std.ryu` package, replacing the temporary capability rejections while retaining incompatible-option errors. Focused Release checks pass all 13 exact-output cases in each safe/unsafe × ordinary/SoA/debug/both mode, including original-width spelling, nonfinite padding, and eager float-field capture. Full staged numerical, broader regression, and renewed performance verification remain separately tracked in `book/notes/ch28-development.md`; focused checks do not certify those pending campaigns. No C printf conversion, native formatting backend, or silent f32 widening is introduced.
 
 ### Text display and streaming-library scope
 

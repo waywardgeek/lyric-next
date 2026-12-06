@@ -50,7 +50,8 @@ def render(html: Path, pdf: Path) -> None:
 
 
 def page_texts(pdf: Path) -> list[str]:
-    out = subprocess.run(["pdftotext", str(pdf), "-"],
+    # Preserve printed line-end hyphens; reading-order extraction can drop them.
+    out = subprocess.run(["pdftotext", "-layout", str(pdf), "-"],
                          capture_output=True, text=True, timeout=300, check=True).stdout
     return out.split("\f")
 
@@ -93,6 +94,8 @@ def first_line(page: str) -> str:
     title at a different point, so compare normalized prefixes rather than
     single lines.
     """
+    # Join wrapped compounds without erasing punctuation from distinct titles.
+    page = re.sub(r"(?<=\w)-[ \t]*\n[ \t]*(?=\w)", "-", page)
     lines = [l.strip() for l in page.splitlines() if l.strip()]
     return norm(" ".join(lines[:4]))
 

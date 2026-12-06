@@ -32,7 +32,7 @@ When sources disagree: use the PEG for parsing choices, the specification for in
 9. `print` / `println` take ONE byte string and return unit. Use `println(f"count={count}")`, not `println(count)`. `assert(condition)` takes ONE bool; use it instead of an imagined `assert_eq` or message overload.
 10. Handle `Status` / `Result<T>` by use, return, match, `?`, or explicit `let _ = ...`. `?` requires an enclosing `Status` / `Result<U>` function. `main` returns unit, so handle its result explicitly.
 11. Constants have explicit types and literal-only recursive initializers. No calls, arithmetic, indexing, or implicit struct defaults in a constant initializer.
-12. Do not generate slices, closures, generic classes/structs, standard dictionaries/symbols, float formatting, or concurrency APIs merely because the specification describes them. See the support boundary below.
+12. Do not generate slices, closures, generic classes/structs, standard dictionaries/symbols or concurrency APIs merely because the specification describes them. See the support boundary below.
 
 ## 2. Files, packages, visibility, and declarations
 
@@ -633,3 +633,14 @@ Before claiming a check: inspect exit code, diagnostic/output bytes, case names,
 When a guessed feature fails: check this sheet, the actual PEG/spec section, and the current API declarations. Do not weaken compiler semantics or tests to make a convenient C/Python/Rust idiom fit. Add a small working example and update the support boundary if behavior is newly established.
 
 The companion [smoke program](examples/lyric-cheat-sheet-smoke.ly) is the executable subset used to check central recipes. Other snippets are explicitly contextual examples, not a claim that each was executed independently. Verification results are recorded in [the evidence note](lyric-cheat-sheet-evidence.md).
+
+## Chapter 28 floating-point formatting
+
+`to_string` and `f"{value}"` support f32/f64 without widening f32 first.
+Omitted presentation and precision select shortest; precision alone selects `g`.
+Explicit `f`, `e`, or `g` defaults to precision six; `g` precision zero is rejected.
+Rounding is ties-to-even on the original binary value. Negative zero is preserved;
+NaN is canonical `nan` (its stored sign is ignored), but explicit `+`/space options
+still apply. Nonfinite values use space padding even when zero padding is requested.
+The installed numerical API is `std.ryu`; use `alias std.ryu as ryu`, not a
+directory import. The compiler automatically loads its standard-library dependency.
