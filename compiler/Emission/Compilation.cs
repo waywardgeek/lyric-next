@@ -397,25 +397,22 @@ internal sealed partial class Compilation
                     exit(1);
                 }
 
+                /* Allocation size and failure checks remain mandatory in unsafe mode. */
                 static ly_array ly_array_new(uint64_t count, size_t stride,
                     const char *file, int line, int column)
                 {
-                    #if LYRIC_SAFE_CHECKS
                     if (count > SIZE_MAX / stride)
                     {
                         ly_array_failure(file, line, column, "LYR007: array allocation size overflow");
                     }
-                    #endif
                     ly_array result = {NULL, 0, count};
                     if (count != 0)
                     {
                         result.data = malloc((size_t)count * stride);
-                        #if LYRIC_SAFE_CHECKS
                         if (result.data == NULL)
                         {
                             ly_array_failure(file, line, column, "LYR008: out of memory");
                         }
-                        #endif
                     }
                     return result;
                 }
@@ -427,12 +424,10 @@ internal sealed partial class Compilation
                     const char *file, int line, int column)
                 {
                     uint64_t limit = SIZE_MAX / stride;
-                    #if LYRIC_SAFE_CHECKS
                     if (required > limit)
                     {
                         ly_array_failure(file, line, column, "LYR007: array allocation size overflow");
                     }
-                    #endif
                     if (required <= array->capacity)
                     {
                         return;
@@ -449,12 +444,10 @@ internal sealed partial class Compilation
                         capacity = required;
                     }
                     void *replacement = realloc(array->data, (size_t)capacity * stride);
-                    #if LYRIC_SAFE_CHECKS
                     if (replacement == NULL)
                     {
                         ly_array_failure(file, line, column, "LYR008: out of memory");
                     }
-                    #endif
                     array->data = replacement;
                     array->capacity = capacity;
                 }
@@ -1907,13 +1900,10 @@ internal sealed partial class Compilation
             string exhausted = structureOfArrays && !debugChecks
                 ? $"{name}_next > UINT32_MAX"
                 : $"{name}_next == UINT64_MAX";
-            if (!unsafeMode)
-            {
-                Line($"if ({exhausted})");
-                Line("{");
-                Line("    ly_array_failure(file, line, column, \"LYR007: class allocation size overflow\");");
-                Line("}");
-            }
+            Line($"if ({exhausted})");
+            Line("{");
+            Line("    ly_array_failure(file, line, column, \"LYR007: class allocation size overflow\");");
+            Line("}");
             Line($"index = {name}_next;");
             if (structureOfArrays && !debugChecks)
             {
@@ -2873,15 +2863,12 @@ internal sealed partial class Compilation
             string element = CType(elementType);
             if (operation == IrKind.ArrayPush)
             {
-                if (!unsafeMode)
-                {
-                    Line($"if ({pointer}->length == UINT64_MAX)");
-                    Line("{");
-                    indentation += 1;
-                    Line($"ly_array_failure({Location(node)}, \"LYR007: array allocation size overflow\");");
-                    indentation -= 1;
-                    Line("}");
-                }
+                Line($"if ({pointer}->length == UINT64_MAX)");
+                Line("{");
+                indentation += 1;
+                Line($"ly_array_failure({Location(node)}, \"LYR007: array allocation size overflow\");");
+                indentation -= 1;
+                Line("}");
                 Line($"ly_array_reserve({pointer}, {pointer}->length + 1, sizeof({element}), {Location(node)});");
                 Line($"(({element} *){pointer}->data)[{pointer}->length] = {argument};");
                 Line($"{pointer}->length += 1;");

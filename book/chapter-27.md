@@ -60,9 +60,11 @@ stack frames. Ownership and diagnostic instrumentation have different purposes.
 
 ## 2. Remove enforcement, not valid-program behavior
 
-Unsafe omits dynamic overflow, divisor, shift, cast, bounds, nullable, variant,
-allocation-size/OOM, reference-count overflow, and invalid Result construction
-checks. It also omits the dynamic refusal to grow an array whose element has no
+Unsafe omits ordinary dynamic arithmetic overflow, divisor, shift, cast, bounds,
+nullable, variant, reference-count overflow, and invalid Result construction
+checks. Allocation-size overflow, class-slot exhaustion, and nonzero allocation
+failure remain checked: invalid backing storage must never be published, even in
+unsafe mode. These failures are fatal diagnostics, not recoverable Results. It also omits the dynamic refusal to grow an array whose element has no
 default value. Such growth remains invalid; static initialization rules remain.
 Invalid unsafe operations may inherit C undefined or implementation-defined
 behavior. They are not programs whose safe diagnostics we promise to preserve.
@@ -74,12 +76,15 @@ immediately. Semantic checking still runs first, so malformed assertion argument
 are statically rejected. Removing only the emitted assertion call would wrongly
 retain its argument effects.
 
-Other checks can be omitted at their existing emission boundaries. Shared array
-allocation helpers use the emitted safe-check constant; array push, class growth,
-retain overflow, Result construction, and resize each have operation-specific
-branches as well. Audit both levels. Keep allocation algorithms and publication
-order unchanged: reserve storage before publishing its pointer, and clear holders
-before releasing owned children.
+Other checks can be omitted at their existing emission boundaries, but do not
+gate allocation integrity on the emitted safe-check constant. Shared array
+allocation helpers always check count-times-stride overflow before malloc/realloc
+and null results before publication. Array push checks length-plus-one overflow;
+class growth checks handle-space exhaustion. Retain overflow, Result construction,
+and resize preconditions have separate policies. Audit helper and caller levels.
+Keep allocation algorithms and publication order unchanged: a failed realloc
+must not replace the old pointer, length, or capacity. Clear holders before
+releasing owned children.
 
 Do not delete a conditional merely because it looks defensive. Signed minimum
 remainder by -1 must still produce zero without invoking C's invalid operation.
@@ -164,8 +169,13 @@ The focused graders below use independent Python integers for wide multiplicatio
 force the portable C path with `-U__SIZEOF_INT128__`, check left-to-right argument
 markers, test native-driver optimization forwarding, and inspect preprocessed
 allocation guards. The allocation fake replaces only malloc/realloc with null
-results; it never dereferences null or executes an overflowing request. Passing
-that test does not establish behavior for arbitrary invalid unsafe allocation.
+results. In safe and unsafe modes, the real emitted helpers must reject size
+overflow before allocation and report nonzero allocation failure before publishing
+storage. An exit observer checks that a failed reserve leaves the original
+descriptor unchanged; zero-sized requests require no allocator call. Both native
+O0 and O2 are exercised. This does not simulate every allocator or experimentally
+exhaust class-handle space; the caller-side capacity checks also require source
+review.
 
 ## 6. Build and run the focused checks
 
