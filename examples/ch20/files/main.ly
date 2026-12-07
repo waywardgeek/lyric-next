@@ -11,5 +11,5 @@ func show_file()->Status {
 
 func main() {
     let status = show_file()
-    assert(status.is_ok())
+    assert((const ref status).is_ok())
 }

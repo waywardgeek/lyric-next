@@ -98,7 +98,7 @@ func render()->Status {
 }
 func main() {
     let status=render();
-    if !status.is_ok() { print("failed"); }
+    if !(const ref status).is_ok() { print("failed"); }
 }
 ''', b"failed"),
 ]

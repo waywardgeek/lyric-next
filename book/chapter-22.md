@@ -390,7 +390,7 @@ func write_report() -> Status {
 }
 func main() {
     let status = write_report()
-    assert(status.is_ok())
+    assert((const ref status).is_ok())
 }
 LYRIC
   "$DOTNET" "$compiler" "$work/main.ly" -o "$work/report"

@@ -17,13 +17,13 @@ CASES = [
     let result = Result<i32>.Err(Status.error(StatusCode.InvalidArgument, "bad"))
     match result {
         Ok(value) => { print("wrong") }
-        Err(error) => { print(error.message()) }
+        Err(error) => { print((const ref error).message()) }
     }
 }''', b"bad"),
     ("ok_status_is_data", '''func main() {
     let result = Result<Status>.Ok(Status.ok())
     match result {
-        Ok(value) => { if !value.is_ok() { print("mismatch") } }
+        Ok(value) => { if !(const ref value).is_ok() { print("mismatch") } }
         Err(error) => { print("wrong variant") }
     }
     print("data")
@@ -35,7 +35,7 @@ func main() {
     let result = Result<i32>.Err(obtain())
     match result {
         Ok(value) => { print("wrong") }
-        Err(error) => { print(error.message()) }
+        Err(error) => { print((const ref error).message()) }
     }
 }''', None),
     ("implicit_err_ok", '''func obtain() -> Status { return Status.ok() }
@@ -43,7 +43,7 @@ func main() {
     let result: Result<i32> = obtain()
     match result {
         Ok(value) => { print("wrong") }
-        Err(error) => { print(error.message()) }
+        Err(error) => { print((const ref error).message()) }
     }
 }''', None),
 ]

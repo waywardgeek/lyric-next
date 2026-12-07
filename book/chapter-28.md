@@ -111,7 +111,7 @@ Bill accepted the chapter and walkthrough. At the accepted commit boundary, broa
 
 ```sh
 : "${DOTNET:?Set DOTNET to the installed .NET 10 executable}"
-COMPILER="$PWD/compiler/bin/Release/net10.0/lyric.dll"
+COMPILER="$PWD/compiler/bin/Release/net10.0/Lyric.dll"
 python3 third_party/ryu/graders/environment.py --dotnet "$DOTNET" \
   --compiler "$COMPILER" --candidate "$PWD/third_party/ryu/src"
 python3 graders/ch22/formatting.py "$DOTNET" "$COMPILER"
@@ -132,7 +132,7 @@ DOTNET_GENERATE_ASPNET_CERTIFICATE=false make test DOTNET="$DOTNET"
 ```
 
 Run the published matrix in `graders/ch25/README.md` with this repository as
-`CANDIDATE` and the same SDK. The built assembly is `lyric.dll` (lowercase); use
+`CANDIDATE` and the same SDK. The built assembly is `Lyric.dll` (capital L); use
 that spelling on case-sensitive filesystems. Then run the retained suites into
 a fresh evidence directory:
 
@@ -163,7 +163,7 @@ Use a built Chapter 28 compiler and its adjacent standard library. This makes no
 ```sh
 set -eu
 : "${DOTNET:?Set DOTNET to the installed .NET 10 executable}"
-COMPILER="$PWD/compiler/bin/Release/net10.0/lyric.dll"
+COMPILER="$PWD/compiler/bin/Release/net10.0/Lyric.dll"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cat > "$work/main.ly" <<'LYRIC'

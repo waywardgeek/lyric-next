@@ -60,11 +60,12 @@ construction, selected Chapter 30 ArrayList/OneToOne/list executions and Chapter
 31 structural/inherited/annotation executions were replayed. These selections
 are bounded evidence, not a replacement for the full retained suite.
 
-The current human boundary prohibits a broad/long campaign. Consequently this
-chapter's evidence does **not** claim a full cumulative suite, a student
-reconstruction, leak freedom, performance certification or human walkthrough
-acceptance. Those unperformed obligations remain explicit; do not reinterpret
-a focused pass as whole-language completion. `book/notes/ch32-development.md`
+Construction used focused checks under the then-current no-long-tests boundary.
+The subsequently authorized full regression campaign is separate evidence: its
+launch does not establish a cumulative pass. Neither focused checks nor a full
+regression pass establish student reconstruction, leak freedom or human walkthrough
+acceptance. Performance certification requires its own published gate. Do not
+reinterpret a focused pass as whole-language completion. `book/notes/ch32-development.md`
 records the actual runs and failures separately from this public contract.
 
 ## Retained argument-dependency model check

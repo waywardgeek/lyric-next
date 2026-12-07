@@ -11,7 +11,7 @@ IGNORED = "LYC304: Fallible value must be used or explicitly discarded with let 
 CASES = [
     ("write-only-status", "func test() { var outcome=Status.ok(); outcome=Status.ok(); }", IGNORED),
     ("nested-unused-status", "func test() { if true { let outcome=Status.ok(); } }", IGNORED),
-    ("read-after-write", "func test() { var outcome=Status.ok(); outcome=Status.ok(); assert(outcome.is_ok()) }", None),
+    ("read-after-write", "func test() { var outcome=Status.ok(); outcome=Status.ok(); assert((const ref outcome).is_ok()) }", None),
     ("propagated-local", "func test() -> Status { let outcome=Status.ok(); outcome?; return }", None),
     ("ignored-status", "func test() { Status.ok(); }", IGNORED),
     ("ignored-result", "func test() { Result<i32>.Ok(7); }", IGNORED),
@@ -19,7 +19,7 @@ CASES = [
     ("unused-result-local", "func test() { let outcome=Result<i32>.Ok(7); }", IGNORED),
     ("explicit-status-discard", "func test() { let _=Status.ok(); }", None),
     ("explicit-result-discard", "func test() { let _=Result<i32>.Ok(7); }", None),
-    ("read-status", "func test() { let outcome=Status.ok(); assert(outcome.is_ok()) }", None),
+    ("read-status", "func test() { let outcome=Status.ok(); assert((const ref outcome).is_ok()) }", None),
     ("returned-result", "func test() -> Result<i32> { let outcome=Result<i32>.Ok(7); return outcome }", None),
 ]
 

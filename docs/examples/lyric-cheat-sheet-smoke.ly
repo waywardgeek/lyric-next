@@ -158,13 +158,13 @@ func main() {
     assert(queried == 7)
 
     let outcome = perform()
-    assert(outcome.is_ok())
+    assert((const ref outcome).is_ok())
     let failure = require_nonzero(0)
     match failure {
         Ok(unexpected) => { assert(unexpected == 0 && false) }
         Err(problem) => {
-            assert(problem.code() is StatusCode.InvalidArgument)
-            match problem.message() {
+            assert((const ref problem).code() is StatusCode.InvalidArgument)
+            match (const ref problem).message() {
                 "zero" => {}
                 _ => { assert(false) }
             }

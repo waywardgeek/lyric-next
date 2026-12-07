@@ -102,9 +102,17 @@ Other library packages are not automatically unqualified.
 ## Keep the representation in the library
 
 Implement ordinary struct methods: static factories `Status.ok()` and
-`Status.error(code, message)`, and mutable-borrow receiver queries `status.is_ok()`,
-`status.code()`, and `status.message()`. Reuse Chapter 10's methods; no new
+`Status.error(code, message)`, and explicit read-only receiver queries `(const ref status).is_ok()`,
+`(const ref status).code()`, and `(const ref status).message()`. Reuse Chapter 10's methods; no new
 object identity or runtime dispatch is involved.
+
+These queries declare `self: const ref Status`: they inspect existing storage
+without requiring it to be mutable. Acquire that read-only borrow explicitly,
+including for an immutable `Err(error)` match binding. Name a returned Status
+before borrowing it; do not change the binding to `var` just to ask a query.
+`message()` still returns an independent byte-array copy, not a borrow of the
+private detail buffer.
+
 The error factory accepts a fixed non-OK `StatusCode` and a message. It rejects
 `StatusCode.Ok` rather than manufacture an error that means success. Return
 messages by ordinary value so a caller changing its copy cannot mutate stored
@@ -272,9 +280,10 @@ error interpreter. Implement these pieces together:
 2. Supply the ordinary error library, admit unit enum payloads, recognize its
    canonical types, and validate the concrete layouts the compiler consumes.
    Expose `Status.ok()` and `Status.error(code, message)` as static factories,
-   with mutable-borrow receiver `is_ok()`, `code()`, and `message()` queries. Preserve
-   package-qualified calls such as `std.Status.ok()` and composed calls such as
-   `(Status.ok()).is_ok()`. Static type namespaces have no runtime receiver, but
+   with explicit `self: const ref Status` receivers for `is_ok()`, `code()`,
+   and `message()`. Preserve package-qualified factories such as `std.Status.ok()`.
+   Bind a factory result to a local before querying it through `(const ref status)`.
+   Static type namespaces have no runtime receiver, but
    their method result types must remain available to enclosing expressions.
 3. Check and lower all four propagation combinations. Evaluate the operand once,
    preserve copied payload ownership, and use ordinary return cleanup on failure.
@@ -379,7 +388,7 @@ func main() {
     }
     match read_item(false) {
         Ok(value) => { assert(false) }
-        Err(error) => { println(error.message()) }
+        Err(error) => { println((const ref error).message()) }
     }
 }
 LYRIC

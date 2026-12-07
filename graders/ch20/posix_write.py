@@ -64,7 +64,7 @@ def main():
     match write_once(1, const ref extra) {
         Ok(count) => { assert(false) }
         Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 Unavailable => { }
                 _ => { assert(false) }
             }
@@ -96,7 +96,7 @@ def main():
     match write_once(1, const ref extra) {
         Ok(count) => { assert(false) }
         Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 FailedPrecondition => { }
                 _ => { assert(false) }
             }

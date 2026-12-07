@@ -6,7 +6,7 @@ func save_file()->Status {
     let progress = file.write_all(ref bytes)
     // WriteProgress is an ordinary value, not a compiler-enforced Result.
     // Check its status before treating the reported prefix as complete.
-    if !progress.status.is_ok() {
+    if !(const ref progress.status).is_ok() {
         // A recovery-oriented caller would retain progress.written as well.
         return progress.status
     }
@@ -16,6 +16,6 @@ func save_file()->Status {
 
 func main() {
     let status = save_file()
-    assert(status.is_ok())
+    assert((const ref status).is_ok())
     println("wrote binary file")
 }

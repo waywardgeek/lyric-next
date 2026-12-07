@@ -59,7 +59,7 @@ def main():
                 original.replace("details", "payload"),
                 "func success() -> Status {}\n"
                 "func forward() -> Status { success()?; return }\n"
-                'func main() { let status = forward(); assert(status.is_ok()); println("ok") }\n',
+                'func main() { let status = forward(); assert((const ref status).is_ok()); println("ok") }\n',
             ),
             (
                 "renamed-result-fields",
@@ -72,8 +72,8 @@ def main():
                 'func main() {\n'
                 '    match extract() { Ok(n) => { assert(n == 7) }\nErr(e) => { assert(false) } }\n'
                 '    match forward() { Ok(n) => { assert(false) }\nErr(e) => {\n'
-                '        match e.code() { StatusCode.NotFound => {}\n_ => { assert(false) } }\n'
-                '        println(e.message())\n'
+                '        match (const ref e).code() { StatusCode.NotFound => {}\n_ => { assert(false) } }\n'
+                '        println((const ref e).message())\n'
                 '    } }\n'
                 '    println("ok")\n'
                 '}\n',

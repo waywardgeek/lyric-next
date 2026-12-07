@@ -308,8 +308,8 @@ use thin C adapters including the real platform headers and generated header.
 They validate ranges before conversion, capture `errno` immediately after failure,
 and return normalized plain-data outcomes. Lyric constructs `Status` values
 with Chapter 19's static factories, `Status.ok()` and
-`Status.error(code, message)`. Inspect an existing value with `status.is_ok()`,
-`status.code()`, or `status.message()`. These are ordinary struct methods, not
+`Status.error(code, message)`. Inspect an existing value with `(const ref status).is_ok()`,
+`(const ref status).code()`, or `(const ref status).message()`. These are ordinary struct methods, not
 compiler intrinsics or native calls.
 
 Paths are bytes. Reject embedded NUL, allocate room for a terminator with overflow
@@ -352,7 +352,7 @@ than the remainder before addition. On success, `written` equals input length.
 An open file accepts empty input without a native call; a closed file still fails.
 
 An ordinary progress struct does not inherit mandatory Status/Result handling.
-Callers must inspect `progress.status.is_ok()` and handle a failure. Do not resend the whole buffer after a
+Callers must inspect `(const ref progress.status).is_ok()` and handle a failure. Do not resend the whole buffer after a
 partial failure: the prefix already reached the destination. This example does
 not yet expose a public resume-at-offset operation.
 

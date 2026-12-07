@@ -674,8 +674,8 @@ class Node { func Node(self) {} }
 impl Link<Node:parentRole, Node:childRole> owns
 func main() {}
 """, "LYC304"),
-    ("relationship-signature-extra-argument", """interface Link<parent P, child C> {
-    class P { pub add func attach(self, child:C, extra:u32) { prepare {} } }
+    ("relationship-signature-misplaced-child", """interface Link<parent P, child C> {
+    class P { pub add func attach(self, extra:u32, child:C) { prepare {} } }
     class C {}
 }
 class Node { func Node(self) {} }

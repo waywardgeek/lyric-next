@@ -1,18 +1,25 @@
 # Independent compiler graders
 
 These graders and their fixtures are readable by students but not student-editable.
-They accept a separately supplied compiler command. They do not read its source,
-invoke the table generator, or depend on a reference solution location.
+The black-box compiler graders accept a separately supplied compiler command.
+They do not read its source, invoke the table generator, or depend on a reference
+solution location. Explicit source-level model checks, such as the Chapter 32
+argument-dependency probe, document their separate candidate-source entry point.
 
-## Run all retained tests
+## Run retained tests
 
-From the repository root, `make test` builds Debug and Release and runs every
-current chapter's retained compiler graders in both configurations, plus the
-comparison-helper self-check. It stops on any failure. It requires Make, .NET 10,
+From the repository root, `make test` builds Debug and Release and runs the
+Chapters 1–15 retained compiler graders in both configurations, plus the
+comparison-helper self-check. It is not the full current-language suite. It stops on any failure. It requires Make, .NET 10,
 Python 3.10+, and the C toolchain described in the [Chapter 6 contract](ch06/README.md); it does not install tools. The separate retained PEG comparison also requires the established Node/Peggy setup. For example, use
 `make test DOTNET=/absolute/path/to/dotnet` when the SDK is not on PATH.
 This is automated conformance, not a substitute for structural review or human use.
 The individual commands and contracts remain below and in [Chapter 2](ch02/README.md).
+For later chapters, also run the retained `graders/fixit-copy` matrix and each
+applicable chapter's published checks. Chapter 25 specifies its layout matrix;
+Chapters 27–28 specify the Ryu setup, numerical receipts and separate performance
+gate; Chapters 29–32 add their own retained graders. A partial pass of any one
+entry point does not establish cumulative completion.
 
 ## Chapter 1
 

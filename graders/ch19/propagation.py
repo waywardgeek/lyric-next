@@ -30,15 +30,16 @@ for source_result in (False, True):
     match forward(true) {
         Ok(value) => { assert(false) }
         Err(error) => {
-            assert(error.code() is StatusCode.NotFound)
-            println(error.message())
+            assert((const ref error).code() is StatusCode.NotFound)
+            println((const ref error).message())
         }
     }
 ''' if target_result else '''
-    assert((forward(false)).is_ok())
+    let success = forward(false)
+    assert((const ref success).is_ok())
     let error = forward(true)
-    assert(error.code() is StatusCode.NotFound)
-    println(error.message())
+    assert((const ref error).code() is StatusCode.NotFound)
+    println((const ref error).message())
 '''
         source = f'''
 func produce(fail:bool) -> {source_type} {{
@@ -80,9 +81,11 @@ func guarded(fail:bool) -> Status {
 }
 func main() {
     print("A")
-    assert(!(guarded(true)).is_ok())
+    let failure = guarded(true)
+    assert(!(const ref failure).is_ok())
     print("B")
-    assert((guarded(false)).is_ok())
+    let success = guarded(false)
+    assert((const ref success).is_ok())
     print("E")
 }
 ''', b"AFBCFE"),
@@ -98,7 +101,8 @@ func consume() -> Status {
     return Status.ok()
 }
 func main() {
-    assert((consume()).is_ok())
+    let success = consume()
+    assert((const ref success).is_ok())
     print("E")
 }
 ''', b"CFE"),

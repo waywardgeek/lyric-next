@@ -66,9 +66,12 @@ This receipt does not certify every layout. This is not a `?` or canonical Resul
 
 ### Ordinary error-library values and production Status layout
 
-`status_values.py` retains two execution cases: copied Status values with
-independent returned diagnostic strings, and ordinary Result<i32>/Result<unit>
-construction and matching. It accepts leading `--soa` and `--debug` options and
+`status_values.py` retains four execution cases: immutable field queries,
+package-qualified factories, copied Status values with independent returned
+diagnostic strings, and ordinary Result<i32>/Result<unit> construction and matching.
+Queries explicitly acquire `const ref` receivers, including immutable `Err` match
+bindings. Factory results are named before borrowing. It accepts leading `--soa`
+and `--debug` options and
 uses the shared C -O0/-O2 harness. It does not certify propagation, mandatory
 handling, or Err(OK) enforcement.
 

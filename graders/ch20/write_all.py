@@ -97,13 +97,13 @@ ffi func main() {
     let bytes:[u8] = [65u8, 0u8, 255u8, 66u8, 67u8]
     let _ = native_reset(0)
     let complete = write_all_descriptor(7, const ref bytes)
-    assert(complete.status.is_ok())
+    assert((const ref complete.status).is_ok())
     assert(complete.written == 5)
     assert(native_verify(5, 3) == 1)
     let _ = native_reset(1)
     let full = write_all_descriptor(7, const ref bytes)
     assert(full.written == 2)
-    match full.status.code() {
+    match (const ref full.status).code() {
         ResourceExhausted => { }
         _ => {
             assert(false)
@@ -113,7 +113,7 @@ ffi func main() {
     let _ = native_reset(2)
     let stalled = write_all_descriptor(7, const ref bytes)
     assert(stalled.written == 2)
-    match stalled.status.code() {
+    match (const ref stalled.status).code() {
         Unavailable => { }
         _ => {
             assert(false)
@@ -123,7 +123,7 @@ ffi func main() {
     let _ = native_reset(0)
     let empty:[u8] = []
     let nothing = write_all_descriptor(7, const ref empty)
-    assert(nothing.status.is_ok())
+    assert((const ref nothing.status).is_ok())
     assert(nothing.written == 0)
     assert(native_verify(0, 0) == 1)
     println("write all policy")
@@ -135,16 +135,16 @@ REAL = '''func exercise()->Status {
     let file = create_file(const ref path)?
     let bytes:[u8] = [65u8, 0u8, 255u8, 66u8, 67u8]
     let complete = file.write_all(const ref bytes)
-    assert(complete.status.is_ok())
+    assert((const ref complete.status).is_ok())
     assert(complete.written == 5)
     let empty:[u8] = []
     let nothing = file.write_all(const ref empty)
-    assert(nothing.status.is_ok())
+    assert((const ref nothing.status).is_ok())
     assert(nothing.written == 0)
     file.close()?
     let closed = file.write_all(const ref empty)
     assert(closed.written == 0)
-    match closed.status.code() {
+    match (const ref closed.status).code() {
         FailedPrecondition => { }
         _ => {
             assert(false)
@@ -154,7 +154,7 @@ REAL = '''func exercise()->Status {
 }
 func main() {
     let status = exercise()
-    assert(status.is_ok())
+    assert((const ref status).is_ok())
     println("write all file")
 }
 '''
@@ -167,7 +167,7 @@ ffi func main() {
     let progress = write_all_descriptor(1, const ref bytes)
     assert(progress.written > 0)
     assert(progress.written < len(bytes))
-    match progress.status.code() {
+    match (const ref progress.status).code() {
         Unavailable => { }
         _ => {
             assert(false)
@@ -226,7 +226,7 @@ def main():
             policy = policy.replace("write_all_descriptor(7, ", "file.write_all(")
             policy = policy.replace('    println("write all policy")',
                 '    file.close()?\n    println("write all policy")\n    return Status.ok()')
-            policy += "\nfunc main() { assert(exercise().is_ok()) }\n"
+            policy += "\nfunc main() { let status = exercise(); assert((const ref status).is_ok()) }\n"
             real = real.replace("create_file(", "std.io.create_file(")
             pipe = pipe.replace("ffi func main() {",
                 'ffi func exercise()->Status {\n    let path = "pipe"\n'
@@ -235,7 +235,7 @@ def main():
             pipe = pipe.replace("    assert(native_report(progress.written) == 0)",
                 "    assert(native_report(progress.written) == 0)\n"
                 "    file.close()?\n    return Status.ok()")
-            pipe += "\nfunc main() { assert(exercise().is_ok()) }\n"
+            pipe += "\nfunc main() { let status = exercise(); assert((const ref status).is_ok()) }\n"
             pipe_adapter = root / "pipe-adapter.c"
             pipe_adapter.write_text(
                 '#define lyric_file_open candidate_file_open\n#include '

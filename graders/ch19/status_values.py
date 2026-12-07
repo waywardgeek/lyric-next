@@ -14,30 +14,42 @@ tuples = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tuples)
 
 CASES = [
+    # A const field borrow must use the original Status, not a mutable copy.
+    ("status-readonly-field-receiver", '''
+struct Report { status: Status }
+func main() {
+    let report = Report { status: Status.error(StatusCode.NotFound, "field") }
+    assert(!(const ref report.status).is_ok())
+    assert((const ref report.status).code() is StatusCode.NotFound)
+    println((const ref report.status).message())
+}
+''', b"field\n"),
     ("qualified-static-status-methods", '''
 func main() {
     let success = std.Status.ok()
-    assert(success.is_ok())
-    assert((Status.ok()).is_ok())
-    assert((std.Status.ok()).is_ok())
+    assert((const ref success).is_ok())
+    let local_success = Status.ok()
+    assert((const ref local_success).is_ok())
+    let qualified_success = std.Status.ok()
+    assert((const ref qualified_success).is_ok())
     let failure = std.Status.error(StatusCode.NotFound, "qualified")
-    assert(failure.code() is StatusCode.NotFound)
-    println(failure.message())
+    assert((const ref failure).code() is StatusCode.NotFound)
+    println((const ref failure).message())
 }
 ''', b"qualified\n"),
     ("status-copy-and-message-independence", '''
 func main() {
     let success = Status.ok()
-    assert(success.is_ok())
-    assert(success.code() is StatusCode.Ok)
+    assert((const ref success).is_ok())
+    assert((const ref success).code() is StatusCode.Ok)
     let failure = Status.error(StatusCode.NotFound, "missing")
     let copied = copy failure
-    assert(!copied.is_ok())
-    assert(copied.code() is StatusCode.NotFound)
-    var message = copied.message()
+    assert(!(const ref copied).is_ok())
+    assert((const ref copied).code() is StatusCode.NotFound)
+    var message = (const ref copied).message()
     message[0u64] = 88u8
     println(message)
-    println(failure.message())
+    println((const ref failure).message())
 }
 ''', b"Xissing\nmissing\n"),
     ("ordinary-result-values", '''
@@ -61,7 +73,7 @@ func main() {
     }
     match failed() {
         Ok(value) => { assert(false) }
-        Err(error) => { println(error.message()) }
+        Err(error) => { println((const ref error).message()) }
     }
 }
 ''', b"done\nbad input\n"),

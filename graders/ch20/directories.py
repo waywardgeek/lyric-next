@@ -59,7 +59,7 @@ func exercise() -> Status {
     match alias.next() {
         Result.Ok(unexpected) => { fail("read after close") }
         Result.Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 StatusCode.FailedPrecondition => { }
                 _ => { fail("wrong closed error") }
             }
@@ -78,7 +78,7 @@ func exercise() -> Status {
     match open_directory(const ref missing) {
         Result.Ok(unexpected) => { fail("opened missing directory") }
         Result.Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 StatusCode.NotFound => { }
                 _ => { fail("wrong missing error") }
             }
@@ -88,7 +88,7 @@ func exercise() -> Status {
     match open_directory(const ref invalid) {
         Result.Ok(unexpected) => { fail("accepted NUL") }
         Result.Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 StatusCode.InvalidArgument => { }
                 _ => { fail("wrong NUL error") }
             }
@@ -99,20 +99,20 @@ func exercise() -> Status {
 func main() {
     let baseline = descriptor_count()
     let status = exercise()
-    require(status.is_ok())
+    require((const ref status).is_ok())
     require(descriptor_count() == baseline)
     let empty: [u8] = "empty"
     let automatic = automatic_close(const ref empty)
-    require(automatic.is_ok())
+    require((const ref automatic).is_ok())
     require(descriptor_count() == baseline)
     println("WALK")
     let root: [u8] = "tree"
     let walked = walk_directory(const ref root, 4)
-    require(walked.is_ok())
+    require((const ref walked).is_ok())
     require(descriptor_count() == baseline)
     println("DEPTH")
     let limited = walk_directory(const ref root, 0)
-    match limited.code() {
+    match (const ref limited).code() {
         StatusCode.OutOfRange => { }
         _ => { fail("wrong depth result") }
     }

@@ -57,7 +57,7 @@ def main():
 
 func main() {
     let status = exercise()
-    assert(status.is_ok())
+    assert((const ref status).is_ok())
     println("file written")
 }
 ''')

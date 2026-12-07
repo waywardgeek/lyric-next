@@ -23,7 +23,7 @@ func exercise() -> Status {
     match directory.next() {
         Result.Ok(unexpected) => { fail() }
         Result.Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 StatusCode.Unknown => { }
                 _ => { fail() }
             }
@@ -38,7 +38,7 @@ func exercise() -> Status {
 }
 func main() {
     let status = exercise()
-    if !status.is_ok() { fail() }
+    if !(const ref status).is_ok() { fail() }
     println("read error then EOF")
 }
 '''

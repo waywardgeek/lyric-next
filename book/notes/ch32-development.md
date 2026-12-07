@@ -384,3 +384,105 @@ supersedes the earlier prohibition on broad tests and commits, but does not
 authorize push, installation, network/downloads, restart, student reconstruction,
 a new language increment, or the compiler rewrite. Campaign inputs and consumers
 will be isolated and serialized; numerical prerequisites precede idle performance.
+
+## Overnight retained-suite migration
+
+The first frozen full-suite campaign stopped in Chapter 13: the negative case
+`relationship-signature-extra-argument` compiled successfully rather than producing
+`LYC304`. This is a stale grader, not a compiler regression: Chapter 30 deliberately
+permits trailing placement arguments after the designated child immediately after
+`self`. The retained refusal is now `relationship-signature-misplaced-child`, with
+an ordinary argument before the child; it still requires `LYC304`. The focused
+replacement passed against the unchanged frozen Debug compiler. Chapter 30's
+execution tests retain the positive trailing-argument behavior.
+
+The original failed campaign and its blocked supplemental receipt are preserved.
+A separate revision-2 snapshot runs the full plan with fresh receipts; no complete
+cumulative success is claimed yet. Public command documentation also now uses
+`Lyric.dll`, limits `make test` coverage to Chapters 1–15, and distinguishes the
+explicit source-level model probe from black-box program graders. Human walkthrough
+acceptance remains pending.
+
+## Revision 2 terminal — blocked on Status receiver API decision
+
+- Core job4269 TERMINAL exit1; supplemental4270 TERMINAL exit1, zero supplemental checks (blocked by core). No live campaign jobs. Revision2 source/logs preserved.
+- core-01-15 passed exit0 at 2026-12-07T05:51:03Z; retained-focused passed exit0 at05:58:09Z. retained-later completed114 command checks with16 failures (eight groups in Debug/Release), exit1 at06:15:02Z. Layout/model-syntax stages not run; numerical/performance not run. Overall suite NOT passed.
+- All failed logs report LYC308 immutable binding cannot be modified: library_contract, posix_read, posix_write, posix_files, directories, directory_errors, posix_roundtrip, write_all. Exact commands/log paths are retained-later/results.json under campaigns/ch32-full-20261207-r2.
+- Diagnosis: stdlib/errors.ly Status.is_ok/code/message use plain self. Chapter31 made plain struct self a mutable borrow; immutable Result.Err match bindings now cannot call these queries. Check.cs lines7898–7912 preserves explicit acquisition for annotated receivers. No implementation fix applied.
+- Decision requested: recommend existing explicit const-ref Status receivers and migrate calls to (const ref status).message()/code()/is_ok(), rather than make bindings mutable or add a Status compiler exception. Preserving ordinary status.message() on immutable bindings requires a consequential receiver-language decision. Need Bill's judgment before API migration. Reminders paused at this boundary; unfinished full campaign retained. Human Ch32 acceptance still pending.
+
+## Approved Status query migration and focused verification
+
+Bill approved the explicit const-ref API rather than a compiler exception or a
+receiver-language change. `Status.is_ok`, `code`, and `message` now declare
+`self: const ref Status`. Current callers acquire `(const ref status)`, including
+immutable match bindings and fields; returned temporaries are named first.
+Message results remain independent copies. Teaching is corrected in Chapter19
+and current examples, rather than asking readers to make error bindings mutable.
+The retained Status grader now has four execution cases, including immutable
+field access. No compiler algorithm, expected output, or rejection diagnostic was
+weakened. Chapter31 structural examples with unrelated `code()` methods remain
+unchanged.
+
+The warning-free Release build and focused Status cases passed. The first
+14-command migration run stopped after nine passes because the grader loaded
+`examples/ch20/write/main.ly`, omitted from the first caller migration. Its log
+is preserved under `campaigns/ch32-status-preflight`; six calls in four Chapter20
+examples were then migrated. The fresh 15-command hash-guarded run, including
+Status SoA layout, completed exit0 (job4317), with terminal/command receipts under
+`campaigns/ch32-status-preflight-r2`. This is focused evidence, not a full suite pass.
+Lesson: test dependencies include examples read by a grader, not only its script.
+
+Before the next full run, supervisor inspection caught a receipt-key mismatch:
+core writes `completed_stages`, while the supervisor read `completed`. The revision3
+supervisor uses the actual key. Synthetic empty-plan handoff checks accepted
+success/five stages and rejected failure/three and success/four. These verify only
+supervisor control, not compiler behavior. Original revision1/revision2 failures
+remain intact. Full regression/numerical/performance and human walkthrough are
+still pending at this record boundary.
+
+
+## Full retained campaign completed (2026-12-07)
+
+Frozen revision `ch32-full-20261207-r3` completed all five core stages:
+`make test` (Chapters 1–15), the 23-command retained focused matrix, the
+114-command later matrix, the 112-command layout matrix, and the 39-command
+model/syntax matrix. The later matrix that failed on Status in revision 2 now
+passes. All 75 supplemental stages passed, covering the additional native CLI,
+Chapter 25 layouts, Chapters 27 and 29–32, the argument-dependency model probe,
+and both Debug and Release Ryu setup/numerical runs. Each numerical run passed
+all 53 checks. Stage counts are runner commands, not a count of individual cases.
+
+The corrected supplemental supervisor's success handoff was observed in the
+real run, not just in the synthetic gate check. Core job 4328 and supplemental
+job 4329 both ended with exit 0. The frozen 1,441 tracked files, 80 built compiler
+artifacts, and 16 native-reference files matched their recorded final hashes;
+all tracked checkout files matched the snapshot before this prose closeout.
+Numerical and performance harnesses also verified their consumed input identities.
+
+Performance first encountered two setup mistakes: a wrapper treated the saved
+one-stage list as an object and stopped before invocation; then the grader failed
+native compilation before timing because `--upstream` named the parent of the
+native source directory. Both benchmark scripts copy that argument directly to
+the temporary `ryu/` directory, so the corrected argument names the directory
+containing `f2s.c`, `d2s.c`, and `d2fixed.c`. The original failed invocation and
+logs remain preserved. No measured sample was discarded and no favorable retry
+was performed. This is a staging-contract lesson, not a performance defect.
+
+After that path correction, job 4349 passed the unchanged public performance
+gate with nine samples and 2,000 repeats. Median elapsed-time ratios to native
+were 0.8462 for f32 shortest, 0.9864 for f64 shortest, 1.0788 for fixed owned, and
+0.9937 for scientific owned; each is below the 1.10 limit. Preflight live CPU
+samples showed 91.33% and 96.52% idle; no other test or build ran concurrently.
+The desktop and Ensemble host remained running. The fixed workload has only a
+modest margin: these are machine-specific results, not universal speed claims.
+
+Campaign receipts are retained under Cadence's data directory in
+`campaigns/ch32-full-20261207-r3`: `terminal.json`, `receipts.json`,
+`supplemental-terminal.json`, `supplemental-receipts.json`, the Debug/Release
+numerical manifests, `ryu-performance-setup-r2/receipt.json`, raw benchmark logs,
+input inventories, and `final-audit.json`. Earlier failures remain separate.
+The retained campaign is complete; human Chapter 32 walkthrough acceptance and
+student reconstruction are not established by it. No compiler rewrite,
+installation, push, or download was performed. The final roadmap and this note
+are documentation-only closeout changes made after the frozen test run.

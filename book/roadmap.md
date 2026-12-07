@@ -9,8 +9,9 @@ resume them automatically or describe their missing receipts as passing.
 
 Chapter 31 static capabilities and its walkthrough are accepted by Bill. Short
 focused graders and single code/text reviews are complete. Student reconstruction
-and broader regression remain unperformed. Bill authorized the local chapter
-commit. Bill subsequently authorized the full retained regression campaign during
+remains unperformed. The later Chapter 32 closeout campaign now supplies broader
+regression evidence, including the approved readonly Status API migration. Bill
+authorized the local chapter commit. Bill subsequently authorized the full retained regression campaign during
 Chapter 32 closeout; the earlier stopped campaigns remain historical, not resumed jobs.
 
 Chapter 32 is ready for human review: reusable unordered `std.relations.HashIndex` and
@@ -24,7 +25,11 @@ Do not duplicate the hash algorithm merely to supply the ordered variant.
 Larger adapters/collection protocols and sorting remain later work. This sequence
 is not authorization to start those tasks. Chapter 32 teaching and one code/text review are complete; human walkthrough is
 deferred until morning. Bill authorized a scoped local Chapter 32 commit and the
-full long regression campaign with diagnosed repairs. The compiler rewrite itself
+full long regression campaign with diagnosed repairs. That campaign has completed:
+all five core and 75 supplemental stages, both 53-check Ryu numerical suites, and
+the fixed nine-sample performance gate passed. See the
+[closeout evidence](notes/ch32-development.md#full-retained-campaign-completed-2026-12-07).
+Human Chapter 32 walkthrough acceptance remains pending. The compiler rewrite itself
 is not yet authorized.
 
 ## Pre-self-hosting checklist

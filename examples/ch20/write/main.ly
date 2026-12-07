@@ -7,7 +7,7 @@ func main() {
     let empty:[u8] = []
     match std.io.write_once(-1, ref empty) {
         Ok(count) => { assert(false) }
-        Err(error) => { match error.code() {
+        Err(error) => { match (const ref error).code() {
             InvalidArgument => { }
             _ => { assert(false) }
         } }

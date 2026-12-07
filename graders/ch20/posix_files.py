@@ -52,7 +52,7 @@ func read_and_close()->Status {
     match file.write_once(const ref forbidden) {
         Ok(unexpected_write) => { assert(false) }
         Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 InvalidArgument => { }
                 _ => { assert(false) }
             }
@@ -77,7 +77,7 @@ func read_and_close()->Status {
     match alias.read(ref bytes) {
         Ok(unexpected_count) => { assert(false) }
         Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 FailedPrecondition => { }
                 _ => { assert(false) }
             }
@@ -109,7 +109,7 @@ func create_exclusive()->Status {
     match file.write_once(const ref bytes) {
         Ok(unexpected_write) => { assert(false) }
         Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 FailedPrecondition => { }
                 _ => { assert(false) }
             }
@@ -119,7 +119,7 @@ func create_exclusive()->Status {
     match create_file(const ref existing) {
         Ok(unexpected_file) => { assert(false) }
         Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 AlreadyExists => { }
                 _ => { assert(false) }
             }
@@ -133,7 +133,7 @@ func rejected_paths() {
     match open_file(const ref missing) {
         Ok(file) => { assert(false) }
         Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 NotFound => { }
                 _ => { assert(false) }
             }
@@ -143,7 +143,7 @@ func rejected_paths() {
     match open_file(const ref embedded) {
         Ok(file) => { assert(false) }
         Err(error) => {
-            match error.code() {
+            match (const ref error).code() {
                 InvalidArgument => { }
                 _ => { assert(false) }
             }
@@ -155,15 +155,15 @@ func main() {
     let before = open_count()
     assert(before < 250)
     let read_status = read_and_close()
-    assert(read_status.is_ok())
+    assert((const ref read_status).is_ok())
     assert(open_count() == before + 1)
     assert(finish_replacement() == 1)
     assert(open_count() == before)
     let cleanup_status = automatic_close(before)
-    assert(cleanup_status.is_ok())
+    assert((const ref cleanup_status).is_ok())
     assert(open_count() == before)
     let create_status = create_exclusive()
-    assert(create_status.is_ok())
+    assert((const ref create_status).is_ok())
     assert(open_count() == before)
     rejected_paths()
     assert(open_count() == before)

@@ -26,7 +26,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="lyric-status-layout-") as directory:
         root = Path(directory)
         source = root / "main.ly"
-        source.write_text("func main() { assert((Status.ok()).is_ok()) }\n")
+        source.write_text("func main() { let status = Status.ok(); assert((const ref status).is_ok()) }\n")
         code = checked(compiler + ["--emit-c", "--soa", str(source)]).decode()
         # The emitter's frame metadata is an existing source identity, not a
         # guessed generated symbol number. Refuse ambiguity or missing metadata.

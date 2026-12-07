@@ -238,3 +238,13 @@ only after expansion (initial baseline2/2) but accepted all initial8 negatives;
 the implemented boundary passes4/4 and11/11 in focused Debug verification.
 Chapter14 must intentionally replace the restriction and its tests together,
 not silently weaken a retained check. This is not full memory-safety certification.
+
+## Chapter 30 signature migration
+
+The current cumulative suite replaces `relationship-signature-extra-argument`
+with `relationship-signature-misplaced-child`. Chapter 30 permits trailing
+placement arguments, so the original negative fixture is now legal. The successor
+puts an ordinary argument immediately after `self`, before the child, and still
+requires `LYC304`: the designated child must remain parameter one. Chapter 30
+execution cases exercise legal trailing placement arguments. The rejection count
+is unchanged; this is a contract migration, not a relaxed expected diagnostic.

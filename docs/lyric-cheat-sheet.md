@@ -417,7 +417,7 @@ Payload-free variants accept `Choice.Missing` or `Choice.Missing()`. Payload var
 
 Patterns use the subject's enum type: a bare matching variant name selects that variant, otherwise a fresh immutable whole-value binding. Existing variables are not implicit constant-comparison patterns; use guards. Typed union patterns are `number: i32 => { ... }`, not declarations that implicitly unwrap unions.
 
-Matches are exhaustive even as statements. A guarded arm alone does not cover an alternative. `_ => {}` explicitly ignores the rest. Payloads are copied, not borrowed or consumed; the original subject survives. Alternatives sharing one arm must bind exactly the same names and canonical types. `value is Choice.Number` tests only the tag. General enum `==` is not implemented: for a payload-free status code use `problem.code() is StatusCode.InvalidArgument`. Compare payloads explicitly after matching when needed.
+Matches are exhaustive even as statements. A guarded arm alone does not cover an alternative. `_ => {}` explicitly ignores the rest. Payloads are copied, not borrowed or consumed; the original subject survives. Alternatives sharing one arm must bind exactly the same names and canonical types. `value is Choice.Number` tests only the tag. General enum `==` is not implemented: for a payload-free status code use `(const ref problem).code() is StatusCode.InvalidArgument`. Compare payloads explicitly after matching when needed.
 
 Current optional support is nullable class handles. Do not infer `i32?` or optional structs from the general design. Test `x == null`, then explicitly unwrap `x!`; comparison does not automatically narrow it. Class-handle equality compares same-nominal-class identity, not fields.
 
@@ -448,9 +448,9 @@ Actual installed API:
 ```lyric
 Status.ok()
 Status.error(StatusCode.InvalidArgument, "bad input")
-problem.is_ok()
-problem.code()
-problem.message()
+(const ref problem).is_ok()
+(const ref problem).code()
+(const ref problem).message()
 ```
 
 These names, not historical free `invalid_argument`/`status_error` helpers, are the baseline. Status is an ordinary struct containing private counted immutable error details; success has none. Message reads return independent bytes. Result<T> has `Ok(value: T)` and `Err(error: Status)`.
@@ -470,7 +470,7 @@ func perform() -> Status {
 
 func main() {
     let outcome = perform()
-    assert(outcome.is_ok())
+    assert((const ref outcome).is_ok())
 }
 ```
 

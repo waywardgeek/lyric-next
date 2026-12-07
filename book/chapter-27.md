@@ -182,7 +182,7 @@ ROOT="$PWD"
 for configuration in Debug Release; do
     DOTNET_GENERATE_ASPNET_CERTIFICATE=false "$DOTNET" build compiler/Lyric.csproj \
         -c "$configuration" --no-restore --nologo --tl:off
-    DLL="$ROOT/compiler/bin/$configuration/net10.0/lyric.dll"
+    DLL="$ROOT/compiler/bin/$configuration/net10.0/Lyric.dll"
     python3 graders/ch27/allocation_guards.py "$DOTNET" "$DLL"
     python3 graders/ch27/precondition_guards.py "$DOTNET" "$DLL"
     python3 graders/ch27/optimization.py --dotnet "$DOTNET" --compiler "$DLL"
@@ -218,7 +218,7 @@ for suite in focused later layouts model-syntax; do
 done
 for configuration in Debug Release; do
     python3 third_party/ryu/graders/run_all.py --dotnet "$DOTNET" \
-        --compiler "$ROOT/compiler/bin/$configuration/net10.0/lyric.dll" \
+        --compiler "$ROOT/compiler/bin/$configuration/net10.0/Lyric.dll" \
         --candidate "$ROOT/third_party/ryu/src" \
         --receipts "$EVIDENCE/ryu-$configuration"
 done
@@ -243,7 +243,7 @@ product of two maximum words has low word 1 and high word `2^64-2`.
 ```sh
 set -eu
 : "${DOTNET:?Set DOTNET to the installed .NET 10 dotnet executable}"
-DLL="$PWD/compiler/bin/Release/net10.0/lyric.dll"
+DLL="$PWD/compiler/bin/Release/net10.0/Lyric.dll"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 cat > "$WORK/main.ly" <<'LYRIC'

@@ -49,12 +49,13 @@ pub struct Status {
         return Status { details: ErrorDetails(code, message) }
     }
 
-    // A value receiver copies the small handle and shares immutable details.
-    pub func is_ok(self) -> bool {
+    // Queries borrow existing storage read-only, including immutable match
+    // bindings. Callers acquire it explicitly: (const ref status).is_ok().
+    pub func is_ok(self: const ref Status) -> bool {
         return self.details == null
     }
 
-    pub func code(self) -> StatusCode {
+    pub func code(self: const ref Status) -> StatusCode {
         if self.details == null {
             return StatusCode.Ok
         }
@@ -63,7 +64,7 @@ pub struct Status {
 
     // Array value semantics return an independent message, not writable access
     // to shared error details. Success has an empty diagnostic message.
-    pub func message(self) -> [u8] {
+    pub func message(self: const ref Status) -> [u8] {
         if self.details == null {
             return []
         }
