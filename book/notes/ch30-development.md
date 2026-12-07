@@ -224,3 +224,11 @@ The sole read-only text reviewer (`ch30-text-review`) returned no required corre
 ## Authorized commit and advancement
 
 Bill approved the scoped Chapter 30 commit after agreeing to the proposed next direction: static capabilities for generic code before hashing collections, rather than adding runtime dispatch without a demonstrated requirement. He is away on his phone; Chapter 30 human walkthrough acceptance remains deferred, not claimed. Advancement is authorized with that explicit limit. Focused Debug/Release and executed walkthrough evidence above remain the verification boundary; broad campaigns are still stopped. No push or installation is authorized by this commit.
+
+## Human walkthrough acceptance and constructor correction
+
+Bill identified that the walkthrough constructed Node objects without their owning Graph. Corrected Node's constructor to accept Graph, initialize value, and call graph.nodes.append(self), establishing both relationship ends before returning. Call sites now pass graph and no longer perform delayed initial attachment. The intentional remove/reattach demonstration remains unchanged.
+
+The corrected walkthrough was compiled and executed locally (job 3421): exit zero, the exact two documented stdout lines, and empty stderr. Bill subsequently reported that adding a final func to print node values worked, and explicitly accepted Chapter 30 including the walkthrough. He authorized this scoped follow-up commit and will handle pushing. No new broad tests, student reconstruction, installation, or print-render verification were performed.
+
+Lesson: correct final graph state is not enough for a teaching example; constructors must establish the owning relationships required by our methodology.

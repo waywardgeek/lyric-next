@@ -257,6 +257,11 @@ This walkthrough is local, costs no provider usage, and uses no credentials. Run
 from the repository root after the Release build above. Keep the absolute DLL path
 because the source lives in a disposable directory.
 
+`Node` takes its owning `Graph` in the constructor. It initializes its value,
+then calls `graph.nodes.append(self)` to establish both ends of the ownership
+relationship before returning. The later removal and reattachment demonstrate
+explicit relationship changes, not deferred construction.
+
 ```sh
 DOTNET=/absolute/path/to/dotnet
 COMPILER="$PWD/compiler/bin/Release/net10.0/Lyric.dll"
@@ -266,17 +271,17 @@ alias std.relations as relations
 class Graph { func Graph(self) {} }
 class Node {
     value:i32
-    func Node(self, value:i32) { self.value = value }
+    func Node(self, graph:Graph, value:i32) {
+        self.value = value
+        graph.nodes.append(self)
+    }
 }
 impl relations.ArrayList<Graph:nodes, Node:graph> owns
 func main() {
     let graph = Graph()
-    let a = Node(10)
-    let b = Node(20)
-    let c = Node(30)
-    graph.nodes.append(a)
-    graph.nodes.append(b)
-    graph.nodes.append(c)
+    let a = Node(graph, 10)
+    let b = Node(graph, 20)
+    let c = Node(graph, 30)
     graph.nodes.remove(b)
     print(f"count={graph.nodes.get_length()}; last={graph.nodes.get_at(1u64).value}; index={c.graph.get_index()}\n")
     if b.graph.get_parent() == null { print("removed child is detached\n") }
