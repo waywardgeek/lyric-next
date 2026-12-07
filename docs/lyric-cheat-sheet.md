@@ -615,9 +615,9 @@ Do not emit these without a newly verified compiler/library contract:
 - Slicing/range borrowing, fixed-window assignment, array concatenation, broad array utility methods. General array/string/enum equality operators and direct field/index compound assignment are also not implemented.
 - Scalar/struct optionals; use explicit enums/Result where appropriate.
 - Closures/function values, escaping callbacks, generator objects, multiple yield sites, recursive generator expansion, `safe` generators.
-- Generic classes/structs, general structural capability/mapping machinery, mapping bodies or even empty bodies on impl.
+- General capability adapters/mapping machinery and nominal type-parameter constraints. Chapter 29 generic nominal types and the bounded Chapter 31 function-constraint slice are implemented; do not infer unrestricted interface mapping support.
 - Standard Dict, Sym, StringBuilder, parse_int/parse_float, string utility inventory, automatic display hooks, variadics/default arguments.
-- Float formatting/to_string(float), reverse float-bit construction, fma, exponent/base-prefixed literals, integer widths above 64.
+- Reverse float-bit construction, fma, exponent/base-prefixed literals, integer widths above 64. Chapter 28 floating-point formatting is implemented.
 - Fallible constructors/mandatory parent lifetime facilities described in the design; no silent use of future contracts.
 - Thread/spawn/channel/lock-region syntax, concurrency safety, field-heap compaction, compact selectable handle/count widths.
 - General foreign imports, native function pointers/callbacks, native borrowing into checked Lyric refs.
@@ -644,3 +644,22 @@ NaN is canonical `nan` (its stored sign is ignored), but explicit `+`/space opti
 still apply. Nonfinite values use space padding even when zero padding is requested.
 The installed numerical API is `std.ryu`; use `alias std.ryu as ryu`, not a
 directory import. The compiler automatically loads its standard-library dependency.
+
+## Chapter 31 static capabilities
+
+Function constraints support `func f<T: std.Equatable>(value:T)` and
+`where T: std.Equatable`; annotations and comma-separated obligations accumulate.
+Requirements inspect existing accessible signatures at specialization: they do
+not inject members or introduce runtime dispatch. Single-participant contracts
+may inherit requirements. Nominal type-parameter annotations, adapters,
+relationship-role constraints, and independently generic requirements remain
+outside this slice.
+
+`std.Equatable` requires `equals`; `std.Comparable` adds `less`;
+`std.Hashable` adds `get_hash` and inherits equality. `std.Numeric` requires
+static `zero`/`one` and instance `add`/`mul`. Integers supply all four; Boolean
+supplies equality/ordering/hashing; floats supply equality/numeric operations
+with IEEE equality and no implicit ordering/hashing. Byte arrays supply exact
+byte equality, unsigned lexicographic ordering, and hashing through borrowed
+buffers. Hash collisions are legal. See [Chapter 31](../book/chapter-31.md) for
+the construction and focused verification limits.

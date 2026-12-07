@@ -54,6 +54,17 @@ func read_code<T>(value:T) -> u64 where T: codes.HasCode {
 """,
             "LYC303",
         )]
+        # The annotation spelling must use the same import/privacy rules.
+        old_signature = "read_code<T>(value:T) -> u64 where T: codes.HasCode"
+        new_signature = "read_code<T: codes.HasCode>(value:T) -> u64"
+        for collection in (cases, negatives):
+            name, source, expected = collection[0]
+            assert old_signature in source
+            collection.append((
+                name + "-annotation",
+                source.replace(old_signature, new_signature),
+                expected,
+            ))
         return runner.main(cases, negatives, "Chapter 31 capability visibility")
 
 

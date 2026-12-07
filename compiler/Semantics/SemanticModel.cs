@@ -127,6 +127,22 @@ internal sealed partial class SemanticScope
         }
     }
 
+    internal partial SemanticScope(SemanticType owner)
+    {
+        var analysis = owner.Analysis
+            ?? throw new InvalidOperationException("Builtin scope requires a live type.");
+        analysis.AddScope(this);
+        try
+        {
+            owner.AddMemberScope(this);
+        }
+        catch
+        {
+            Destroy();
+            throw;
+        }
+    }
+
     internal partial void AddChild(SemanticScope child)
     {
         if (Destroyed || Analysis is null || Analysis.Destroyed || child.Destroyed
@@ -178,6 +194,7 @@ internal sealed partial class SemanticScope
             return;
         }
         MemberOwner?.RemoveMemberScope(this);
+        TypeOwner?.RemoveMemberScope(this);
         Function?.RemoveFunctionScope(this);
         InitializerField?.RemoveInitializerScope(this);
         Parent?.RemoveChild(this);

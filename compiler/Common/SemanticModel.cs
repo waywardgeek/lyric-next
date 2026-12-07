@@ -80,6 +80,16 @@ internal enum BuiltinKind
     F64Bits,
     // Exact unsigned product, returned as (low u64, high u64).
     MulWideU64,
+    PrimitiveEquals,
+    ByteArrayEquals,
+    ByteArrayLess,
+    ByteArrayHash,
+    PrimitiveLess,
+    PrimitiveHash,
+    PrimitiveAdd,
+    PrimitiveMultiply,
+    PrimitiveZero,
+    PrimitiveOne,
     Assert,
 }
 
@@ -406,6 +416,10 @@ internal sealed partial class SemanticScope
 {
     // Strong nominal or namespace owner; the analysis also owns this scope.
     internal SemanticSymbol? MemberOwner;
+    // Strong canonical builtin-type owner, in addition to analysis ownership.
+    internal SemanticType? TypeOwner;
+    // Registers both owners; failed construction leaves neither membership.
+    internal partial SemanticScope(SemanticType owner);
     // Physical class through an optional namespace; never a copied owner link.
     internal partial SemanticSymbol? Class { get; }
 }

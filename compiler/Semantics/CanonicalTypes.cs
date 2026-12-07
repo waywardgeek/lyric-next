@@ -127,6 +127,29 @@ internal sealed partial class SemanticAnalysis
 
 internal sealed partial class SemanticType
 {
+    internal partial void AddMemberScope(SemanticScope scope)
+    {
+        if (Destroyed || MemberScope is not null || scope.Destroyed || scope.TypeOwner is not null ||
+            scope.MemberOwner is not null || scope.Function is not null || scope.InitializerField is not null ||
+            Analysis is null || Analysis != scope.Analysis)
+        {
+            throw new InvalidOperationException("Builtin member scope attachment is invalid.");
+        }
+        MemberScope = scope;
+        scope.TypeOwner = this;
+    }
+
+    internal partial void RemoveMemberScope(SemanticScope scope)
+    {
+        if (MemberScope != scope || scope.TypeOwner != this)
+        {
+            throw new InvalidOperationException("Builtin member scope is not attached here.");
+        }
+        MemberScope = null;
+        scope.TypeOwner = null;
+    }
+
+
     internal static partial int KeyHash(SemanticTypeKind kind, ScalarKind scalar,
         SemanticType? element, SemanticSymbol? declaration)
     {
@@ -364,6 +387,7 @@ internal sealed partial class SemanticType
         }
         Analysis?.ClearIr();
         Destroyed = true;
+        MemberScope?.Destroy();
         // Detach the declaration first: invalidating a member that uses this
         // type must not reenter the same nominal dependency through its owner.
         Declaration?.RemoveNominalType(this);

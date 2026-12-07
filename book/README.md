@@ -179,6 +179,16 @@ patches were supplied. Bill has accepted the Chapter 12 text and `spin12` walkth
 and [student status](notes/ch12-student-status.md). Chapter 12 requires explicit
 link removal; automatic relationship-aware destruction is not implemented.
 
+## Chapter 31 accepted
+
+[Chapter 31 — Static capabilities](chapter-31.md) teaches the implemented
+single-participant structural slice and standard primitive contracts. Its short
+focused graders and author walkthrough pass. Single code/text reviews are complete,
+and Bill accepted the chapter and walkthrough. Student reconstruction and broader
+regression remain unperformed; see
+[the development record](notes/ch31-development.md). Chapters 29 and 30 are
+accepted; Chapter 30 includes Bill's walkthrough acceptance.
+
 ## Future chapters
 
 The [current ordered plan](roadmap.md#future-chapter-sequence--current-planning-order)

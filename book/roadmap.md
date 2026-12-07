@@ -1,38 +1,21 @@
 # Agreed next construction increments
 
-## Current boundary and next chapter
+## Current boundary
 
-Chapter 28 integrates floating-point formatting through `std.ryu`. Bill has
-reviewed the chapter and run its walkthrough successfully. Renewed compiler and
-numerical regressions remain in progress after the lifetime-convergence repair;
-the current performance gate has not yet run. Human acceptance does not stand in
-for those pending results.
+Chapters 29 (generic nominal types) and 30 (structural relationship library) are
+accepted. Chapter 30 includes Bill's walkthrough acceptance and the constructor
+ownership correction in `dc03e83`. Earlier broad campaigns were stopped; do not
+resume them automatically or describe their missing receipts as passing.
 
-Bill authorized closing and committing Chapter 28 with background verification
-pending; failures remain follow-up obligations. Long campaigns will use isolated
-sub-agent snapshots rather than block interactive development.
+Chapter 31 static capabilities and its walkthrough are accepted by Bill. Short
+focused graders and single code/text reviews are complete. Student reconstruction
+and broader regression remain unperformed. Bill authorized the local chapter
+commit; no broad or long test campaign is authorized.
 
-Next, **Chapter 29 introduces generic classes and structs as a bounded
-language increment**. Reuse existing generic specialization while preserving the
-distinct ordinary semantics: shared handles and reference-counted destruction for
-classes; aggregate storage, borrowing, explicit copies, and ownership transfer for
-structs. Cover specialization identity, fields, construction, methods, existing
-inference rules, and cleanup. Use useful
-small examples; neither `Dict` nor `HashList` is a completion prerequisite.
-Source-grounded inspection notes are in [Chapter 29 planning](notes/ch29-planning.md).
-
-Keep the relationship chapter separate. Its demanding example is a generic,
-multi-class `HashList`: the parent has a Swiss hash table of actual children,
-keyed by a selected child field. Provide unordered and ordered variants. Ordered
-means insertion/list order with explicit repositioning, not sorted-key order;
-keys are unique within each parent. Details of mutation, capabilities, ownership,
-and iteration will be designed in that chapter, not settled by this roadmap.
-Rune's `builtin` templates are relationship-design references, not a requirement
-to copy their bucket-chain algorithms or transformer machinery.
-
-Hash foundations must precede their consumers without a `Dict`/`Sym` cycle.
-The detailed order of the remaining library increments will be settled after
-generic classes and structs; this plan keeps those library increments separate from Chapter 29.
+The agreed next sequence is capabilities, hashing/`HashList`, `Sym` without a
+`Dict` dependency, genuine generic `Dict`, then a full-language/self-hosting gap
+audit and guided self-hosting. Larger adapters/collection protocols and sorting
+remain later work. This sequence is not authorization to start those tasks.
 
 ## Pre-self-hosting checklist
 
@@ -42,9 +25,9 @@ generic classes and structs; this plan keeps those library increments separate f
 - [X] Chapter 20: small C FFI/NFI, native C wrappers and usable Lyric APIs, with
       basic raw I/O, ownership, borrow lifetimes, and errors.
 - [X] Floating-point support: `f32`/`f64` semantics and execution conformance.
-- [ ] Typed string formatting and convenient output, including floating point.
+- [x] Typed string formatting and convenient output, including floating point; Chapter 28 accepted with recorded verification limits.
 - [x] Chapter 23: constant initialization for basic data types.
-- [ ] Chapter 29: generic classes and structs, separately from container and relationship algorithms.
+- [x] Chapter 29: generic classes and structs, separately from container and relationship algorithms.
 - [ ] Relation declarations and standard-library basics, including generic
       Swiss-table `HashList` relationships and compiler byte/string utilities.
 - [ ] Required hashing/container/interner library: `Dict<K,V>`, `HashList`, and `Sym`.
@@ -54,8 +37,8 @@ generic classes and structs; this plan keeps those library increments separate f
 
 The current boundary above supersedes the older ordering discussion below.
 Unchecked items are pending or planned work, not claims of completed verification
-or implementation authorization. Floating-point formatting remains unchecked
-until Chapter 28's remaining automated verification is resolved.
+or implementation authorization. Chapter 28 acceptance did not certify its
+unperformed broader checks; cancelled campaigns remain stopped.
 
 NFI/raw I/O establish the writing/error boundary before formatting. Float semantics
 come next, so formatting rests on the complete numeric foundation. Decimal

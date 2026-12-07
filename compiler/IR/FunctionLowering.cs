@@ -1638,6 +1638,7 @@ internal sealed partial class Compilation
                                 && !(node.ChildAt(0).Kind == SyntaxKind.Generic
                                     && fact.Symbol.Specialization is not null)
                                 && fact.Symbol.Scope?.MemberOwner?.Kind != SymbolKind.Struct
+                                && fact.Symbol.Scope?.TypeOwner is null
                                 // Package qualification has no runtime receiver;
                                 // checking already bound this canonical function.
                                 && !(node.ChildAt(0).Kind == SyntaxKind.Member
@@ -1681,7 +1682,8 @@ internal sealed partial class Compilation
                 }
                 int first = node.Kind is SyntaxKind.Call or SyntaxKind.Record ? 1 : 0;
                 bool structReceiver = node.Kind == SyntaxKind.Call
-                    && fact.Symbol?.Scope?.MemberOwner?.Kind == SymbolKind.Struct
+                    && (fact.Symbol?.Scope?.MemberOwner?.Kind == SymbolKind.Struct ||
+                        fact.Symbol?.Scope?.TypeOwner is not null)
                     && fact.Symbol.FunctionScope!.ParameterCount() > 0
                     && fact.Symbol.FunctionScope.ParameterAt(0).Name == "self";
                 int count = node.Kind == SyntaxKind.Cast ? 1 : node.ChildCount() - first;

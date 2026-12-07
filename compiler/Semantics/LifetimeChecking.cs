@@ -2205,7 +2205,8 @@ internal sealed partial class Compilation
                     // A buffer lends backing storage, not merely its descriptor.
                     // Keep these leases separate from positional reference arguments.
                     List<(SyntaxNode Node, int Handle)> nativeBuffers = new();
-                    bool structReceiver = target.Scope?.MemberOwner?.Kind == SymbolKind.Struct
+                    bool structReceiver = (target.Scope?.MemberOwner?.Kind == SymbolKind.Struct ||
+                        target.Scope?.TypeOwner is not null)
                         && target.FunctionScope!.ParameterCount() > 0
                         && target.FunctionScope.ParameterAt(0).Name == "self";
                     int parameterOffset = target.Scope?.Class is not null || structReceiver ? 1 : 0;

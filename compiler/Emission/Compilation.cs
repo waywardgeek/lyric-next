@@ -258,6 +258,47 @@ internal sealed partial class Compilation
                 typedef struct { unsigned char unused; } ly_unit;
                 typedef struct { void *data; uint64_t length; uint64_t capacity; } ly_array;
 
+                /* Empty buffers may have null data. Do not pass those pointers
+                   to memcmp; equal length zero already establishes equality. */
+                static bool ly_bytes_equal(const ly_array *left, const ly_array *right)
+                {
+                    if (left->length != right->length) {
+                        return false;
+                    }
+                    if (left->length == 0) {
+                        return true;
+                    }
+                    return memcmp(left->data, right->data, (size_t)left->length) == 0;
+                }
+
+                /* memcmp compares unsigned bytes. Equal prefixes are ordered
+                   by length, including empty buffers with null data. */
+                static bool ly_bytes_less(const ly_array *left, const ly_array *right)
+                {
+                    uint64_t common = left->length < right->length ? left->length : right->length;
+                    if (common != 0) {
+                        int order = memcmp(left->data, right->data, (size_t)common);
+                        if (order != 0) {
+                            return order < 0;
+                        }
+                    }
+                    return left->length < right->length;
+                }
+
+                /* FNV-1a hashes exact bytes with defined unsigned wraparound.
+                   This is deterministic, not cryptographic; collisions must
+                   still be resolved by equality. No buffer ownership changes. */
+                static uint64_t ly_bytes_hash(const ly_array *value)
+                {
+                    const uint8_t *bytes = (const uint8_t *)value->data;
+                    uint64_t hash = UINT64_C(14695981039346656037);
+                    for (uint64_t i = 0; i < value->length; i++) {
+                        hash ^= bytes[i];
+                        hash *= UINT64_C(1099511628211);
+                    }
+                    return hash;
+                }
+
                 /* Automatic frames form a single-threaded Lyric call trace.
                    Fatal exits deliberately do not unwind language cleanup. */
                 #if LYRIC_TRACE_CALLS
@@ -1128,6 +1169,20 @@ internal sealed partial class Compilation
                     }
                     expression = target.Builtin switch
                     {
+                        // Ordinary call lowering sequenced both scalar operands.
+                        BuiltinKind.PrimitiveZero => $"(({CType(node.Type!)})0)",
+                        BuiltinKind.PrimitiveOne => $"(({CType(node.Type!)})1)",
+                        BuiltinKind.ByteArrayEquals => $"ly_bytes_equal({arguments[0]}, {arguments[1]})",
+                        BuiltinKind.ByteArrayLess => $"ly_bytes_less({arguments[0]}, {arguments[1]})",
+                        BuiltinKind.ByteArrayHash => $"ly_bytes_hash({arguments[0]})",
+                        BuiltinKind.PrimitiveEquals => $"({arguments[0]} == {arguments[1]})",
+                        BuiltinKind.PrimitiveHash => $"((uint64_t){arguments[0]})",
+                        // Relational comparisons avoid overflow at integer extremes.
+                        BuiltinKind.PrimitiveLess => $"({arguments[0]} < {arguments[1]})",
+                        BuiltinKind.PrimitiveAdd => ScalarArithmetic(node.Type!, "+",
+                            arguments[0], arguments[1], Location(node.Origin!)),
+                        BuiltinKind.PrimitiveMultiply => ScalarArithmetic(node.Type!, "*",
+                            arguments[0], arguments[1], Location(node.Origin!)),
                         BuiltinKind.Assert => $"ly_assert({arguments[0]}, {Location(node.Origin!)})",
                         BuiltinKind.F32Bits => $"ly_f32_bits({arguments[0]})",
                         BuiltinKind.F64Bits => $"ly_f64_bits({arguments[0]})",
@@ -1280,6 +1335,15 @@ internal sealed partial class Compilation
             {
                 return $"ly_{typeName}_bits((uint64_t){left} {operation} (uint64_t){right})";
             }
+            return ScalarArithmetic(type, operation, left, right, location);
+        }
+
+        // Operators and primitive methods share one arithmetic policy. Their
+        // operands are already captured, so helper selection adds no evaluation.
+        string ScalarArithmetic(SemanticType type, string operation,
+            string left, string right, string location)
+        {
+            string typeName = SemanticTypes.Name(type);
             // IEEE floating division must not use integer zero/overflow traps.
             if (SemanticTypes.IsFloat(type))
             {

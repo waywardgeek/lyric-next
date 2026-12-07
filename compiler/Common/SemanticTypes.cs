@@ -43,6 +43,10 @@ internal sealed partial class SemanticType
     // Native pointers also use this slot, without owning foreign resources.
     internal SemanticType? Element;
     internal SemanticSymbol? Declaration;
+    // Strong builtin vocabulary owner; scope.TypeOwner is the reciprocal link.
+    internal SemanticScope? MemberScope;
+    internal partial void AddMemberScope(SemanticScope scope);
+    internal partial void RemoveMemberScope(SemanticScope scope);
     internal readonly SemanticTypeKind Kind;
     internal readonly ScalarKind ScalarTag;
     internal readonly int Hash;
