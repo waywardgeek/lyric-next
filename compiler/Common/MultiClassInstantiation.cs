@@ -52,10 +52,10 @@ internal sealed partial class MultiClassInstantiation
     // Refusal leaves existing model memberships untouched; partial construction
     // failure destroys only this candidate and its newly attached occurrences.
     internal partial MultiClassInstantiation(SemanticSymbol template,
-        IReadOnlyList<SemanticSymbol> classes, IReadOnlyList<string?> labels,
+        IReadOnlyList<SemanticType> arguments, IReadOnlyList<SemanticSymbol> classes, IReadOnlyList<string?> labels,
         RelationshipPolicy policy = RelationshipPolicy.None);
     internal partial bool Matches(SemanticSymbol template,
-        IReadOnlyList<SemanticSymbol> classes, IReadOnlyList<string?> labels,
+        IReadOnlyList<SemanticType> arguments, IReadOnlyList<SemanticSymbol> classes, IReadOnlyList<string?> labels,
         RelationshipPolicy policy = RelationshipPolicy.None);
     internal partial int ParticipantCount();
     internal partial ParticipantBinding ParticipantAt(int index);
@@ -98,7 +98,7 @@ internal sealed partial class SemanticAnalysis
 {
     private readonly List<MultiClassInstantiation> MultiClassInstantiations = new();
     internal partial MultiClassInstantiation? FindMultiClassInstantiation(
-        SemanticSymbol template, IReadOnlyList<SemanticSymbol> classes,
+        SemanticSymbol template, IReadOnlyList<SemanticType> arguments, IReadOnlyList<SemanticSymbol> classes,
         IReadOnlyList<string?> labels, RelationshipPolicy policy = RelationshipPolicy.None);
     internal partial void AddMultiClassInstantiation(MultiClassInstantiation instantiation);
     internal partial void RemoveMultiClassInstantiation(MultiClassInstantiation instantiation);
@@ -110,9 +110,9 @@ internal sealed partial class SemanticSymbol
     // retiring a template/class retires dependent instances, never peer classes.
     private readonly List<MultiClassInstantiation> MultiClassInstantiations = new();
     private readonly List<ParticipantBinding> ParticipantBindings = new();
-    internal partial int ParticipantArity();
+    internal partial int TypeArgumentArity();
     // Reads the declared endpoint occurrence, never infers role from concrete type.
-    internal partial ParticipantRole ParticipantRoleAt(int position);
+    internal partial ParticipantRole ParameterRoleAt(int position);
     internal partial ParticipantBinding? FindParticipantLabel(string label);
     internal partial void AddMultiClassInstantiation(MultiClassInstantiation instantiation);
     internal partial void RemoveMultiClassInstantiation(MultiClassInstantiation instantiation);

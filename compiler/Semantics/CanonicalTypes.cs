@@ -376,7 +376,7 @@ internal sealed partial class SemanticType
             && NullableUses.Count == 0 && NativePointerUses.Count == 0
             && Components.Count == 0 && ComponentUses.Count == 0
             && Symbols.Count == 0 && Facts.Count == 0 && IrNodes.Count == 0
-            && GenericBindings.Count == 0;
+            && GenericBindings.Count == 0 && MultiClassArguments.Count == 0;
     }
 
     internal partial void Destroy()
@@ -391,6 +391,10 @@ internal sealed partial class SemanticType
         // Detach the declaration first: invalidating a member that uses this
         // type must not reenter the same nominal dependency through its owner.
         Declaration?.RemoveNominalType(this);
+        while (MultiClassArguments.Count != 0)
+        {
+            MultiClassArguments[MultiClassArguments.Count - 1].Destroy();
+        }
         while (GenericBindings.Count != 0)
         {
             GenericBindings[GenericBindings.Count - 1].Destroy();

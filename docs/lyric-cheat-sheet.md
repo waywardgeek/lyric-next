@@ -15,7 +15,7 @@ Sources read in full for this edition: [PEG grammar](../lyric-grammar.peg), all 
 Frozen experimental Release `Lyric.dll` SHA-256:
 `34531f759baa93a4118138ba5c8c7619f19b48045057a036b55de50a81eb3095`.
 
-Chapter 23 adds static constants and float-bit extraction. Its reference checks and reviews passed; independent reconstruction and human acceptance were pending during the original sheet verification and are now complete. Float formatting is NOT available. The numerical port has not been completed. A newer compiler requires rechecking this support boundary.
+Chapter 23 adds static constants and float-bit extraction. Its reference checks and reviews passed; independent reconstruction and human acceptance were pending during the original sheet verification and are now complete. That frozen compiler did not support float formatting. Chapter 28 subsequently implemented it; use the current formatting section below. Frozen checks do not certify newer compiler changes.
 
 When sources disagree: use the PEG for parsing choices, the specification for intended semantics, and implementation evidence for what this baseline can execute. Report discrepancies; do not silently redefine the language to match a bug. Some spec examples are historical or future-facing. Recognizing syntax does not establish semantic or runtime support.
 
@@ -663,3 +663,28 @@ with IEEE equality and no implicit ordering/hashing. Byte arrays supply exact
 byte equality, unsigned lexicographic ordering, and hashing through borrowed
 buffers. Hash collisions are legal. See [Chapter 31](../book/chapter-31.md) for
 the construction and focused verification limits.
+
+
+## Chapter 32 relationship construction updates
+
+A relationship may mix role-bearing participants with ordinary type arguments,
+for example `interface KeyedSlot<parent P, child C, K>`. Only the two role-bearing
+class participants acquire endpoints and relationship-private access; ordinary
+arguments still participate in canonical instantiation identity.
+
+Generic `impl<T>` declarations are specialized when concrete nominal endpoints
+are discovered. Every template variable must be inferable from either endpoint
+independently. An endpoint pair requiring combination-search inference is rejected.
+`impl<K: Hashable, V>` checks the inferred concrete capability before admitting
+contributions. Trailing `where` on `impl` is not currently parsed.
+
+For actual owning/reference relationships, contributed arrays start empty.
+Ordinary value arrays retain ordinary copying, borrowing and destruction rules;
+this does not grant managed participant-buffer permissions. Nullable object links
+start detached/null; non-nullable ordinary class fields are not thereby initialized.
+Ordinary class array fields still require constructor initialization. General
+class/relationship declaration initializers have not been added.
+
+Keep required effects outside assertions: call `try_insert` into a local result,
+then assert that result. Unsafe compilation omits assertion-condition evaluation.
+HashList and Dict are under construction, not completed library APIs.

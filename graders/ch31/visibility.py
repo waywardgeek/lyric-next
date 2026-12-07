@@ -18,6 +18,7 @@ LIBRARY = """package codes
 pub interface HasCode<Self> {
     class Self { func code(self) -> u64; }
 }
+pub interface DerivedCode<Self> extends HasCode<Self> {}
 pub value class PublicKey {
     pub func PublicKey(self) {}
     pub func code(self) -> u64 { return 7u64 }
@@ -64,6 +65,31 @@ func read_code<T>(value:T) -> u64 where T: codes.HasCode {
                 name + "-annotation",
                 source.replace(old_signature, new_signature),
                 expected,
+            ))
+        # Inheritance must preserve the original constraint's access context.
+        # A contract library cannot import every module implementing its API.
+        for collection in (cases, negatives):
+            for name, source, expected in list(collection):
+                collection.append((
+                    name + "-inherited",
+                    source.replace("codes.HasCode", "codes.DerivedCode"),
+                    expected,
+                ))
+        caller_type = """
+value class CallerKey {
+    func CallerKey(self) {}
+    pub func code(self) -> u64 { return 9u64 }
+}
+"""
+        for contract in ("HasCode", "DerivedCode"):
+            cases.append((
+                "caller-defined-" + contract,
+                prefix.replace("codes.HasCode", "codes." + contract)
+                + caller_type + """func main() {
+    println(f"{read_code<CallerKey>(CallerKey())}")
+}
+""",
+                b"9\n",
             ))
         return runner.main(cases, negatives, "Chapter 31 capability visibility")
 

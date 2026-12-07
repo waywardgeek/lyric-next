@@ -189,6 +189,18 @@ regression remain unperformed; see
 [the development record](notes/ch31-development.md). Chapters 29 and 30 are
 accepted; Chapter 30 includes Bill's walkthrough acceptance.
 
+## Chapter 32 ready for human walkthrough
+
+[Chapter 32](chapter-32.md) teaches unordered HashIndex and genuine Dict, including
+model diagrams and an automatically executed Take it for a Spin. One consolidated
+code review and one text review are complete, with justified corrections applied.
+The current short Chapter 32 checks pass: 24 execution cases at native O0/O2,
+20 compile refusals, and two separate argument-dependency model observations.
+The published [grader contract](../graders/ch32/README.md) explains the commands.
+Ordered hashing is explicitly deferred to executable relationship composition.
+Human walkthrough/acceptance and a scoped commit are pending; no full cumulative
+campaign or student reconstruction was performed.
+
 ## Future chapters
 
 The [current ordered plan](roadmap.md#future-chapter-sequence--current-planning-order)

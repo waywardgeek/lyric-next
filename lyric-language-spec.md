@@ -2730,6 +2730,32 @@ Returned arrays/strings use ordinary independent value semantics. Length/allocat
 
 `parse_float(text) -> Result<f64>` initially accepts an optional ASCII sign, one or more decimal digits, and optionally a decimal point followed by one or more digits. It requires full consumption and rejects whitespace, exponent notation, NaN/infinity spellings, and trailing junk with InvalidArgument. Finite decimal input that overflows to infinity returns OutOfRange; subnormal/zero underflow follows the normal rounding contract. Signed zero is preserved. Source float-literal grammar and library parsing are separate; no exponent syntax is added to either by implication. The old permissive str_to_float spelling may be a compatibility alias for this contract, not its old partial-input/sentinel behavior.
 
+### Generic unordered HashIndex
+
+`std.relations.HashIndex<parent P, child C, K>` indexes actual children by stable
+keys. It is distinct from HashedList's raw-u64 key API. Bind it with an ordinary
+key type satisfying `Hashable`, using an owning or reference relationship policy.
+
+The parent provides `get_length() -> u64`, `get(key: K) -> C?`,
+`try_insert(child: C, key: K) -> bool`, and `remove(child: C)`. The child provides
+`get_parent() -> P?`. The child class supplies public `get_hash(self) -> u64`
+and `key_equals(self, key: K) -> bool` methods agreeing with the key's hash and
+equality operations. Hash collisions do not establish equality.
+
+Insertion requires a detached child and a supplied key equal to its stored key.
+A duplicate key returns false before changing either endpoint or membership
+ownership. Success establishes both ends. Removal requires membership in that
+parent and clears both endpoints before membership release. Owning destruction
+cascades to children; reference destruction detaches them without destroying them.
+Keys remain stable while attached; there is no rename operation in this increment.
+
+Rehashing moves borrowed slot handles, not child identities or memberships. Slot
+positions, probing layout and iteration order are not public guarantees. The
+current scalar control-byte groups make no SIMD or benchmark-performance promise.
+Ordered hashing is deferred to an executable relationship-composition increment;
+structural interface inheritance alone does not compose relationship storage and
+operations.
+
 ### Dictionaries and owned entries
 
 Dict<K,V> and DictEntry<K,V> are ordinary identity classes. A dictionary maintains an owning relation to its entries; each entry has its matching backlink. Constructors attach new entries before success, destruction detaches both ends, and dictionary destruction cascades to its entries. Keys satisfy Hashable<K> and its equality/stability laws. This is ordinary library source, not a new compiler-owned lifetime category.
@@ -2758,7 +2784,17 @@ The unit-returning construction/set surface does not silently discard relation i
 
 A hash-table implementation may reuse suitable relation machinery, but Dict must not equate its arbitrary application keys with HashedList's raw-u64 lookup keys. The existing HashedList API treats u64 as an actual key. A collision-correct generic dictionary requires equality-aware candidate handling in its library representation; the probing or bucket algorithm is implementation design.
 
+The Chapter 32 library is `std.collections.Dict<K,V>` and `DictEntry<K,V>`.
+`get_key() -> K` returns an independent copy of an entry's private key; `value: V`
+is public and writable. Dict owns entries through HashIndex and maintains a
+separate non-owning ArrayList for unspecified-order key enumeration. Only the
+hash membership owns entries. Ordinary destruction detaches both memberships.
+The library does not prove user-defined equality/hash laws or deep immutability.
+
 ### Dictionary literals
+
+Dictionary literal lowering is not established by the Chapter 32 library work.
+The demonstrated construction surface uses explicit constructors and `set`.
 
 A dictionary literal is `{ key: value, ... }`. Keys and values are expressions. Entries evaluate in source order, each key before its value, exactly once. Construction has the behavior of creating an empty dictionary and applying set in that order: later equal keys replace earlier values, while unequal colliding keys remain distinct. Earlier evaluation effects are not rolled back. The dictionary is not published as a successful value before construction completes; partial cleanup follows ordinary lifetime rules.
 

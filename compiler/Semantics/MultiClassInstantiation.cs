@@ -6,14 +6,15 @@ namespace Lyric;
 internal sealed partial class MultiClassInstantiation
 {
     internal partial MultiClassInstantiation(SemanticSymbol template,
-        IReadOnlyList<SemanticSymbol> classes, IReadOnlyList<string?> labels,
+        IReadOnlyList<SemanticType> arguments, IReadOnlyList<SemanticSymbol> classes, IReadOnlyList<string?> labels,
         RelationshipPolicy policy)
     {
         SemanticAnalysis? analysis = template.Scope?.Analysis;
         if (template.Destroyed || template.Kind != SymbolKind.Interface
             || analysis is null || analysis.Destroyed || template.Declaration is null
             || template.ParticipantArity() == 0
-            || classes.Count != template.ParticipantArity() || labels.Count != classes.Count)
+            || classes.Count != template.ParticipantArity()
+            || arguments.Count != template.TypeArgumentArity() || labels.Count != classes.Count)
         {
             throw new InvalidOperationException("Invalid multi-class template or binding arity.");
         }
@@ -69,7 +70,7 @@ internal sealed partial class MultiClassInstantiation
                 }
             }
         }
-        if (analysis.FindMultiClassInstantiation(template, classes, labels, policy) is not null)
+        if (analysis.FindMultiClassInstantiation(template, arguments, classes, labels, policy) is not null)
         {
             throw new InvalidOperationException("Duplicate multi-class instantiation.");
         }
@@ -77,6 +78,10 @@ internal sealed partial class MultiClassInstantiation
         try
         {
             template.AddMultiClassInstantiation(this);
+            foreach (SemanticType argument in arguments)
+            {
+                _ = new MultiClassArgument(this, argument);
+            }
             for (int index = 0; index < classes.Count; index += 1)
             {
                 _ = new ParticipantBinding(this, classes[index], labels[index]);
@@ -90,13 +95,20 @@ internal sealed partial class MultiClassInstantiation
     }
 
     internal partial bool Matches(SemanticSymbol template,
-        IReadOnlyList<SemanticSymbol> classes, IReadOnlyList<string?> labels,
+        IReadOnlyList<SemanticType> arguments, IReadOnlyList<SemanticSymbol> classes, IReadOnlyList<string?> labels,
         RelationshipPolicy policy)
     {
         if (Destroyed || Template != template || Policy != policy || classes.Count != Participants.Count
-            || labels.Count != Participants.Count)
+            || labels.Count != Participants.Count || arguments.Count != Arguments.Count)
         {
             return false;
+        }
+        for (int index = 0; index < Arguments.Count; index += 1)
+        {
+            if (!ReferenceEquals(Arguments[index].Type, arguments[index]))
+            {
+                return false;
+            }
         }
         for (int index = 0; index < Participants.Count; index += 1)
         {
@@ -227,6 +239,10 @@ internal sealed partial class MultiClassInstantiation
         Analysis?.ClearIr();
         // Mark before cascading: endpoint retirement redirects back to this owner.
         Destroyed = true;
+        while (Arguments.Count != 0)
+        {
+            Arguments[Arguments.Count - 1].Destroy();
+        }
         while (Contributions.Count != 0)
         {
             Contributions[Contributions.Count - 1].Destroy();
@@ -291,12 +307,12 @@ internal sealed partial class ParticipantBinding
 internal sealed partial class SemanticAnalysis
 {
     internal partial MultiClassInstantiation? FindMultiClassInstantiation(
-        SemanticSymbol template, IReadOnlyList<SemanticSymbol> classes, IReadOnlyList<string?> labels,
+        SemanticSymbol template, IReadOnlyList<SemanticType> arguments, IReadOnlyList<SemanticSymbol> classes, IReadOnlyList<string?> labels,
         RelationshipPolicy policy)
     {
         foreach (MultiClassInstantiation instantiation in MultiClassInstantiations)
         {
-            if (instantiation.Matches(template, classes, labels, policy))
+            if (instantiation.Matches(template, arguments, classes, labels, policy))
             {
                 return instantiation;
             }
@@ -328,7 +344,7 @@ internal sealed partial class SemanticAnalysis
 
 internal sealed partial class SemanticSymbol
 {
-    internal partial int ParticipantArity()
+    internal partial int TypeArgumentArity()
     {
         if (Kind != SymbolKind.Interface || Declaration is null)
         {
@@ -345,7 +361,7 @@ internal sealed partial class SemanticSymbol
         return 0;
     }
 
-    internal partial ParticipantRole ParticipantRoleAt(int position)
+    internal partial ParticipantRole ParameterRoleAt(int position)
     {
         if (Kind != SymbolKind.Interface || Declaration is null || position < 0)
         {

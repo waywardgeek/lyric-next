@@ -10,12 +10,22 @@ resume them automatically or describe their missing receipts as passing.
 Chapter 31 static capabilities and its walkthrough are accepted by Bill. Short
 focused graders and single code/text reviews are complete. Student reconstruction
 and broader regression remain unperformed. Bill authorized the local chapter
-commit; no broad or long test campaign is authorized.
+commit. Bill subsequently authorized the full retained regression campaign during
+Chapter 32 closeout; the earlier stopped campaigns remain historical, not resumed jobs.
 
-The agreed next sequence is capabilities, hashing/`HashList`, `Sym` without a
-`Dict` dependency, genuine generic `Dict`, then a full-language/self-hosting gap
-audit and guided self-hosting. Larger adapters/collection protocols and sorting
-remain later work. This sequence is not authorization to start those tasks.
+Chapter 32 is ready for human review: reusable unordered `std.relations.HashIndex` and
+`std.collections.Dict<K,V>` together, followed by `Sym`, then a full-language /
+self-hosting gap audit and guided self-hosting. Integer and byte-array keys let
+Dict precede Sym without a circular prerequisite. Bill approved deferring ordered
+hashing to a focused executable relationship-composition increment: structural
+interface inheritance does not compose relationship storage and operations, and
+two independently mutable memberships would not provide one coherent ordered API.
+Do not duplicate the hash algorithm merely to supply the ordered variant.
+Larger adapters/collection protocols and sorting remain later work. This sequence
+is not authorization to start those tasks. Chapter 32 teaching and one code/text review are complete; human walkthrough is
+deferred until morning. Bill authorized a scoped local Chapter 32 commit and the
+full long regression campaign with diagnosed repairs. The compiler rewrite itself
+is not yet authorized.
 
 ## Pre-self-hosting checklist
 

@@ -92,6 +92,12 @@ internal sealed partial class Compilation
         List<SyntaxNode> implementations = new();
         List<SemanticSymbol> multiClassTemplates = new();
         List<SyntaxNode> multiClassImplementations = new();
+        // Discovery is temporary checker work. Model instances keep their existing
+        // canonical ownership; this is not a second persistent specialization cache.
+        Queue<SemanticType> pendingRelationshipTypes = new();
+        Dictionary<MultiClassInstantiation, SyntaxNode> relationshipOrigins = new();
+        bool relationshipTemplatesReady = false;
+        bool drainingRelationshipTypes = false;
         // Temporary context for constructor initialization, never model ownership.
         SemanticSymbol? checkingFunction = null;
         // Early field reads establish identities before forward layouts exist.
@@ -331,7 +337,8 @@ internal sealed partial class Compilation
             SemanticType concrete,
             SyntaxNode contractName,
             SyntaxNode requirement,
-            SemanticScope scope)
+            SemanticScope scope,
+            bool explicitlyBoundType = false)
         {
             SemanticSymbol? contract = contractName.Kind == SyntaxKind.Name
                 ? scope.LookupVisible(Text(contractName), contractName.Source)
@@ -341,7 +348,7 @@ internal sealed partial class Compilation
             {
                 Fail(contractName, "LYC303", "Unknown or inaccessible structural interface.");
             }
-            CheckStructuralInterface(concrete, contract!, requirement);
+            CheckStructuralInterface(concrete, contract!, requirement, explicitlyBoundType: explicitlyBoundType);
         }
 
         void CheckStructuralConstraints(SemanticSymbol function)
@@ -391,12 +398,61 @@ internal sealed partial class Compilation
             }
         }
 
+        bool MethodAccessible(
+            SemanticSymbol method,
+            SourceFile? source,
+            SemanticScope scope,
+            SemanticType receiverType)
+        {
+            if (method.IsDeclarationAccessible(source))
+            {
+                return true;
+            }
+            if (!method.IsPublicDeclaration())
+            {
+                return false;
+            }
+            // Explicit generic and relationship arguments supply their public
+            // operations without requiring a library to import its caller.
+            // Canonical identity, not expression provenance, carries availability.
+            for (SemanticScope? current = scope; current is not null; current = current.Parent)
+            {
+                if (current.Specialization is GenericSpecialization specialization)
+                {
+                    for (int i = 0; i < specialization.BindingCount(); i++)
+                    {
+                        if (ReferenceEquals(specialization.BindingAt(i), receiverType))
+                        {
+                            return true;
+                        }
+                    }
+                }
+                if (current.MultiClass is not MultiClassInstantiation instance)
+                {
+                    continue;
+                }
+                for (int i = 0; i < instance.ArgumentCount(); i++)
+                {
+                    if (ReferenceEquals(instance.ArgumentAt(i).Type, receiverType))
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         void CheckStructuralInterface(
             SemanticType concrete,
             SemanticSymbol contract,
             SyntaxNode requirement,
-            HashSet<SemanticSymbol>? activeContracts = null)
+            HashSet<SemanticSymbol>? activeContracts = null,
+            SyntaxNode? accessOrigin = null,
+            bool explicitlyBoundType = false)
         {
+            // Inheritance retains the caller's visibility context: a contract
+            // module need not import the modules that implement its methods.
+            accessOrigin ??= requirement;
             SyntaxNode declaration = contract.Declaration!;
             SyntaxNode? parameters = declaration.ChildCount() > 0
                 && declaration.ChildAt(0).Kind == SyntaxKind.TypeParameters
@@ -474,7 +530,7 @@ internal sealed partial class Compilation
                         Fail(extension, "LYC303", "Unknown or inaccessible structural base contract.");
                     }
                     SemanticType baseType = ReadType(arguments.ChildAt(0), substitutions, true);
-                    CheckStructuralInterface(baseType, baseContract!, extension, activeContracts);
+                    CheckStructuralInterface(baseType, baseContract!, extension, activeContracts, accessOrigin, explicitlyBoundType);
                 }
                 // Both spellings describe existing operations. This transient
                 // list borrows syntax; it does not inject or own members.
@@ -506,7 +562,8 @@ internal sealed partial class Compilation
                     var members = concrete.Declaration?.MemberScope ?? concrete.MemberScope;
                     SemanticSymbol? actual = members?.LookupMember(Text(member.ChildAt(0)));
                     if (actual?.Kind != SymbolKind.Function
-                        || !actual.IsDeclarationAccessible(requirement.Source))
+                        || (!actual.IsDeclarationAccessible(accessOrigin.Source)
+                            && !(explicitlyBoundType && actual.IsPublicDeclaration())))
                     {
                         Fail(requirement, "LYC303", "Required structural method is missing or inaccessible.");
                     }
@@ -1314,8 +1371,17 @@ internal sealed partial class Compilation
             // cannot silently replace an existing field, method, or namespace.
             foreach (SyntaxNode implementation in multiClassImplementations)
             {
-                BindMultiClass(implementation);
+                if (RelationshipParameters(implementation) is not null)
+                {
+                    ValidateRelationshipTemplate(implementation);
+                }
+                else
+                {
+                    BindMultiClass(implementation);
+                }
             }
+            relationshipTemplatesReady = true;
+            DrainRelationshipTypes();
             // Local lifetime analysis cannot repair a stale handle hidden in an
             // object. Inspect physical storage after contributions are attached,
             // including labeled namespaces, before checking any method bodies.
@@ -1759,14 +1825,17 @@ internal sealed partial class Compilation
                     foreach (SemanticSymbol field in function.Scope!.Class!.MemberScope!.Fields())
                     {
                         // Allocation installs the supported bookkeeping defaults:
-                        // null links, zero scalars, and empty managed buffers.
+                        // null links, zero scalars, and empty contributed arrays.
+                        // Ordinary arrays retain value ownership and do not gain
+                        // the privileges of managed participant-handle buffers.
                         // Nonnullable handle sentinels are not language values;
                         // ordinary class fields still require initialization.
                         if ((field.IsManagedLink() && field.Type!.Kind == SemanticTypeKind.Nullable)
                             || (field.ContributingParticipant?.Instantiation is MultiClassInstantiation relationship
                                 && (field.Type?.IsParticipantHandleArray(relationship) == true
                                     || (relationship.Policy != RelationshipPolicy.None
-                                        && field.Type?.Kind == SemanticTypeKind.Scalar))))
+                                        && (field.Type?.Kind == SemanticTypeKind.Scalar
+                                            || field.Type?.ArrayDepth > 0)))))
                         {
                             // Relationship bookkeeping starts detached/defaulted.
                             // Allocation explicitly installs these empty values;
@@ -3276,18 +3345,239 @@ internal sealed partial class Compilation
             // Fail always throws, but its implementation is now a partial member.
             throw new InvalidOperationException("Unreachable.");
         }
-        void BindMultiClass(SyntaxNode implementation)
+        SyntaxNode? RelationshipParameters(SyntaxNode implementation)
+        {
+            if (implementation.ChildCount() != 0
+                && implementation.ChildAt(0).Kind == SyntaxKind.TypeParameters)
+            {
+                return implementation.ChildAt(0);
+            }
+            return null;
+        }
+
+        // A relationship template must be reconstructible from either endpoint.
+        // We deliberately do not search combinations of unrelated concrete classes.
+        void ValidateRelationshipTemplate(SyntaxNode implementation)
+        {
+            SyntaxNode parameters = RelationshipParameters(implementation)!;
+            HashSet<string> names = new();
+            for (int index = 0; index < parameters.ChildCount(); index += 1)
+            {
+                SyntaxNode parameter = parameters.ChildAt(index);
+                if (parameter.ChildCount() > 1
+                    || parameter.ChildCount() == 1
+                        && parameter.ChildAt(0).Kind is not (SyntaxKind.Name or SyntaxKind.Member))
+                {
+                    Unsupported(parameter);
+                }
+                if (!names.Add(Text(parameter)))
+                {
+                    Fail(parameter, "LYC302", "Duplicate generic implementation parameter.");
+                }
+            }
+            SemanticScope scope = implementation.Source!.Package!.Scope!;
+            SyntaxNode contractName = implementation.ChildAt(1);
+            SemanticSymbol? contract = contractName.Kind == SyntaxKind.Name
+                ? scope.LookupVisible(Text(contractName), contractName.Source)
+                : ResolveQualifiedDeclaration(contractName, scope, out _);
+            if (contract?.Kind != SymbolKind.Interface)
+            {
+                Fail(implementation, "LYC303", "Unknown interface in generic implementation.");
+            }
+            SyntaxNode arguments = implementation.ChildAt(2);
+            if (arguments.ChildCount() != contract!.TypeArgumentArity())
+            {
+                Fail(arguments, "LYC303", "Interface type argument count does not match its declaration.");
+            }
+            for (int index = 0; index < arguments.ChildCount(); index += 1)
+            {
+                if (!contract.IsParticipantParameter(index))
+                {
+                    continue;
+                }
+                SyntaxNode pattern = arguments.ChildAt(index);
+                if (pattern.Kind == SyntaxKind.RoleBinding)
+                {
+                    pattern = pattern.ChildAt(0);
+                }
+                HashSet<string> available = new();
+                Stack<SyntaxNode> pending = new();
+                pending.Push(pattern);
+                while (pending.Count != 0)
+                {
+                    SyntaxNode part = pending.Pop();
+                    if (part.Kind == SyntaxKind.TypeName && names.Contains(Text(part)))
+                    {
+                        available.Add(Text(part));
+                    }
+                    for (int child = 0; child < part.ChildCount(); child += 1)
+                    {
+                        pending.Push(part.ChildAt(child));
+                    }
+                }
+                if (pattern.Kind != SyntaxKind.TypeApplication || !available.SetEquals(names))
+                {
+                    Fail(pattern, "LYC303",
+                        "Each generic relationship endpoint must infer every implementation parameter.");
+                }
+            }
+            for (int index = 0; index < implementation.ChildCount(); index += 1)
+            {
+                if (implementation.ChildAt(index).Kind == SyntaxKind.Where)
+                {
+                    Unsupported(implementation.ChildAt(index));
+                }
+            }
+        }
+
+        // Unlike call inference, an unrelated endpoint is not an error. Match by
+        // canonical nominal template identity, never by a coincidentally equal name.
+        bool MatchRelationshipEndpoint(SyntaxNode pattern, SemanticType actual,
+            SemanticScope declarationScope, Dictionary<string, SemanticType?> bindings)
+        {
+            if (pattern.Kind == SyntaxKind.TypeName
+                && bindings.TryGetValue(Text(pattern), out SemanticType? previous))
+            {
+                if (previous is not null && previous != actual)
+                {
+                    return false;
+                }
+                bindings[Text(pattern)] = actual;
+                return true;
+            }
+            if (pattern.Kind == SyntaxKind.TypeApplication && pattern.ChildCount() == 2)
+            {
+                SemanticSymbol? expected = ResolveTypeDeclaration(pattern.ChildAt(0), declarationScope);
+                GenericSpecialization? specialization = actual.Kind == SemanticTypeKind.Nominal
+                    ? actual.Declaration?.Specialization : null;
+                SyntaxNode arguments = pattern.ChildAt(1);
+                if (specialization is null || specialization.Template != expected
+                    || specialization.BindingCount() != arguments.ChildCount())
+                {
+                    return false;
+                }
+                for (int index = 0; index < arguments.ChildCount(); index += 1)
+                {
+                    if (!MatchRelationshipEndpoint(arguments.ChildAt(index),
+                        specialization.BindingAt(index), declarationScope, bindings))
+                    {
+                        return false;
+                    }
+                }
+                return true;
+            }
+            if (pattern.Kind == SyntaxKind.ArrayType && pattern.ChildCount() == 1)
+            {
+                return actual.Kind == SemanticTypeKind.Array
+                    && MatchRelationshipEndpoint(pattern.ChildAt(0), actual.Element!,
+                        declarationScope, bindings);
+            }
+            return ReadType(pattern, declarationScope, allowStructs: true) == actual;
+        }
+
+        void DrainRelationshipTypes()
+        {
+            if (!relationshipTemplatesReady || drainingRelationshipTypes
+                || resolvingNominals.Count != 0)
+            {
+                return;
+            }
+            drainingRelationshipTypes = true;
+            try
+            {
+                while (pendingRelationshipTypes.Count != 0)
+                {
+                    SemanticType concrete = pendingRelationshipTypes.Dequeue();
+                    foreach (SyntaxNode implementation in multiClassImplementations)
+                    {
+                        SyntaxNode? parameters = RelationshipParameters(implementation);
+                        if (parameters is null)
+                        {
+                            continue;
+                        }
+                        SemanticScope declarationScope = implementation.Source!.Package!.Scope!;
+                        SyntaxNode contractName = implementation.ChildAt(1);
+                        SemanticSymbol contract = (contractName.Kind == SyntaxKind.Name
+                            ? declarationScope.LookupVisible(Text(contractName), contractName.Source)
+                            : ResolveQualifiedDeclaration(contractName, declarationScope, out _))!;
+                        SyntaxNode arguments = implementation.ChildAt(2);
+                        for (int position = 0; position < arguments.ChildCount(); position += 1)
+                        {
+                            if (!contract.IsParticipantParameter(position))
+                            {
+                                continue;
+                            }
+                            Dictionary<string, SemanticType?> bindings = new();
+                            for (int index = 0; index < parameters.ChildCount(); index += 1)
+                            {
+                                bindings.Add(Text(parameters.ChildAt(index)), null);
+                            }
+                            SyntaxNode pattern = arguments.ChildAt(position);
+                            if (pattern.Kind == SyntaxKind.RoleBinding)
+                            {
+                                pattern = pattern.ChildAt(0);
+                            }
+                            if (!MatchRelationshipEndpoint(pattern, concrete, declarationScope, bindings))
+                            {
+                                continue;
+                            }
+                            // Only argument resolution sees this scope. Contributions
+                            // retain their existing declaration/instantiation parents.
+                            SemanticScope substitutions = new(analysis, declarationScope);
+                            try
+                            {
+                                foreach ((string name, SemanticType? type) in bindings)
+                                {
+                                    if (type is null)
+                                    {
+                                        Fail(pattern, "LYC303", "Generic relationship arguments are underdetermined.");
+                                    }
+                                    _ = new SemanticSymbol(substitutions, null, name,
+                                        SymbolKind.Type, type, false);
+                                }
+                                // Validate obligations before admitting contributions or
+                                // endpoint memberships. Functions and relationships share
+                                // the same structural signature and visibility rules.
+                                for (int index = 0; index < parameters.ChildCount(); index += 1)
+                                {
+                                    SyntaxNode parameter = parameters.ChildAt(index);
+                                    if (parameter.ChildCount() == 1)
+                                    {
+                                        SemanticType argument = bindings[Text(parameter)]!;
+                                        CheckNamedStructuralContract(argument, parameter.ChildAt(0),
+                                            parameter, substitutions, explicitlyBoundType: true);
+                                    }
+                                }
+                                BindMultiClass(implementation, substitutions);
+                            }
+                            finally
+                            {
+                                substitutions.Destroy();
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                drainingRelationshipTypes = false;
+            }
+        }
+
+        void BindMultiClass(SyntaxNode implementation, SemanticScope? argumentScope = null)
         {
             // Empty explicit bindings may select a relationship policy. Adapter
             // bodies remain unsupported; never silently discard an impl member.
-            if (implementation.ChildCount() is not (2 or 3)
-                || implementation.ChildAt(1).Kind != SyntaxKind.TypeArguments
-                || (implementation.ChildCount() == 3
-                    && implementation.ChildAt(2).Kind != SyntaxKind.RelationKind))
+            int headerOffset = argumentScope is null ? 0 : 1;
+            int childCount = implementation.ChildCount() - headerOffset;
+            if (childCount is not (2 or 3)
+                || implementation.ChildAt(headerOffset + 1).Kind != SyntaxKind.TypeArguments
+                || (childCount == 3
+                    && implementation.ChildAt(headerOffset + 2).Kind != SyntaxKind.RelationKind))
             {
                 Unsupported(implementation);
             }
-            SyntaxNode name = implementation.ChildAt(0);
+            SyntaxNode name = implementation.ChildAt(headerOffset);
             SemanticScope declarationScope = implementation.Source!.Package!.Scope!;
             // Qualified library relationships obey the same availability/privacy
             // rules as other package-qualified declarations. Keep local lookup
@@ -3300,9 +3590,9 @@ internal sealed partial class Compilation
                 Fail(name, "LYC301", $"Unknown multi-class interface '{Text(name)}'.");
             }
             RelationshipPolicy policy = RelationshipPolicy.None;
-            if (implementation.ChildCount() == 3)
+            if (childCount == 3)
             {
-                policy = Text(implementation.ChildAt(2)) == "owns"
+                policy = Text(implementation.ChildAt(headerOffset + 2)) == "owns"
                     ? RelationshipPolicy.Owns : RelationshipPolicy.Refs;
             }
             bool relationship = template!.ParticipantRoleAt(0) != ParticipantRole.None;
@@ -3310,11 +3600,12 @@ internal sealed partial class Compilation
             {
                 Fail(implementation, "LYC304", "Relationship roles require an owns or refs binding; ordinary interfaces have no policy.");
             }
-            SyntaxNode arguments = implementation.ChildAt(1);
-            if (arguments.ChildCount() != template!.ParticipantArity())
+            SyntaxNode arguments = implementation.ChildAt(headerOffset + 1);
+            if (arguments.ChildCount() != template!.TypeArgumentArity())
             {
                 Fail(arguments, "LYC303", "Participant argument count does not match the interface.");
             }
+            List<SemanticType> types = new();
             List<SemanticSymbol> endpoints = new();
             List<string?> labels = new();
             for (int index = 0; index < arguments.ChildCount(); index += 1)
@@ -3327,7 +3618,16 @@ internal sealed partial class Compilation
                     label = Text(argument);
                     typeSyntax = argument.ChildAt(0);
                 }
-                SemanticType type = ReadType(typeSyntax, declarationScope);
+                SemanticType type = ReadType(typeSyntax, argumentScope ?? declarationScope);
+                types.Add(type);
+                if (!template.IsParticipantParameter(index))
+                {
+                    if (label is not null)
+                    {
+                        Fail(argument, "LYC303", "An ordinary type argument cannot have a participant label.");
+                    }
+                    continue;
+                }
                 // Class navigation follows nullable wrappers. Participant admission
                 // instead requires the concrete nominal identity itself.
                 if (type.Kind != SemanticTypeKind.Nominal || type.Class is null)
@@ -3335,7 +3635,7 @@ internal sealed partial class Compilation
                     Fail(typeSyntax, "LYC304", "A participant requires a concrete class.");
                 }
                 if (policy == RelationshipPolicy.Owns
-                    && template.ParticipantRoleAt(index) == ParticipantRole.Child
+                    && template.ParameterRoleAt(index) == ParticipantRole.Child
                     && type.Class!.IsCountedClass())
                 {
                     Fail(typeSyntax, "LYC304", "An owning relationship requires an ordinary child class.");
@@ -3343,8 +3643,18 @@ internal sealed partial class Compilation
                 endpoints.Add(type.Class!);
                 labels.Add(label);
             }
-            if (analysis.FindMultiClassInstantiation(template, endpoints, labels, policy) is not null)
+            MultiClassInstantiation? existingRelationship = analysis.FindMultiClassInstantiation(
+                template, types, endpoints, labels, policy);
+            if (existingRelationship is not null)
             {
+                // The same source template is discovered through either endpoint.
+                // Distinct source declarations remain duplicates, not aliases.
+                if (argumentScope is not null
+                    && relationshipOrigins.TryGetValue(existingRelationship, out SyntaxNode? origin)
+                    && origin == implementation)
+                {
+                    return;
+                }
                 Fail(implementation, "LYC302", "Duplicate multi-class instantiation.");
             }
             SyntaxNode original = template.Declaration!;
@@ -3365,12 +3675,12 @@ internal sealed partial class Compilation
                     && (!names.Add(label) || endpoint.MemberScope!.LookupMember(label) is not null
                         || endpoint.FindParticipantLabel(label) is not null))
                 {
-                    Fail(arguments.ChildAt(index), "LYC302", $"Member scope '{label}' already exists.");
+                    Fail(arguments.ChildAt(template.ParticipantParameterIndex(index)), "LYC302", $"Member scope '{label}' already exists.");
                 }
                 for (int blockIndex = 0; blockIndex < original.ChildCount(); blockIndex += 1)
                 {
                     SyntaxNode block = original.ChildAt(blockIndex);
-                    if (block.Kind != SyntaxKind.Class || Text(block) != Text(parameters.ChildAt(index)))
+                    if (block.Kind != SyntaxKind.Class || Text(block) != Text(parameters.ChildAt(template.ParticipantParameterIndex(index))))
                     {
                         continue;
                     }
@@ -3397,18 +3707,24 @@ internal sealed partial class Compilation
                     }
                 }
             }
-            MultiClassInstantiation instance = new(template, endpoints, labels, policy);
+            MultiClassInstantiation instance = new(template, types, endpoints, labels, policy);
+            relationshipOrigins.Add(instance, implementation);
             try
             {
                 // Field annotations share the template's private role environment,
                 // not a concrete class's public member namespace. Its scope and
                 // aliases retire with this instantiation, including on failure.
                 SemanticScope annotations = new(instance);
-                for (int role = 0; role < endpoints.Count; role += 1)
+                int participantPosition = 0;
+                for (int role = 0; role < types.Count; role += 1)
                 {
                     SemanticSymbol binding = new(annotations, null, Text(parameters.ChildAt(role)),
-                        SymbolKind.Type, analysis.ClassType(endpoints[role]), false);
-                    instance.ParticipantAt(role).AddViewSymbol(binding);
+                        SymbolKind.Type, types[role], false);
+                    if (template.IsParticipantParameter(role))
+                    {
+                        instance.ParticipantAt(participantPosition).AddViewSymbol(binding);
+                        participantPosition += 1;
+                    }
                 }
                 SyntaxNode root = new(original.Source!, original.Kind,
                     original.TextOffset, original.TextLength, multiClass: instance);
@@ -3440,7 +3756,7 @@ internal sealed partial class Compilation
                     for (int blockIndex = 0; blockIndex < root.ChildCount(); blockIndex += 1)
                     {
                         SyntaxNode block = root.ChildAt(blockIndex);
-                        if (block.Kind != SyntaxKind.Class || Text(block) != Text(parameters.ChildAt(index)))
+                        if (block.Kind != SyntaxKind.Class || Text(block) != Text(parameters.ChildAt(template.ParticipantParameterIndex(index))))
                         {
                             continue;
                         }
@@ -3482,11 +3798,27 @@ internal sealed partial class Compilation
                                 multiClass: instance);
                             instance.ParticipantAt(index).AddMember(method);
                             SemanticScope scope = new(method);
-                            for (int role = 0; role < endpoints.Count; role += 1)
+                            int methodParticipantPosition = 0;
+                            for (int role = 0; role < types.Count; role += 1)
                             {
-                                SemanticSymbol binding = new(scope, null, Text(parameters.ChildAt(role)),
-                                    SymbolKind.Type, analysis.ClassType(endpoints[role]), false);
-                                instance.ParticipantAt(role).AddViewSymbol(binding);
+                                string parameterName = Text(parameters.ChildAt(role));
+                                SemanticSymbol? visible = scope.Lookup(parameterName);
+                                if (!template.IsParticipantParameter(role)
+                                    && visible?.Kind == SymbolKind.Type
+                                    && visible.Type == types[role])
+                                {
+                                    // A specialized endpoint already binds this ordinary
+                                    // type argument. Reuse that canonical fact; it grants
+                                    // no relationship-private participant view.
+                                    continue;
+                                }
+                                SemanticSymbol binding = new(scope, null, parameterName,
+                                    SymbolKind.Type, types[role], false);
+                                if (template.IsParticipantParameter(role))
+                                {
+                                    instance.ParticipantAt(methodParticipantPosition).AddViewSymbol(binding);
+                                    methodParticipantPosition += 1;
+                                }
                             }
                             functions.Add(method);
                         }
@@ -3505,6 +3837,7 @@ internal sealed partial class Compilation
         {
             SyntaxNode declaration = template.Declaration!;
             Dictionary<string, HashSet<string>> participants = new();
+            HashSet<string> parameterNames = new();
             int parents = 0;
             int children = 0;
             for (int index = 0; index < declaration.ChildCount(); index += 1)
@@ -3523,7 +3856,7 @@ internal sealed partial class Compilation
                     {
                         Unsupported(parameter);
                     }
-                    ParticipantRole role = template.ParticipantRoleAt(position);
+                    ParticipantRole role = template.ParameterRoleAt(position);
                     if (role == ParticipantRole.Parent)
                     {
                         parents += 1;
@@ -3533,11 +3866,14 @@ internal sealed partial class Compilation
                         children += 1;
                     }
                     string name = Text(parameter);
-                    if (participants.ContainsKey(name) || template.Scope!.Lookup(name) is not null)
+                    if (!parameterNames.Add(name) || template.Scope!.Lookup(name) is not null)
                     {
                         Fail(parameter, "LYC302", "Duplicate or shadowing participant name.");
                     }
-                    participants.Add(name, new HashSet<string>());
+                    if (template.IsParticipantParameter(position))
+                    {
+                        participants.Add(name, new HashSet<string>());
+                    }
                 }
             }
             if (participants.Count == 0)
@@ -5249,6 +5585,11 @@ internal sealed partial class Compilation
                     }
                 }
             }
+            if (template.Kind == SymbolKind.Class)
+            {
+                pendingRelationshipTypes.Enqueue(result);
+            }
+            DrainRelationshipTypes();
             return result;
         }
 
@@ -7550,7 +7891,7 @@ internal sealed partial class Compilation
                             {
                                 Fail(callee, "LYC329", $"No instance method '{Text(callee)}' exists on {SemanticTypes.Name(receiverHint)}.");
                             }
-                            if (!method!.IsDeclarationAccessible(callee.Source))
+                            if (!MethodAccessible(method!, callee.Source, scope, receiverHint!))
                             {
                                 Fail(callee, "LYC301", $"Unknown or inaccessible method: {Text(callee)}");
                             }
@@ -7621,7 +7962,7 @@ internal sealed partial class Compilation
                             {
                                 Fail(callee, "LYC332", "A final hook may only be invoked by generated destruction.");
                             }
-                            if (!method!.IsDeclarationAccessible(callee.Source))
+                            if (!MethodAccessible(method!, callee.Source, scope, actualReceiver))
                             {
                                 Fail(callee, "LYC301", $"Unknown or inaccessible method: {Text(callee)}");
                             }

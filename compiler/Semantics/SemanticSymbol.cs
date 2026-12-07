@@ -678,6 +678,23 @@ internal sealed partial class SemanticSymbol
         return IsDeclarationAccessible(source);
     }
 
+    internal partial bool IsPublicDeclaration()
+    {
+        if (Declaration is not SyntaxNode declaration)
+        {
+            return false;
+        }
+        for (int i = 0; i < declaration.ChildCount(); i++)
+        {
+            SyntaxNode child = declaration.ChildAt(i);
+            if (child.Kind == SyntaxKind.Visibility && child.Source!.SourceText(child.TextOffset, child.TextLength) == "pub")
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     internal partial bool IsDeclarationAccessible(SourceFile? source)
     {
         if (source is null)

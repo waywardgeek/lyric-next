@@ -175,6 +175,8 @@ internal sealed partial class SemanticSymbol
 
     // Member access follows the declaration contract, never the separate body.
     // Other files need its module; other packages additionally need pub metadata.
+    // True only for an explicitly public source declaration; no module grant.
+    internal partial bool IsPublicDeclaration();
     internal partial bool IsDeclarationAccessible(SourceFile? source);
 
     internal SemanticScope? Scope;
