@@ -68,7 +68,7 @@ GlobalBinding <- Visibility "var" Ident ":" Type
 ConstantBinding <- Visibility "const" Ident ":" Type "=" Expr
 StructDecl <- Visibility "struct" Ident (TypeParams)? StructBody
 StructBody <- "{" SepOpt (AggregateMember (MemberSep AggregateMember)* (MemberSep)?)? "}"
-ClassDecl <- Visibility ("value")? "class" Ident (TypeParams)? ClassBody
+ClassDecl <- Visibility ("value" / "create_only")? "class" Ident (TypeParams)? ClassBody
 ClassBody <- "{" SepOpt (AggregateMember (MemberSep AggregateMember)* (MemberSep)?)? "}"
 AggregateMember <- FunctionDecl / FieldDecl
 FieldDecl <- Visibility Ident ":" Type ("=" Expr)?

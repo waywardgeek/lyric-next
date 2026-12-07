@@ -215,6 +215,24 @@ internal sealed partial class SemanticSymbol
         return false;
     }
 
+    internal partial bool IsCreateOnlyClass()
+    {
+        if (Kind != SymbolKind.Class || Declaration is null)
+        {
+            return false;
+        }
+        for (int i = 0; i < Declaration.ChildCount(); i += 1)
+        {
+            SyntaxNode child = Declaration.ChildAt(i);
+            if (child.Kind == SyntaxKind.Modifier
+                && child.Source!.SourceText(child.TextOffset, child.TextLength) == "create_only")
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     internal partial bool BorrowsParticipantParameter(SemanticSymbol? parameter)
     {
         MultiClassInstantiation? instance = ContributingParticipant?.Instantiation;

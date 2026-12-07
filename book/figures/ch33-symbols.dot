@@ -1,0 +1,12 @@
+digraph Symbols {
+ graph [rankdir=TB, bgcolor="white", pad=0.2, ranksep=0.65, nodesep=0.4, outputorder=edgesfirst];
+ node [shape=box, style="rounded", fontname="Helvetica", fontsize=17, margin="0.15,0.1"];
+ edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
+ Global [label="private global\nnullable handle"];
+ Table [label="SymTab\ncreate-only"];
+ Symbol [label="Sym\ncreate-only"];
+ Bytes [label="private bytes + cached hash\nvalue data"];
+ Global -> Table [style=dashed, arrowhead=onormal, label="lazy table"];
+ Table -> Symbol [style=dashed, arrowhead=normal, label="names / table\nHashIndex refs"];
+ Symbol -> Bytes [style=solid, penwidth=1, arrowhead=onormal, label="stored value"];
+}

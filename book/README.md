@@ -198,8 +198,20 @@ The current short Chapter 32 checks pass: 24 execution cases at native O0/O2,
 20 compile refusals, and two separate argument-dependency model observations.
 The published [grader contract](../graders/ch32/README.md) explains the commands.
 Ordered hashing is explicitly deferred to executable relationship composition.
-Human walkthrough/acceptance and a scoped commit are pending; no full cumulative
-campaign or student reconstruction was performed.
+Human walkthrough/acceptance remains pending. Local commits `04712abd` and
+`00b23a7` record Chapter 32 and its full campaign closeout; no student reconstruction
+was performed. See [the development record](notes/ch32-development.md).
+
+## Chapter 33 draft: create-only classes and Sym
+
+[Chapter 33](chapter-33.md) teaches the third lifetime policy and exact-byte
+interning through the ordinary HashIndex library. Its
+[public graders](../graders/ch33/README.md) cover policy, literals, effects and
+representations. The published walkthrough has been executed by Cadence, not yet
+accepted by Bill. Both one-time reviews are complete; source-checked corrections
+and review limitations are recorded in the development notes. Cumulative
+verification of this changed compiler remains pending; no student reconstruction
+is authorized.
 
 ## Future chapters
 

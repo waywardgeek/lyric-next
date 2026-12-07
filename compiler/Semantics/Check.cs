@@ -1171,6 +1171,7 @@ internal sealed partial class Compilation
                             // Validate before attachment so file order cannot choose
                             // countedness or leave a conflicting declaration linked.
                             bool countedContribution = false;
+                            bool createOnlyContribution = false;
                             for (int childIndex = 0; childIndex < declaration.ChildCount(); childIndex += 1)
                             {
                                 SyntaxNode child = declaration.ChildAt(childIndex);
@@ -1178,10 +1179,15 @@ internal sealed partial class Compilation
                                 {
                                     countedContribution = true;
                                 }
+                                if (child.Kind == SyntaxKind.Modifier && Text(child) == "create_only")
+                                {
+                                    createOnlyContribution = true;
+                                }
                             }
-                            if (classSymbol.IsCountedClass() != countedContribution)
+                            if (classSymbol.IsCountedClass() != countedContribution
+                                || classSymbol.IsCreateOnlyClass() != createOnlyContribution)
                             {
-                                Fail(declaration, "LYC302", "Class contributions must consistently declare value class or class.");
+                                Fail(declaration, "LYC302", "Class contributions must consistently declare class, value class, or create_only class.");
                             }
                             declaration.AddDeclaredSymbol(classSymbol);
                         }
@@ -1680,6 +1686,10 @@ internal sealed partial class Compilation
                 }
                 if (function.IsFinalHook())
                 {
+                    if (owner.IsCreateOnlyClass())
+                    {
+                        Fail(function.Declaration!, "LYC304", "Create-only classes cannot declare final hooks.");
+                    }
                     if (function.Name == owner.Name)
                     {
                         Fail(function.Declaration!, "LYC333", "A constructor cannot be a final hook.");
@@ -3636,7 +3646,7 @@ internal sealed partial class Compilation
                 }
                 if (policy == RelationshipPolicy.Owns
                     && template.ParameterRoleAt(index) == ParticipantRole.Child
-                    && type.Class!.IsCountedClass())
+                    && (type.Class!.IsCountedClass() || type.Class.IsCreateOnlyClass()))
                 {
                     Fail(typeSyntax, "LYC304", "An owning relationship requires an ordinary child class.");
                 }
@@ -3782,7 +3792,8 @@ internal sealed partial class Compilation
                                 }
                                 SemanticType fieldType = ReadType(member.ChildAt(0), annotations);
                                 if ((fieldType.Class is not null && fieldType.ArrayDepth > 0
-                                        && !fieldType.IsParticipantHandleArray(instance))
+                                        && !fieldType.IsParticipantHandleArray(instance)
+                                        && !fieldType.Class.IsCreateOnlyClass())
                                     || fieldType == analysis.ScalarType(ScalarKind.Unit))
                                 {
                                     Unsupported(member);
@@ -5310,7 +5321,7 @@ internal sealed partial class Compilation
                     {
                         // A handle ends the inline walk. Counted targets keep
                         // themselves alive; their own fields are checked separately.
-                        if (target.IsCountedClass())
+                        if (target.IsCountedClass() || target.IsCreateOnlyClass())
                         {
                             continue;
                         }
@@ -5371,7 +5382,8 @@ internal sealed partial class Compilation
                     {
                         continue;
                     }
-                    if (member.Kind == SyntaxKind.Modifier && Text(member) == "value")
+                    if (member.Kind == SyntaxKind.Modifier
+                        && (Text(member) == "value" || Text(member) == "create_only"))
                     {
                         continue;
                     }
@@ -5392,7 +5404,8 @@ internal sealed partial class Compilation
                         // Preserve the current representation admissions here.
                         // Persistent handle safety is checked after all relationship
                         // contributions exist, using their actual participant bindings.
-                        if ((fieldType.Class is not null && fieldType.ArrayDepth > 0)
+                        if ((fieldType.Class is not null && fieldType.ArrayDepth > 0
+                                && !fieldType.Class.IsCreateOnlyClass())
                             || fieldType == analysis.ScalarType(ScalarKind.Unit))
                         {
                             Unsupported(member);
@@ -5745,7 +5758,8 @@ internal sealed partial class Compilation
                     && payload.Kind != SemanticTypeKind.Union
                     && !((payload.Kind == SemanticTypeKind.Nominal
                             || payload.Kind == SemanticTypeKind.Nullable)
-                        && payload.Class?.IsCountedClass() == true)
+                        && (payload.Class?.IsCountedClass() == true
+                            || payload.Class?.IsCreateOnlyClass() == true))
                     && !(payload.Kind == SemanticTypeKind.Array
                         && (SemanticTypes.IsInteger(payload.Element!)
                             || SemanticTypes.IsFloat(payload.Element!)
@@ -6747,7 +6761,8 @@ internal sealed partial class Compilation
             return function;
         }
         void CheckArguments(SyntaxNode call, SemanticSymbol target, SemanticScope scope, int offset,
-            List<SemanticType>? checkedArguments = null, bool generatorConsumption = false)
+            List<SemanticType>? checkedArguments = null, bool generatorConsumption = false,
+            int firstArgument = 1)
         {
             if (target.IsForeignFunction() && (checkingFunction is null || !checkingFunction.IsTrustedFfiBody()))
             {
@@ -6763,9 +6778,9 @@ internal sealed partial class Compilation
             CheckSignature(target);
             int count = target.FunctionScope!.ParameterCount() - offset;
             SyntaxNode callee = call.ChildAt(0);
-            if (count != call.ChildCount() - 1)
+            if (count != call.ChildCount() - firstArgument)
             {
-                Fail(callee, "LYC303", $"Function '{target.Name}' expects {count} argument(s), got {call.ChildCount() - 1}.");
+                Fail(callee, "LYC303", $"Function '{target.Name}' expects {count} argument(s), got {call.ChildCount() - firstArgument}.");
             }
             if (target.Builtin == BuiltinKind.ToString)
             {
@@ -6791,7 +6806,7 @@ internal sealed partial class Compilation
             }
             for (int i = 0; i < count; i += 1)
             {
-                SyntaxNode argument = call.ChildAt(i + 1);
+                SyntaxNode argument = call.ChildAt(i + firstArgument);
                 SemanticSymbol parameter = target.FunctionScope.ParameterAt(i + offset);
                 if (parameter.AcceptsArray)
                 {
@@ -7715,6 +7730,17 @@ internal sealed partial class Compilation
                     CheckFormattingSignature(resolved!, "join_fields", node);
                     type = SemanticTypes.ArrayOf(analysis.ScalarType(ScalarKind.U8));
                     break;
+                case SyntaxKind.Symbol:
+                    // Bind the ordinary library operation so call effects and
+                    // lowering use the same target as runtime sym(bytes).
+                    resolved = analysis.FindPackage("std")?.Scope?.LookupMember("sym");
+                    if (resolved is null || resolved.Kind != SymbolKind.Function)
+                    {
+                        Fail(node, "LYC306", "Symbol literals require std.sym.");
+                    }
+                    CheckArguments(node, resolved!, scope, 0, firstArgument: 0);
+                    type = resolved!.Type!;
+                    break;
                 case SyntaxKind.String:
                     type = SemanticTypes.ArrayOf(analysis.ScalarType(ScalarKind.U8));
                     break;
@@ -7930,14 +7956,13 @@ internal sealed partial class Compilation
                                 && receiverNode.Fact?.Symbol?.Kind != SymbolKind.MemberNamespace)
                             {
                                 SemanticSymbol destroyedClass = actualReceiver.Class!;
-                                SyntaxNode declaration = destroyedClass.Declaration!;
-                                for (int i = 0; i < declaration.ChildCount(); i += 1)
+                                if (destroyedClass.IsCountedClass())
                                 {
-                                    SyntaxNode part = declaration.ChildAt(i);
-                                    if (part.Kind == SyntaxKind.Modifier && Text(part) == "value")
-                                    {
-                                        Fail(callee, "LYC331", "Counted value objects cannot be explicitly destroyed.");
-                                    }
+                                    Fail(callee, "LYC331", "Counted value objects cannot be explicitly destroyed.");
+                                }
+                                if (destroyedClass.IsCreateOnlyClass())
+                                {
+                                    Fail(callee, "LYC304", "Create-only objects cannot be destroyed.");
                                 }
                                 if (node.ChildCount() != 1)
                                 {

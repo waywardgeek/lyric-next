@@ -32,7 +32,7 @@ When sources disagree: use the PEG for parsing choices, the specification for in
 9. `print` / `println` take ONE byte string and return unit. Use `println(f"count={count}")`, not `println(count)`. `assert(condition)` takes ONE bool; use it instead of an imagined `assert_eq` or message overload.
 10. Handle `Status` / `Result<T>` by use, return, match, `?`, or explicit `let _ = ...`. `?` requires an enclosing `Status` / `Result<U>` function. `main` returns unit, so handle its result explicitly.
 11. Constants have explicit types and literal-only recursive initializers. No calls, arithmetic, indexing, or implicit struct defaults in a constant initializer.
-12. Do not generate slices, closures, generic classes/structs, standard dictionaries/symbols or concurrency APIs merely because the specification describes them. See the support boundary below.
+12. Do not generate slices, closures or concurrency APIs merely because the specification describes them. Generic classes/structs, HashIndex, Dict and Sym now have implemented APIs described below. See the support boundary below.
 
 ## 2. Files, packages, visibility, and declarations
 
@@ -81,7 +81,7 @@ For architecture: Common owns shared vocabulary/state/contracts; functional modu
 - Floats: `1.5`, `1.5f32`, `123f64`; not `1.`, `.5`, or `1e6`. Unsuffixed float defaults to f64. Signs are operators, not part of the numeric token.
 - Bytes: `'a'`, `'\n'`, `'\xFF'` have type u8; not general Unicode characters.
 - Escapes: `\n \r \t \\ \' \" \0 \xHH`; ordinary strings/f-string text also accept `\u{HEX}` for a Unicode scalar. Escaped bytes may form invalid UTF-8, which is valid byte-string data.
-- Triple strings are raw, not interpolated; trim leading/trailing ASCII whitespace, not internal indentation. Backtick symbol syntax is recognized but the Sym library is not implemented in this baseline.
+- Triple strings are raw, not interpolated; trim leading/trailing ASCII whitespace, not internal indentation. Backticks intern raw bytes through the same `std.sym` operation as `sym(text)`. They do not normalize names or look up variables.
 - Literal invisible/bidi control characters and BOM are rejected even in comments/raw strings. LF and CRLF allowed; lone CR rejected. Use visible escapes for such string data.
 
 Precedence, lowest first:
@@ -511,6 +511,8 @@ Option order: `[<|>][+|space][0][width][.precision][presentation]`. At least one
 
 `class C` has identity and explicit/cascading destruction. `value class C` has counted shared identity, can be mutable, and is NOT a deep-copy value like a struct. Dropping the last counted owner permits cleanup; ordinary code cannot force `destroy()` on a counted object. Cycles can leak; there is no collector.
 
+`create_only class C` has permanent uncounted identity until process exit. No explicit/cascade destruction, finalizers, generated teardown or shutdown sweep. Stored handles to permanent targets are allowed, but fields inside them still obey ordinary safety rules and counted fields still count. Arrays and SoA backing can relocate: interior borrows retain existing invalidation rules. Policy is mutually exclusive with `value`; this is not immutability, concurrency support or resource cleanup.
+
 ```lyric
 value class Box {
     payload: u64
@@ -520,13 +522,13 @@ value class Box {
 
 Construct with `Box(7)`, not `new Box`. A separate constructor body is `func Box.Box(self, input: u64) ...`. Constructors initialize required state before success; no partially initialized object may escape. Fallible constructor syntax in the design is not implemented in this baseline; use a fallible factory that constructs only after prerequisites succeed.
 
-Ordinary persistent object links need maintained relations, not unchecked fields hidden inside counted wrappers/arrays. Declaring classes in multiple same-package modules contributes to one identity/layout; headers must agree on counted policy, and duplicate/conflicting fields fail. No class inheritance or `partial class` syntax.
+Ordinary persistent object links need maintained relations, not unchecked fields hidden inside counted wrappers/arrays. Declaring classes in multiple same-package modules contributes to one identity/layout; headers must agree on ordinary, counted or create-only policy, and duplicate/conflicting fields fail. No class inheritance or `partial class` syntax.
 
 A final hook is `final func cleanup(self) { ... }`, unit-only, one per class, invoked only by generated destruction. No direct call or `?` propagation. Fallible timely resource cleanup belongs in an ordinary explicit close method. A C final hook cannot call code that may transitively destroy ANY C instance, including through counted release.
 
 Destruction order: final if construction completed; detach all parents; clean children; release remaining fields; reclaim storage. Parent teardown must not predetach a child before its final. Reacquire current memberships after cascades rather than retaining a potentially stale successor.
 
-`owns` cascades only to ordinary children. `refs` detaches ordinary children; for counted children each membership owns one count. Both directions of each relationship must be maintained. Labels are compile-time scopes, not allocated adapters or first-class values.
+`owns` cascades only to ordinary destructible children, rejecting counted and create-only children. `refs` detaches ordinary or create-only children without counting; for counted children each membership owns one count. Both directions of each relationship must be maintained. Labels are compile-time scopes, not allocated adapters or first-class values.
 
 Current custom relationship interfaces use participant blocks, `parent`/`child` roles, `add func` / `remove func` with leading `prepare { ... }`, and `partial owns destroy(self)` / `partial refs destroy(self)`. Current `impl` bindings are BODYLESS, e.g. `impl Link<Owner:children, Child:owner> owns`. No `{}` or mapping body. These trusted algorithms require the detailed Chapter 13 contract; do not improvise them from a short example. Standard ArrayList/DoublyLinked/HashedList library implementations are not supplied merely by naming them.
 
@@ -606,7 +608,7 @@ Native flags include `--soa`, `--debug`, `--unsafe`, `--c-source FILE`, `--c-lib
 
 Executable entry is nongeneric `func main()` with zero parameters and unit result. For recoverable work call a Status/Result-returning helper, then handle its result in main. There is no supported argv-bearing main signature.
 
-Safe is default. `--unsafe` omits dynamic precondition guards, including numeric, bounds, nullable, allocation, reference-count overflow, and nondefaultable array-growth checks. It also erases assertions and their condition evaluation. It preserves static typing, initialization and lifetime checks, ownership operations, and required program effects. Invalid nondefaultable growth remains invalid; unsafe merely trusts its precondition. Invalid unchecked inputs can invoke C undefined behavior. `--debug` adds runtime invariant diagnostics and can change handle representation; it is not an alternative to static safety. .NET Debug/Release build configuration is a separate axis from generated-runtime `--debug`.
+Safe is default. `--unsafe` omits dynamic precondition guards, including numeric, bounds, nullable, reference-count overflow, and nondefaultable array-growth preconditions. Allocation-size overflow and nonzero allocation failure remain fatal checked stops even under unsafe execution. It also erases assertions and their condition evaluation. It preserves static typing, initialization and lifetime checks, ownership operations, and required program effects. Invalid nondefaultable growth remains invalid; unsafe merely trusts its precondition. Invalid unchecked inputs can invoke C undefined behavior. `--debug` adds runtime invariant diagnostics and can change handle representation; it is not an alternative to static safety. .NET Debug/Release build configuration is a separate axis from generated-runtime `--debug`.
 
 ## 17. Design-only and unsupported inventory
 
@@ -616,7 +618,7 @@ Do not emit these without a newly verified compiler/library contract:
 - Scalar/struct optionals; use explicit enums/Result where appropriate.
 - Closures/function values, escaping callbacks, generator objects, multiple yield sites, recursive generator expansion, `safe` generators.
 - General capability adapters/mapping machinery and nominal type-parameter constraints. Chapter 29 generic nominal types and the bounded Chapter 31 function-constraint slice are implemented; do not infer unrestricted interface mapping support.
-- Standard Dict, Sym, StringBuilder, parse_int/parse_float, string utility inventory, automatic display hooks, variadics/default arguments.
+- StringBuilder, parse_int/parse_float, general string utility inventory, automatic display hooks, variadics/default arguments. Dict and Sym are implemented; see their APIs below.
 - Reverse float-bit construction, fma, exponent/base-prefixed literals, integer widths above 64. Chapter 28 floating-point formatting is implemented.
 - Fallible constructors/mandatory parent lifetime facilities described in the design; no silent use of future contracts.
 - Thread/spawn/channel/lock-region syntax, concurrency safety, field-heap compaction, compact selectable handle/count widths.
@@ -687,4 +689,21 @@ class/relationship declaration initializers have not been added.
 
 Keep required effects outside assertions: call `try_insert` into a local result,
 then assert that result. Unsafe compilation omits assertion-condition evaluation.
-HashList and Dict are under construction, not completed library APIs.
+Unordered `std.relations.HashIndex` and `std.collections.Dict<K,V>` are implemented in Chapter 32. Ordered hashing/composition remains deferred. Dict owns entries, updates preserve entry identity, and removal destroys the entry; `get_key()` and `keys()` return independent key copies.
+
+
+## Chapter 33: canonical symbols
+
+`Sym` is a public create-only class in `std`; `sym(text)` interns exact bytes.
+Backticks use the same operation: a name literal and `sym("name")` yield equal
+handles. Use a named literal local when formatting the comparison result. Use `get_name()`
+for an independent byte-array copy and `get_hash()` for its cached hash. `equals`
+compares canonical identity and supports Hashable/Dict use. Empty is a real symbol,
+not null; no normalization or UTF-8 restriction applies to runtime input. Raw
+backtick backslashes are literal bytes. Constructor and stored bytes are private.
+The lazy private table uses HashIndex refs membership; neither endpoint is counted
+or destroyed at exit. Unused names remain allocated. Both literal and runtime
+interning have managed-link effects and are forbidden inside relationship prepare.
+
+Chapter 33 focused policy, symbol, PEG and representation evidence is recorded in
+`book/notes/ch33-development.md`; this is not a new whole-sheet smoke-test receipt.

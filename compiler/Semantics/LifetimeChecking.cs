@@ -2114,8 +2114,11 @@ internal sealed partial class Compilation
                     }
                     return;
                 }
-                if (node.Kind == SyntaxKind.Call)
+                if (node.Kind is SyntaxKind.Call or SyntaxKind.Symbol)
                 {
+                    // Symbol has only its byte argument; an ordinary call also
+                    // has a leading callee expression.
+                    int firstArgument = node.Kind == SyntaxKind.Symbol ? 0 : 1;
                     if (node.Fact!.Symbol?.Builtin is BuiltinKind.Capacity or BuiltinKind.Length)
                     {
                         int observed = ObserveArray(node.ChildAt(1));
@@ -2210,7 +2213,8 @@ internal sealed partial class Compilation
                         && target.FunctionScope!.ParameterCount() > 0
                         && target.FunctionScope.ParameterAt(0).Name == "self";
                     int parameterOffset = target.Scope?.Class is not null || structReceiver ? 1 : 0;
-                    bool hasReceiver = node.ChildAt(0).Kind == SyntaxKind.Member
+                    bool hasReceiver = node.Kind == SyntaxKind.Call
+                        && node.ChildAt(0).Kind == SyntaxKind.Member
                         && parameterOffset == 1;
                     if (hasReceiver)
                     {
@@ -2237,10 +2241,10 @@ internal sealed partial class Compilation
                             BuildExpression(receiver);
                         }
                     }
-                    for (int i = 1; i < node.ChildCount(); i += 1)
+                    for (int i = firstArgument; i < node.ChildCount(); i += 1)
                     {
                         SyntaxNode argument = node.ChildAt(i);
-                        SemanticSymbol parameter = target.FunctionScope!.ParameterAt(i - 1 + parameterOffset);
+                        SemanticSymbol parameter = target.FunctionScope!.ParameterAt(i - firstArgument + parameterOffset);
                         if (parameter.IsReference)
                         {
                             SyntaxNode acquisition = argument;
@@ -2310,7 +2314,7 @@ internal sealed partial class Compilation
                             }
                             else
                             {
-                                valueArgument = node.ChildAt(i - parameterOffset + 1);
+                                valueArgument = node.ChildAt(i - parameterOffset + firstArgument);
                             }
                             if (valueArgument is not null)
                             {
@@ -2377,7 +2381,7 @@ internal sealed partial class Compilation
                     {
                         UseObject(node.ChildAt(0).ChildAt(0));
                     }
-                    for (int i = 1; i < node.ChildCount(); i += 1)
+                    for (int i = firstArgument; i < node.ChildCount(); i += 1)
                     {
                         UseObject(node.ChildAt(i));
                     }

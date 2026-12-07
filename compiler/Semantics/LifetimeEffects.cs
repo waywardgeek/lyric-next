@@ -145,7 +145,8 @@ internal sealed partial class Compilation
                 {
                     return true;
                 }
-                if (node.Kind == SyntaxKind.Call && node.Fact is SemanticFact call)
+                if ((node.Kind is SyntaxKind.Call or SyntaxKind.Symbol)
+                    && node.Fact is SemanticFact call)
                 {
                     if (call.ArrayOperation != ArrayOperation.None
                         && ManagedDestination(node.ChildAt(0).ChildAt(0)))

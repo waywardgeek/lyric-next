@@ -250,6 +250,10 @@ internal sealed partial class SemanticSymbol
     internal partial bool BorrowsParticipantLocal(SemanticSymbol? local);
     // Lifetime policy comes from the class declaration, not copied state.
     internal partial bool IsCountedClass();
+
+    /// <summary>True for process-lifetime objects with no destruction operation.
+    /// Their handles need no counting, but their fields retain ordinary safety rules.</summary>
+    internal partial bool IsCreateOnlyClass();
     // Valid checked classes have at most one hook. Returns its existing symbol.
     internal partial SemanticSymbol? FinalHook();
 }

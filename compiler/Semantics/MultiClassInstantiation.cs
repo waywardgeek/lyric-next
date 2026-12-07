@@ -30,7 +30,8 @@ internal sealed partial class MultiClassInstantiation
             if (role == ParticipantRole.Child)
             {
                 children += 1;
-                if (policy == RelationshipPolicy.Owns && classes[index].IsCountedClass())
+                if (policy == RelationshipPolicy.Owns
+                    && (classes[index].IsCountedClass() || classes[index].IsCreateOnlyClass()))
                 {
                     throw new InvalidOperationException("An owning relationship requires ordinary children.");
                 }

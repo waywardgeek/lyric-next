@@ -58,7 +58,7 @@ An object can have several owning parents. One authoritative home for a fact doe
 - Borrowed storage remains allocated, at a stable address, and valid for its referenced type until the borrow is no longer needed; potentially invalidating operations are rejected across a still-needed borrow.
 - Indexing is bounds checked by default.
 
-A `value class` uses reference counting. An ordinary `class` uses explicit/cascading destruction. The declaration states the lifetime policy; the compiler does not discover or change it by searching for owning relations. Value-like holders do not require backlinks solely for reclamation; this is not an excuse to omit relationships between components.
+A `value class` uses reference counting. An ordinary `class` uses explicit/cascading destruction. A `create_only class` retains its instances until process termination and has no destruction or reference counting. The declaration states the lifetime policy; the compiler does not discover or change it by searching for owning relations. Value-like holders do not require backlinks solely for reclamation; this is not an excuse to omit relationships between components.
 
 ### Distinguish design from evidence
 
@@ -624,7 +624,7 @@ class Node {
 }
 ```
 
-A value class may be mutable. The modifier does not imply stack allocation, deep copying, or immutability. An ordinary class does not become a value class merely because it currently has no parent. There is no separate `root class` category. Both kinds may have methods and a `final` hook.
+A value class may be mutable. The modifier does not imply stack allocation, deep copying, or immutability. An ordinary class does not become a value class merely because it currently has no parent. There is no separate `root class` category. Ordinary and value classes may have methods and a `final` hook. Create-only classes may have methods but cannot declare a final hook or be destroyed.
 
 There is no classical inheritance. Interfaces describe capabilities; relations describe stored relationships.
 
@@ -1663,7 +1663,7 @@ A `value class` is reference-counted and may be mutable. Copying an owning refer
 
 Ordinary code cannot call `destroy()` on a value-class instance. It releases references instead. This prevents a forced deletion from leaving other counted aliases pointing at freed storage and later attempting to release it again. Compiler-generated destruction at count zero is not a user-callable escape hatch.
 
-The modifier does not require deep-copy assignment or immutable contents. Value-like vectors, matrices, and symbols need not record each holder as a parent merely for memory reclamation. Their chosen sharing/copy operations must still be documented.
+The modifier does not require deep-copy assignment or immutable contents. Value-like vectors and matrices need not record each holder as a parent merely for memory reclamation. Their chosen sharing/copy operations must still be documented.
 
 There is no owning relationship with a value-class child: such an owns binding is rejected. A refs relationship to a value object contributes exactly one retain per membership. Removing that membership releases exactly once; destruction occurs when the count reaches zero, never by forcing deletion of a retained value. Structural backlinks and sibling links do not each add counts. Ordinary locals, results and unrelated fields retain their usual counted semantics.
 
@@ -1671,9 +1671,19 @@ There is no owning relationship with a value-class child: such an owns binding i
 
 When an array or field releases a value-class object, destruction at count zero has the same transitive effects as any other destruction. Those effects include its final hook and any owned-resource cleanup. The compiler cannot treat release as harmless merely because it was generated.
 
-### Both categories
+### Create-only classes
 
-Both have generated cleanup and may have a final hook. Neither changes lifetime policy when attached, detached, passed to a function, or stored in an array. Persistent links to ordinary component objects still require maintained relationships; placing an unchecked ordinary-class pointer inside a value class is not a safety exception.
+A `create_only class` has process lifetime. Instances may be created but cannot be explicitly destroyed or destroyed through an ownership cascade. No final hook or generated teardown exists for this policy. Its storage remains allocated until process termination; there is no shutdown release sweep. The `create_only` and `value` modifiers are mutually exclusive, and all contributions to one class must agree on its lifetime policy.
+
+Handles to create-only targets may be copied, passed, returned, or stored in fields and aggregates without reference counting or holder backlinks: the target cannot be destroyed. This permission depends on the target type, not the lifetime policy of the holder. Fields inside a create-only object still obey their own storage rules. Counted fields retain and release normally on replacement; destructible ordinary targets require maintained relationships. A create-only object cannot promise destructor-based cleanup of external resources.
+
+An `owns` binding rejects a create-only child because ownership promises cascading destruction. A maintained `refs` binding may refer to a create-only child without counting it; both membership endpoints must still be updated on insertion and removal. A create-only parent may own destructible ordinary children, which can be explicitly destroyed and detached, but the parent has no automatic teardown that drains them.
+
+Permanence protects object identity, not every storage location reachable through it. Array growth and structure-of-arrays allocation can still invalidate interior borrows. Initialization, access control, bounds, relationship invariants, and concurrency protections are unchanged. Constructors in the implemented create-only subset are infallible; this policy does not introduce rollback destruction for the separately proposed fallible-construction feature.
+
+### Policy consistency
+
+Ordinary and value classes have generated cleanup and may have a final hook; create-only classes have neither. No class changes lifetime policy when attached, detached, passed to a function, or stored in an array. Persistent links to destructible ordinary component objects still require maintained relationships; placing an unchecked ordinary-class pointer inside a value or create-only class is not a safety exception.
 
 ### Generated structural destruction
 
@@ -2254,7 +2264,7 @@ Attachment uses `[pub] add func name(self, child: C)` and removal uses `[pub] re
 
 Ordinary arrays and tuples own their counted elements, including values copied from nonowning relationship links inside relationship maintenance code. Each element contributes ordinary ownership even when multiple elements refer to the same object. Container construction, element assignment, copying, parameters and results do not inherit the source link's nonowning policy. Scalar participant maintenance borrowing remains distinct; ordinary application copies acquire ownership. No mixed-source container restriction or per-element borrowing tag is implied.
 
-For a refs membership to a counted child, the compiler retains once after successful preparation and before structural publication in add; it releases once after all structural updates in remove. Refused operations change neither links nor membership counts. No source manual ref/unref is introduced. refs to ordinary children adds no retain. Structural backlink/sibling fields do not each retain endpoints. owns accepts only ordinary children and uses cascading destruction. Full-operation local cleanup still follows normal ownership rules and must not access invalidated endpoints.
+For a refs membership to a counted child, the compiler retains once after successful preparation and before structural publication in add; it releases once after all structural updates in remove. Refused operations change neither links nor membership counts. No source manual ref/unref is introduced. refs to ordinary or create-only children adds no retain. Structural backlink/sibling fields do not each retain endpoints. owns accepts only ordinary children and uses cascading destruction. Full-operation local cleanup still follows normal ownership rules and must not access invalidated endpoints.
 
 Representation-specific fragments replace the earlier requirement that generated teardown use a safe iterator. A linked-list fragment reacquires first after each destruction; it keeps no successor across cascades. An array fragment that scans for non-null children requires removal to clear stable slots; swap-removal needs a different traversal to avoid skipping moved elements. Deletion-tolerant application generators are deferred, not an automatic property of these fragments. See [the Chapter 13 design record](book/notes/ch13-development.md) for open contracts and verification plans.
 
@@ -2778,7 +2788,7 @@ get returns the actual owned entry, not a copied entry or value. Its key is read
 
 There is no special promise that a held entry reference survives every dictionary operation. The compiler derives invalidation from bodies and their transitive effects. Removing an entry can invalidate held references to that entry class under the conservative class-wide rule, even if the programmer believes a different key was removed. Value replacement can invalidate references into the old value or destroy other objects through counted release. Reacquire through a surviving dictionary after an invalidating operation. Conversely, an operation proven not to destroy or invalidate an entry need not be treated as destructive merely because it mutates the dictionary.
 
-keys returns an independent array in unspecified order. Byte-array keys are copied by value; Sym keys are stable counted values. Other user-defined keys must preserve hash/equality while stored; the exact contract for mutable reference-bearing keys remains open and unsupported uses must be rejected. Ordinary class references in K or V still require maintained lifetime relationships; generic storage is not a loophole for persistent unchecked pointers.
+keys returns an independent array in unspecified order. Byte-array keys are copied by value; Sym keys are stable, uncounted create-only handles. Other user-defined keys must preserve hash/equality while stored; the exact contract for mutable reference-bearing keys remains open and unsupported uses must be rejected. Ordinary class references in K or V still require maintained lifetime relationships; generic storage is not a loophole for persistent unchecked pointers.
 
 The unit-returning construction/set surface does not silently discard relation insertion failures: the library must establish its internal attachment preconditions or produce a checked invariant failure. Resource exhaustion for an operation with no Result return must terminate with checked failure, not return a partially successful dictionary. A separate recoverable-allocation API is not introduced. Internal indexes must remain consistent with maintained entry lifetime; they are not permission for arbitrary unchecked stored references.
 
@@ -2812,11 +2822,11 @@ Braces in a block position remain a block; use a dictionary in an expression pos
 
 ### Symbols and interning
 
-Sym is an explicitly counted value class with a private immutable name value and cached hash. sym(text) interns the byte-array value; a backtick literal such as `` `mySymName` `` means sym("mySymName"), not variable lookup. Equal names return the same canonical live symbol from the library's intern table. Unequal names remain distinct even when hashes collide. Name comparison is exact byte equality, with no Unicode normalization applied to symbol data.
+Sym is a create-only class with a private immutable name value and cached hash. sym(text) interns the byte-array value; a backtick literal such as `` `mySymName` `` means sym("mySymName"), not variable lookup. Equal names return the same canonical live symbol from the library's intern table. Unequal names remain distinct even when hashes collide. Name comparison is exact byte equality, with no Unicode normalization applied to symbol data.
 
-`get_name(self) -> string` returns an independent value copy; `get_hash(self) -> u64` returns the cached hash. Application code cannot mutate the stored name/hash or forcibly destroy a counted Sym. Changing the caller's original byte array or a returned name copy cannot alter the interned name. Empty names are valid: sym("") and an empty backtick literal return the canonical empty symbol, distinct from null.
+`get_name(self) -> string` returns an independent value copy; `get_hash(self) -> u64` returns the cached hash. Application code cannot mutate the stored name/hash or destroy a Sym. Changing the caller's original byte array or a returned name copy cannot alter the interned name. Empty names are valid: sym("") and an empty backtick literal return the canonical empty symbol, distinct from null.
 
-The standard library owns one program-lifetime intern-table root, initialized before its first use. The table holds counted references to canonical Sym values until its teardown; callers and containers retain/release counted handles normally. No permanent keyword, forced owning cascade into retained values, or holder backlinks are required. Table teardown releases its references rather than force-destroying symbols retained elsewhere. Exact global initialization/shutdown sequencing and concurrent synchronization still require the general runtime contracts; a source-level global is not an exemption. The initial policy favors simple program-lifetime interning over reclaiming unused names during execution.
+The standard library provides one create-only SymTab root, initialized before its first use. SymTab is the creation and canonicalization authority for create-only Sym instances; its maintained index membership is non-owning (`refs`), not a promise of cascade destruction. Callers and containers store uncounted permanent handles. Neither the table nor its symbols are destroyed, and no shutdown sweep is generated. Unused names intentionally remain interned until process termination. Initialization and concurrent synchronization must still satisfy the general runtime contracts; permanent lifetime does not itself make mutable table operations thread-safe.
 
 Intern lookup must compare full names among hash candidates. Sym equality is consistent with name equality; canonical identity may implement it only while that invariant is maintained. The hash algorithm need not be exposed as a stable serialization format. Integer hashing must accept every value of its key type, including negative signed keys, without triggering a checked narrowing/sign-conversion failure.
 
@@ -3120,7 +3130,7 @@ A specification must state both accepted and rejected behavior. Useful conforman
 
 55. String and [u8] are the same type. Ordinary aggregate bindings and parameters follow the same bounded-borrow rules for either spelling; explicit copies and owned conversion-helper results have independent byte storage. Byte-array equality/hashing/ordering do not distinguish the alias spelling.
 56. Distinct keys and interned names with equal hashes remain distinct; updating an equal dictionary key preserves entry identity, while removal destroys its entry and triggers ordinary inferred invalidation. get returns the owned entry object.
-57. Sym retains a private name value: modifying input or returned copies does not alter it. Empty names intern normally; table teardown releases rather than force-destroys retained counted symbols.
+57. Sym retains a private name value: modifying input or returned copies does not alter it. Empty names intern normally; symbols and their create-only table remain allocated until process termination, with no teardown sweep.
 58. str_split_n with empty separator terminates and follows the byte-split/limit rules, including n <= 0, n == 1, and empty input. Integer/float parsing consumes the whole input and rejects malformed or out-of-range values rather than returning a success sentinel.
 59. StringBuilder.to_string and push_bytes preserve ordinary byte-array value/overlap semantics; old manual ref/unref or shared-array assumptions do not bypass the current lifetime rules.
 

@@ -892,7 +892,14 @@ internal sealed partial class SourceFile
                     "symbol" => SyntaxKind.Symbol,
                     _ => throw new InvalidOperationException("Not a literal token.")
                 };
-                return Node(kind, Take());
+                int token = Take();
+                SyntaxNode literal = Node(kind, token);
+                if (kind == SyntaxKind.Symbol)
+                {
+                    // The raw decoded spelling is the interning call's argument.
+                    literal.AddChild(Node(SyntaxKind.String, token));
+                }
+                return literal;
             }
             if (At("true") || At("false") || At("null"))
             {
@@ -1309,7 +1316,7 @@ internal sealed partial class SourceFile
 
         SyntaxNode Aggregate(bool isClass, bool participant = false)
         {
-            int value = At("value") ? Take() : -1;
+            int value = At("value") || At("create_only") ? Take() : -1;
             Expect(isClass ? "class" : "struct");
             SyntaxNode aggregate = Node(isClass ? SyntaxKind.Class : SyntaxKind.Struct, Name());
             if (value >= 0)
@@ -1535,7 +1542,7 @@ internal sealed partial class SourceFile
             {
                 item = Aggregate(false);
             }
-            else if (At("class") || At("value"))
+            else if (At("class") || At("value") || At("create_only"))
             {
                 item = Aggregate(true);
             }

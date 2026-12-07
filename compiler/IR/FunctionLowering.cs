@@ -1517,6 +1517,7 @@ internal sealed partial class Compilation
                         });
                         return;
                     case SyntaxKind.Call:
+                    case SyntaxKind.Symbol:
                         // Unsafe assertions have no runtime behavior, including
                         // argument effects. Elide before scheduling evaluation;
                         // semantic checking has already validated the expression.
@@ -1634,7 +1635,8 @@ internal sealed partial class Compilation
                             return;
                         }
                         if (fact.Symbol is null || fact.Symbol.Kind != SymbolKind.Function
-                            || (node.ChildAt(0).Kind != SyntaxKind.Name
+                            || (node.Kind != SyntaxKind.Symbol
+                                && node.ChildAt(0).Kind != SyntaxKind.Name
                                 && !(node.ChildAt(0).Kind == SyntaxKind.Generic
                                     && fact.Symbol.Specialization is not null)
                                 && fact.Symbol.Scope?.MemberOwner?.Kind != SymbolKind.Struct
@@ -1699,7 +1701,7 @@ internal sealed partial class Compilation
                 {
                     IrKind kind = node.Kind switch
                     {
-                        SyntaxKind.Call => IrKind.Call,
+                        SyntaxKind.Call or SyntaxKind.Symbol => IrKind.Call,
                         SyntaxKind.Array => IrKind.NewArray,
                         SyntaxKind.Tuple => IrKind.NewTuple,
                         SyntaxKind.Record => IrKind.NewStruct,
@@ -1818,7 +1820,7 @@ internal sealed partial class Compilation
                     {
                         child = child.ChildAt(0);
                     }
-                    SemanticSymbol? parameter = node.Kind == SyntaxKind.Call
+                    SemanticSymbol? parameter = node.Kind is SyntaxKind.Call or SyntaxKind.Symbol
                             ? node.Fact!.Symbol!.FunctionScope!.ParameterAt(slot) : null;
                         if (parameter is not null && parameter.IsReference)
                         {

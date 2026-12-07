@@ -569,7 +569,10 @@ internal sealed partial class Compilation
             }
             foreach (SemanticSymbol classSymbol in classes)
             {
-                Line($"static ly_unit {Name(classSymbol)}_destroy_body({HandleType(classSymbol)} index);");
+                if (!classSymbol.IsCreateOnlyClass())
+                {
+                    Line($"static ly_unit {Name(classSymbol)}_destroy_body({HandleType(classSymbol)} index);");
+                }
             }
             foreach (SemanticSymbol classSymbol in classes)
             {
@@ -595,8 +598,11 @@ internal sealed partial class Compilation
             }
             foreach (SemanticSymbol classSymbol in classes)
             {
-                Line($"static ly_unit {Name(classSymbol)}_destroy_body({HandleType(classSymbol)} index)");
-                EmitIr(classSymbol.IrDestruction!);
+                if (!classSymbol.IsCreateOnlyClass())
+                {
+                    Line($"static ly_unit {Name(classSymbol)}_destroy_body({HandleType(classSymbol)} index)");
+                    EmitIr(classSymbol.IrDestruction!);
+                }
             }
             foreach (SemanticSymbol function in functions)
             {
@@ -1979,6 +1985,13 @@ internal sealed partial class Compilation
             }
             indentation -= 1;
             Line("}");
+            // Process-lifetime objects expose allocation, but no destruction or
+            // retain/release entry points. Their ordinary fields remain checked.
+            if (owner.IsCreateOnlyClass())
+            {
+                return;
+            }
+
             Line($"static ly_unit {name}_destroy({HandleType(owner)} index, const char *file, int line, int column)");
             Line("{");
             indentation += 1;

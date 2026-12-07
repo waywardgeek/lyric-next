@@ -77,7 +77,11 @@ internal sealed partial class Compilation
                 {
                     continue;
                 }
-                _ = new IrFunction(program, nominal, IrFunctionKind.Destruction);
+                // Permanent instances have no callable or cascading teardown.
+                if (!nominal.IsCreateOnlyClass())
+                {
+                    _ = new IrFunction(program, nominal, IrFunctionKind.Destruction);
+                }
                 foreach (SemanticSymbol method in nominal.MemberScope!.Methods())
                 {
                     _ = new IrFunction(program, method);
