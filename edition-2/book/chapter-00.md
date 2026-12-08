@@ -138,7 +138,23 @@ The **execution skill** guides your chapter scope, implementation work, question
 
 The **chapter-writing skill** guides the author in developing and teaching a working increment, building independent graders, and helping a fresh student reproduce it. You do not run that authoring process or recruit your own reviewer campaign during a chapter trial. Its result is the chapter and test contract you receive.
 
-Ask the orchestrator when a requirement, test, or diagnostic is unclear. You may inspect your own code and authorized prerequisites, but not an existing target solution or private solution history. The orchestrator may consult an old solution for clarification and explain the requirement and reason; it must not supply that implementation. During your trial you own implementation edits. The orchestrator edits teaching and graders, not your solution.
+Ask the orchestrator when a requirement, test, or diagnostic is unclear. This run
+builds the self-hosted compiler with reference assistance; it is not a blind test of
+the book. You may read the supplied C# implementation. Prefer forming and trying a
+bounded Lyric design first, then consult the reference for useful algorithms, missed
+cases and simpler choices. Consult earlier when that resolves ambiguity or avoids
+wasted work. No waiting period or second implementation is required. Aim for
+idiomatic Lyric, not mechanical translation, and explain consequential choices.
+
+Keep one builder and candidate across the assigned chapters. Bill chose no agent
+sandboxes: a separate candidate directory organizes ownership but does not enforce
+access isolation. You own candidate edits; do not modify the C# reference, bootstrap,
+graders or expected outputs. The orchestrator owns teaching, grader migration and
+authorized bootstrap fixes, not your candidate. Unrelated private data remains
+outside the assignment. Neither role may impose new requirements or acceptance gates
+without Bill's prior agreement. Follow the project-local
+[builder](../../skills/lyric-spec-execution/SKILL.md) and
+[orchestration](../../skills/lyric-orchestration/SKILL.md) agreements.
 
 ### Read the tests; build the real behavior
 
@@ -220,7 +236,7 @@ Explain why each of these is or is not sufficient:
 - The current chapter's checks pass, but an earlier retained case fails.
 - Your own diagnostic test passes, but a required grader has not run.
 - You inspect a fixture and its expected output to clarify a requirement.
-- You inspect an earlier target solution to discover how to implement the requirement.
+- You consult the supplied C# reference to improve your own Lyric design, and record the assistance rather than claiming blind reconstruction.
 
 State who may correct a defective grader and who edits your implementation during a trial. Distinguish a retained regression from a chapter-only milestone check.
 

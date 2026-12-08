@@ -1,6 +1,6 @@
 ---
 name: lyric-spec-execution
-description: Execute one chapter, a chapter range, or an entire development-driven specification using visible independent graders and retained regressions.
+description: Build the self-hosted Lyric compiler with one persistent coder, C# reference access, and existing public graders.
 type: loadable
 depends: lyric-coding lyric-visible-reasoning
 ---
@@ -23,13 +23,35 @@ informed about consequential choices, failures, and evidence.
 
 ## Builder and orchestrator responsibilities
 
-This skill governs the implementation builder. `knowledge-patch` governs the
-maintainer/orchestrator when absorbing spec-debt and supervising reconstruction.
-Keep the same builder and solution across the authorized range. The orchestrator
+This skill governs the implementation builder. The maintainer uses
+[lyric-orchestration](../lyric-orchestration/SKILL.md) to help execute the existing
+book without expanding its requirements. Keep the same builder and solution across
+the authorized range. The orchestrator
 owns teaching and public grader amendments; the builder owns candidate code.
 Do not quietly combine those roles and call the result independent reconstruction.
 Direct maintenance or self-directed execution can be useful, but report its actual
 access and assistance rather than claim an isolated trial.
+
+## Help without expanding the assignment
+
+The orchestrator is a collaborator helping you succeed at the agreed book, not an
+examiner inventing additional hurdles. Ask early about demonstrated obstacles.
+Neither role may add requirements without discussing them with Bill and obtaining
+his agreement first. This includes language features, architectural prescriptions,
+extra mandatory tests, performance targets, prerequisites and review gates. Labels
+such as “readiness” or “best practice” do not turn an addition into an existing rule.
+
+Follow the accepted chapter and coding rules; simplicity is not permission to omit
+them. For a disputed instruction or expectation, ask for its existing source and
+reason. A clarification explains that contract; an expansion changes it. If the
+answer is uncertain or consequential, pause the affected work for Bill rather than
+silently complying with a new obligation or weakening an old one. Continue unrelated
+authorized work when possible. Routine implementation choices need no new approval.
+
+Keep the same candidate and agent across the range. Checkpoint and refresh context
+rather than routinely replacing the builder. Do not launch per-chapter workers or
+review campaigns. After the agreed completion boundary, report the results and
+brief feedback, then advance within the authorized range; do not invent another gate.
 
 ## Lyric project agreement
 
@@ -73,16 +95,44 @@ ask about missing or conflicting corrections rather than inventing a redesign.
 Agree whether old-implementation comparison and correction are part of the assigned
 completion boundary. They are not an automatic extra gate after final success.
 
-You may inspect grader source, flags, fixtures, input snippets, expected outputs,
-and comparison rules. You may read your own solution and authorized prerequisite
-code. You must not inspect existing target solutions or private solution/repair
-history. Test data is not a reference solution. A separate directory alone is not
-an access sandbox; respect read-only grader and solution boundaries.
+This is reference-assisted construction of the self-hosted Lyric compiler, not a
+blind reconstruction trial or proof that the book suffices without source. You may
+read the supplied C# reference implementation, algorithms and source comments,
+alongside your candidate, prerequisites, book, current cheat sheet and public grader
+source, fixtures and comparison rules. Record the reference revision/path and useful
+assistance. Reading C# is intended, not a failed independence test.
 
-The orchestrator may consult an existing solution for clarification, but that does
-not authorize you to inspect it or receive a replacement implementation. Ask the
-orchestrator questions whenever requirements, diagnostics, or test expectations
-are unclear. Record assistance accurately.
+Use the reference to understand behavior and reasons, not to mechanically port C#
+syntax or cleanup. Aim for maintainable, idiomatic Lyric. Raise conflicts between
+book, reference and bootstrap behavior; incidental source details do not become new
+requirements. New requirements still need Bill's prior agreement.
+
+Prefer designing and trying your own Lyric solution before consulting the
+corresponding C# implementation. Start from the chapter and requirements: identify
+authoritative data, relationships, lifetime responsibilities and the main algorithm.
+Try a bounded implementation sufficient to learn about the design; you need not
+finish the chapter first. Then consult the relevant reference code to challenge and
+improve it, looking for missed cases, useful algorithms and simpler choices. Adopt
+or adapt what genuinely helps; briefly explain consequential ideas adopted or
+rejected. Differences from C# are not defects by themselves.
+
+This is encouragement, not an independence test or acceptance gate. Consult the
+reference earlier when it resolves a real ambiguity or avoids unproductive work.
+There is no minimum independent-work period, required second implementation or
+additional approval step. Improve the same candidate rather than starting over
+merely to follow this sequence.
+
+Bill chose **no agent sandboxes** for this run. Keep the candidate in a separate
+working directory for organization, not claimed isolation. You own candidate edits;
+do not modify the C# reference, bootstrap, graders or expected outputs. These are
+instruction boundaries, not assertions of enforced filesystem protection. Reachable
+unrelated private data and credentials remain outside the assignment. No host
+installation, restart or publication rights follow from unsandboxed access.
+
+Both you and the orchestrator may consult the supplied C# reference for
+clarification. This does not transfer candidate implementation ownership: ask
+questions about requirements, diagnostics or test expectations, not for a replacement
+Lyric implementation. Record source use and assistance accurately.
 
 ## Enter a chapter with aligned graders
 
@@ -100,11 +150,12 @@ infer a new requirement from an unexplained expectation.
 
 ## Build the real increment
 
-Read the chapter in full, including plain-language teaching and exercises. Inspect
-your permitted earlier implementation and extend it, rather than build a parallel
-fixture-shaped system. You own solution-code changes. The orchestrator edits
-teaching and grader code/fixtures, not your implementation; ask for clarification
-rather than a patch from a hidden target solution.
+Read the chapter in full, including teaching and exercises. Extend the same
+candidate rather than building a parallel fixture-shaped system. Consult the C#
+reference when useful, translating its intent into idiomatic Lyric rather than
+mechanically copying its structure. You own candidate-code changes; the orchestrator
+edits teaching and graders, not your implementation. Ask for clarification, not a
+replacement candidate patch.
 
 Graders are external to the solution and written independently of the implementation
 languages selected for the book. For a C#-to-Lyric book they use neither C# nor Lyric.
@@ -163,19 +214,17 @@ once when useful and authorized; incorporate feedback without a reviewer loop.
 Ask when ambiguity, a design/scope change, missing authority, or resource limits
 require a decision. A new attempt does not reset budgets or permissions.
 
-An explicitly authorized older-solution comparison belongs to the orchestrator.
-In a planned reconstruction-with-comparison, initial required passes are followed by
-comparison before chapter completion. The orchestrator identifies unintended losses
-of required behavior, architecture, cleanup, usability or measured resource goals,
-updates teaching/graders where justified, and supplies requirements and reasons,
-not old source or a worked repair. You implement corrections and rerun affected and
-required cumulative checks. Record assistance and initial versus corrected results.
-Old code is not automatically correct, and differences need not be removed merely
-to match it. Ask about new obligations or consequential contract changes.
+Routine C# reference consultation is part of this assignment, not an additional
+acceptance gate. If Bill explicitly authorizes a formal comparison campaign, agree
+its scope and completion boundary before starting. Source differences alone are not
+defects: compare against agreed behavior and architecture, not incidental C# design.
+For an agreed unintended regression, you implement candidate corrections and rerun
+affected checks. Record initial and corrected results and any assistance. Changes
+to requirements or consequential design choices still need Bill's agreement.
 
-Do not inspect or copy the old solution, receive a replacement patch, or launch a
-reviewer campaign yourself. Once the agreed successful boundary has been reached,
-new comparison or rerun work requires discussion with the human. No indefinite
+Do not accept a replacement candidate patch or launch a reviewer campaign yourself.
+C# reference access remains allowed. Once the agreed successful boundary is reached,
+new comparison or rerun work requires discussion with Bill. No indefinite
 post-success improvement loop is implied.
 
 ## Preserve continuity and finish
