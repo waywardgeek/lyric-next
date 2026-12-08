@@ -127,3 +127,58 @@ The author ran the program and commands above with the installed SDK. Earlier
 setup attempts used an unsupported output option, then an unsupported example
 field declaration. They failed before execution and are not passing evidence.
 The corrected method-only example isolates the declaration spelling.
+
+
+## Edition 2 execution feedback agreement
+
+The project-local `lyric-spec-execution`, `lyric-coding`, and
+`lyric-visible-reasoning` skills preserve the execution discipline and adapt its
+architecture guidance to Lyric. Before coding, builders read the full current
+`docs/lyric-cheat-sheet.md`, and reread after relevant revisions. One canonical
+sheet serves human readers and agents.
+
+After each chapter, builders briefly report actual language friction and reference
+gaps. Feedback is input for judgment, not a new acceptance gate or automatic feature
+requirement. Builders own candidate edits; Bill and the maintainer decide bootstrap
+changes, grader migration and teaching corrections. Improvements can happen as real
+needs appear during execution, rather than anticipating every possible gap.
+
+For each accepted bootstrap fix, record the observed problem, cause or uncertainty,
+correction, reason and actual verification here. Return updated public requirements
+to the builder, not candidate solution patches. Floating-point FFI remains approved
+but pending bootstrap implementation; this agreement is not implementation evidence.
+
+The shared sheet's obsolete aggregate-copy, static-constant and generic-class
+claims were corrected against later teaching. Its old smoke receipt remains
+historical. This is documentation and skill preparation: no compiler builds,
+example executions, skill installation or reconstruction were performed.
+
+
+## Cheat-sheet trial: starship rescue
+
+A small [starship rescue example](../examples/starship-rescue/README.md) tested the
+shortened reference in actual programming. Fleet owns ships through a maintained
+list; ships navigate back through that relationship, copy their name bytes, and
+refuse unaffordable missions without changing either endpoint's state. There are
+no counted classes or hand-written graph destructors.
+
+The initial program exposed incorrect cheat-sheet assumptions: the tested bootstrap
+requires unit-returning `main`, recognizes `[u8]` rather than `str`, requires explicit
+class constructors, and rejects class field initializers in favor of constructor
+assignment. The reference and example were corrected. An early coding mistake put
+mission calls inside assertions; moving them before assertions preserves execution
+when unsafe mode erases assertions. A harness attempt used `--runtime-debug`; the
+actual option is `--debug`. These failures are retained, not counted as passing runs.
+No compiler fix was made.
+
+The public example runner completed nine native executions: four layouts at O0/O2
+and one valid unsafe O2 control. All matched exact stdout, empty stderr and exit zero.
+Two corrected introductory/relationship sheet snippets also passed semantic checking.
+This is focused example evidence, not whole-sheet certification, a full regression
+campaign, or proof of general leak freedom. Compiler and library identities stayed
+unchanged. Tested DLL SHA256: `5d54eadc810e0b3a7a2efd699fb59d35225e7245a2e78b79f72bd563018fbb09`.
+
+The full sheet and local skills were read, but host activation of
+`lyric-spec-execution` was refused because it was not offered. Reading those files
+was guidance, not successful persistent skill activation. No reconstruction, host
+reconfiguration, installation or compiler rebuild occurred.
