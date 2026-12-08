@@ -262,7 +262,7 @@
   },
   {
     "id": "all-top-items",
-    "source": "import \"io\"\npub type Count = u64\npub struct Point<T> { pub x: T; y: T }\npub value class Box<T> { value: T\npub func get(self) -> T { return self.value }\n}\npub enum Result<T> { Ok(value: T), Err(status: Status), }\npub interface Readable<T> extends Collection<T> { func get(self) -> T }\nrelation DoublyLinked Graph:nodes owns [Node:graph]\nimpl Readable<Node> refs\npub func main() { print(\"hello\") }\npub var limit: Count\nvar ready: bool",
+    "source": "import \"io\"\npub type Count = u64\npub struct Point<T> { pub x: T; y: T }\npub value class Box<T> { value: T\npub func get(self) -> T { return self.value }\n}\npub enum Result<T> { Ok(value: T), Err(status: Status), }\npub interface Readable<T> extends Collection<T> { func get(self) -> T }\nrelation DoublyLinked<Graph:nodes,Node:graph> owns\nrelation Readable<Node> refs\npub func main() { print(\"hello\") }\npub var limit: Count\nvar ready: bool",
     "accept": true,
     "expression": false
   },
@@ -292,7 +292,7 @@
   },
   {
     "id": "empty-constructs",
-    "source": "struct S {}\nclass C {}\nenum E {}\ninterface I {}\nimpl I<C>",
+    "source": "struct S {}\nclass C {}\nenum E {}\ninterface I {}\nrelation I<C>",
     "accept": true,
     "expression": false
   },
@@ -304,19 +304,19 @@
   },
   {
     "id": "interface-contract",
-    "source": "interface Collection<P, C> extends Base<P:parent,C:child> {\nfield P.children: [C]\nrelation DoublyLinked P:children owns [C:parent]\nrelation Single P:weak C:holder\ndestructor owns P { return }\nfunc iter(self) -> gen C\n}",
+    "source": "interface Collection<P, C> extends Base<P:parent,C:child> {\nfield P.children: [C]\ndestructor owns P { return }\nfunc iter(self) -> gen C\n}",
     "accept": true,
     "expression": false
   },
   {
     "id": "impl-bindings",
-    "source": "impl<T> Collection<Graph:nodes,Node:graph> owns",
+    "source": "relation<T> Collection<Graph:nodes,Node:graph> owns",
     "accept": true,
     "expression": false
   },
   {
     "id": "relation-roles-generics",
-    "source": "relation Single Mod.Graph<T>:outgoing refs Edge<U>:source",
+    "source": "relation Single<Mod.Graph<T>:outgoing,Edge<U>:source> refs",
     "accept": true,
     "expression": false
   },
@@ -610,7 +610,7 @@
   },
   {
     "id": "no-visibility-impl",
-    "source": "pub impl I<T>",
+    "source": "pub relation I<T>",
     "accept": false,
     "expression": false
   },
@@ -646,13 +646,13 @@
   },
   {
     "id": "no-impl-comma",
-    "source": "impl I<T> { A.f = B.f, A.g = B.g }",
+    "source": "relation I<T> { A.f = B.f, A.g = B.g }",
     "accept": false,
     "expression": false
   },
   {
     "id": "no-bare-method-binding",
-    "source": "impl I<T> { a = b }",
+    "source": "relation I<T> { a = b }",
     "accept": false,
     "expression": false
   },
@@ -901,5 +901,20 @@
     "source": "func f() { for ref in items {} }",
     "accept": false,
     "id": "for-reference-missing-binding"
+  },
+  {
+    "id": "retired-impl-spelling",
+    "accept": false,
+    "source": "impl I<A:a,B:b> refs"
+  },
+  {
+    "id": "retired-endpoint-relation",
+    "accept": false,
+    "source": "relation Linked A:children owns [B:parent]"
+  },
+  {
+    "id": "retired-abstract-relation",
+    "accept": false,
+    "source": "interface I { relation Single P:a C:b }"
   }
 ]

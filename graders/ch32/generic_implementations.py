@@ -3,13 +3,13 @@
 from relationship_parameters import CONTRACT, GENERIC_ENDPOINT_PROGRAM, main
 
 TEMPLATE = GENERIC_ENDPOINT_PROGRAM.replace(
-    "impl KeyedSlot<Graph<i32>:slot, Node<i32>:owner, i32> owns",
-    "impl<T> KeyedSlot<Graph<T>:slot, Node<T>:owner, T> owns",
+    "relation KeyedSlot<Graph<i32>:slot, Node<i32>:owner, i32> owns",
+    "relation<T> KeyedSlot<Graph<T>:slot, Node<T>:owner, T> owns",
 )
 TWO_PARAMETERS = (
     TEMPLATE.replace("Graph<T>", "Graph<T, U>")
     .replace("Node<T>", "Node<T, U>")
-    .replace("impl<T>", "impl<T, U>")
+    .replace("relation<T>", "relation<T, U>")
     .replace("Graph<i32>", "Graph<i32, bool>")
     .replace("Node<i32>", "Node<i32, bool>")
 )
@@ -56,9 +56,9 @@ NEGATIVE_CASES = [
     (
         "generic-impl-duplicate-source",
         CONTRACT + TEMPLATE.replace(
-            "impl<T> KeyedSlot<Graph<T>:slot, Node<T>:owner, T> owns",
-            "impl<T> KeyedSlot<Graph<T>:slot, Node<T>:owner, T> owns\n"
-            "impl<T> KeyedSlot<Graph<T>:slot, Node<T>:owner, T> owns",
+            "relation<T> KeyedSlot<Graph<T>:slot, Node<T>:owner, T> owns",
+            "relation<T> KeyedSlot<Graph<T>:slot, Node<T>:owner, T> owns\n"
+            "relation<T> KeyedSlot<Graph<T>:slot, Node<T>:owner, T> owns",
         ),
         "LYC302",
     ),
@@ -70,7 +70,7 @@ NEGATIVE_CASES = [
 ]
 
 # Hashable includes equality; validate concrete obligations before binding.
-HASHED = TEMPLATE.replace("impl<T>", "impl<T: Hashable>")
+HASHED = TEMPLATE.replace("relation<T>", "relation<T: Hashable>")
 CASES += [
     ("generic-impl-hashable-integer", CONTRACT + HASHED, b"7 true\n"),
     (
@@ -82,7 +82,7 @@ CASES += [
 ]
 NEGATIVE_CASES += [
     ("generic-impl-float-not-hashable", CONTRACT + HASHED.replace("<i32>", "<f64>").replace("echo(7)", "echo(7.0)"), "LYC303"),
-    ("generic-impl-unknown-capability", CONTRACT + TEMPLATE.replace("impl<T>", "impl<T: MissingCapability>"), "LYC303"),
+    ("generic-impl-unknown-capability", CONTRACT + TEMPLATE.replace("relation<T>", "relation<T: MissingCapability>"), "LYC303"),
 ]
 
 # A relationship calls ordinary child methods that read private key storage.
@@ -180,7 +180,7 @@ class Node<T> {
         graph.slot.insert(self)
     }
 }
-impl<T: Hashable> KeyedSlot<Graph<T>:slot, Node<T>:owner, T> owns
+relation<T: Hashable> KeyedSlot<Graph<T>:slot, Node<T>:owner, T> owns
 func main() {
     var graph = Graph<i32>()
     var node = Node<i32>(graph, 7)

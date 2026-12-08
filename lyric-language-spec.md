@@ -1508,93 +1508,42 @@ An assertion failure therefore terminates its test process. A test runner that c
 
 ## 9. Maintained relationships
 
-A relation describes both endpoint roles, representation, cardinality, and destruction behavior.
+A bodyless `relation` declaration selects a multi-class interface and binds its
+ordered participants to concrete classes and optional member labels:
 
 ```lyric
-relation ArrayList Team:roster owns [Player:team]
-relation DoublyLinked Room:guests refs [Guest:room]
+relation DoublyLinked<Room:guests, Guest:room> refs
 ```
 
-- The hint, such as `ArrayList`, chooses representation.
-- `owns` applies only to ordinary children and means parent destruction cascades to them. An owns binding with a value-class child is rejected.
-- `refs` means parent destruction removes membership. For an ordinary child this is non-owning. For a value-class child each membership contributes exactly one counted reference; removal releases it and may trigger destruction at zero.
-- Brackets mean multiple children.
-- Labels name roles on each participating class.
+The selected interface supplies contributed fields and operations. No runtime
+wrapper or adapter body is created. Generic parameters, qualified interface names,
+role labels, constraints and optional ownership policies use the existing binding
+rules. Labels identify contributed member namespaces, not cardinality notation.
+A policy-free binding remains permitted where the interface permits it.
 
-The child's destruction removes it from every parent relationship, owning or weak. Destroying a child does not destroy its parents.
+`owns` means cascading destruction and admits ordinary destructible children,
+not counted or create-only children. `refs` maintains membership without cascading
+destruction: counted children receive membership retain/release; ordinary and
+create-only children do not. All existing preparation, attachment, reciprocal
+membership, removal and teardown rules remain in force. The spelling change grants
+no extra privilege and changes no lifetime policy.
 
-### Labels are scopes
+Representation-specific APIs belong to the selected interface. The shipped
+library includes OneToOne, LinkedList, TailLinked, DoublyLinked, dense ArrayList
+and HashIndex. Do not infer a universal insertion result, traversal API or
+cardinality marker from the keyword. Chapters 30 and 32 teach the demonstrated
+operations and their refusal behavior.
 
-```lyric
-team.roster.append(player)
-player.team.parent
-```
+The old endpoint form (`relation Hint Parent:label owns [Child:label]`) and its
+abstract form inside interfaces are retired, including bracket-based cardinality
+syntax and the proposed uniform endpoint API. They are not alternate spellings.
+The old `impl` introducer is rejected; `impl` remains reserved. Relation bindings
+remain bodyless: `{}` and adapter bodies are rejected. Future algorithm mapping
+is a separate design topic with no replacement syntax decided by this change.
 
-A label is a compile-time scope on the class, not an allocated adapter object. Two relations between the same types remain distinct through their endpoint roles.
-
-Unlabeled endpoints inject their members directly into the class namespace. Any actual name collision is an error. Same labels on different classes are legal; colliding labels on the same class are not.
-
-A scope does not implicitly convert to its parent. `player.team.parent` is explicit. A scope is not a first-class value that can be assigned to a variable.
-
-### Representation is independent of lifetime
-
-The standard representations begin with Single for an unbracketed zero-or-one child endpoint, and ArrayList, DoublyLinked, and HashedList for bracketed many-child endpoints. Every representation supports both `owns` and `refs`. A representation/cardinality mismatch is a diagnostic, not permission to silently change cardinality.
-
-ArrayList uses an array and child index. DoublyLinked uses links at both ends and on each child. HashedList adds a hash index. All maintain backlinks and provide their operations through the same relation mechanism.
-
-Application code cannot mutate the injected backing storage independently of the relationship operations. Such a write would bypass the very invariant the declaration establishes.
-
-### Multiple parents
-
-```lyric
-relation DoublyLinked Graph:nodes owns [Node:graph]
-relation DoublyLinked Node:outgoing owns [Edge:source]
-relation DoublyLinked Node:incoming owns [Edge:target]
-```
-
-An Edge has two owning Node roles. Destroying either endpoint destroys the edge; the edge's generated cleanup removes both memberships. The two endpoints may be the same node instance without becoming the same relationship role.
-
-### Single-child relationships
-
-`Single` is the representation for a maintained relation with at most one child. The child endpoint is unbracketed:
-
-```lyric
-relation Single Server:connection owns Connection:server
-```
-
-The parent role exposes `server.connection.child: Connection?`; the child role exposes `connection.server.parent: Server?`. Both start null. Application code reads these endpoints but cannot independently assign the backing links.
-
-`server.connection.set(child)` establishes both ends. Before mutation it requires that the parent's slot is empty and the child is detached through this child role. If either condition fails, it refuses and leaves both ends unchanged. In particular, setting an already-occupied slot is not a silent replacement or an idempotent success, even if it contains that same child. Other relationship roles remain independent: this rule does not prohibit multiple parents through distinct roles.
-
-`server.connection.remove(child)` detaches both ends without destroying the child. It requires that this exact child occupies this parent's slot with the corresponding backlink; otherwise it refuses without mutation. It does not detach a child from some other parent as a side effect.
-
-Both `set(child)` and `remove(child)` return `Result<unit>`. Success supplies unit. An occupied parent slot, an already-attached child role, or removal of the wrong membership returns a non-OK `FailedPrecondition` Status with a diagnostic string. Each refusal leaves both relationship ends unchanged. Callers handle the result explicitly or propagate it with `?`; these operations are not unchecked pointer assignments.
-
-Generated destruction must establish the removal preconditions through the maintained relationship state. It must not ignore a failed removal and reclaim an object while stale memberships remain. An unexpected refusal during generated teardown is an invariant failure to handle under the checked-failure runtime contract, not ordinary successful cleanup.
-
-A constructor establishes its required single-parent membership by calling the parent's `set(self)` operation and handling any refusal before successful return. Replacing a child is explicit: detach or destroy the old child, then attach the new child. These separate operations are not implicitly an atomic replacement transaction.
-
-The `owns`/`refs` policy remains orthogonal to cardinality. Parent destruction through `owns` destroys the current child using its generated destructor; `refs` detaches it without destroying it. Child destruction removes its membership from the parent under the normal final-hook/destruction ordering. No new lifetime category, manual structural destructor, or unmaintained pointer exception is introduced.
-
-### Many-child relationship operations
-
-ArrayList, DoublyLinked, and HashedList expose maintained operations within the selected endpoint scopes. All supply Collection's ordinary `iter()`, `count()`, and child-side `parent()` behavior. Reading an endpoint does not authorize independent mutation of its backing fields. Both endpoint roles determine every operation; there is no ambiguous type-pair-only helper selecting an arbitrary relation.
-
-`append(child)` on ArrayList or DoublyLinked, and `insert(child)` on HashedList, return `Result<unit>`. Successful insertion establishes the parent membership and the child's backlink together. The child must be detached in that child role. An already-attached child returns FailedPrecondition without changing either end, including an attempted duplicate attachment to the same parent. Other child roles remain independent. These operations do not silently reparent, replace, or destroy objects.
-
-Each representation provides `remove(child) -> Result<unit>`. The exact child must belong to the receiver through the selected role with its matching backlink. Otherwise removal returns FailedPrecondition without mutation. Success detaches both ends without destroying the child. Recoverable capacity/resource refusal returns ResourceExhausted and leaves membership unchanged. Argument-evaluation effects are not rolled back. The runtime's general allocation-failure policy still requires its own contract; this does not promise recovery after every underlying allocation failure.
-
-Generated destruction must establish removal preconditions and cannot discard refusal before freeing storage. It follows the same invariant-failure rule as Single. Constructors handle insertion failure before claiming successful attachment. Detach-then-attach is two operations, not an implicit atomic reparenting transaction.
-
-### Representation-specific traversal and lookup
-
-- **ArrayList:** append places the child last. Removing a nonlast child moves the last child into its position and updates that child's maintained index. Traversal visits current array order. Child-side `index` is readable while attached; detached index access is rejected when known invalid, otherwise a checked failure. `first()` and `last()` return the corresponding child or null when empty.
-- **DoublyLinked:** append places the child last; removal preserves the relative order of remaining children. `first()` and `last()` return optional endpoints. Child-side `next()` and `prev()` return optional neighbors in the same selected relation; a detached child has no neighbors. Traversal follows append order unless a separately specified operation changes it.
-- **HashedList:** the child provides `hash_key(self) -> u64`. Here the returned u64 is the actual lookup key, not permission to equate distinct application keys merely because their hashes collide. `lookup(key: u64)` returns the matching child or null. At most one child with a given key belongs to a parent in this role; insertion of a detached child whose key is occupied returns AlreadyExists without mutation. Membership preconditions are checked before the duplicate-key condition. The key must remain unchanged while attached; a key-changing operation must detach first or be rejected when it could violate this invariant. Unknown key-changing effects do not establish safety. The exact declaration/effect contract that establishes key stability remains to be specified. Traversal order is unspecified. No probing algorithm or load factor is part of this contract.
-
-All operations retain the normal lifetime/effect and concurrent data-protection requirements. Standard iter rejects structural membership mutation by the consumer, including removal or destruction of its current child. Payload mutation is allowed when it preserves traversal and ordinary safety requirements. Removal through an independent helper must satisfy the same active-loop obligations. Deletion-tolerant traversal is deferred.
-
-These interfaces are not permission for arbitrary user-written low-level representations to bypass memory checks. Representation implementations must preserve the stated contracts and remain within the checked or explicitly audited boundary described in Section 13.
+This is a late Edition 1 migration for self-hosting preparation. Earlier chapter
+examples retain historical spelling until that migration; Edition 2 will teach
+`relation` from first use. Chapter 34 records construction and verification.
 
 ## 10. Construction and mutation
 
@@ -1957,11 +1906,18 @@ The scalar type `ref i32` does not erase its Node owner. The checker must preser
 
 ## 13. Interfaces, capabilities, and implementation bindings
 
-Current contribution bindings are bodyless: `impl I<A:role, B:role> owns`
+**Current syntax boundary:** concrete participant bindings use bodyless `relation`
+declarations. The established binding semantics below are unchanged. Any `impl`
+adapter or endpoint-hint examples retained in this section are historical design
+proposals, not accepted current syntax or a committed future spelling. The old
+endpoint-style relation concept is retired; algorithm mapping remains separate.
+
+
+Current contribution bindings are bodyless: `relation I<A:role, B:role> owns`
 (or `refs`, or no policy where permitted). End the declaration with the ordinary
 declaration separator. Neither an empty body nor an adapter body is accepted.
 The selected interface supplies the implementation. Mapping syntax discussed below
-is future design, not permission to attach a body to an executable `impl` binding.
+is future design, not permission to attach a body to an executable `relation` binding.
 
 A multi-class interface describes a contract among several participants. It is not an inheritance hierarchy.
 
@@ -1992,12 +1948,12 @@ interface Link<P, C> {
     class P { peer:C? }
     class C { parent:P? }
 }
-impl Link<Graph:links, Node:owner> { }
+relation Link<Graph:links, Node:owner>
 ```
 
 The `class P` and `class C` blocks are participant blocks, not new nested nominal classes. Their fields become physical members of the declared concrete classes. Optional endpoint labels select member namespaces (`graph.links.peer`, `node.owner.parent`); they create no runtime wrapper or extra storage object. Omitting a label places contributions directly in the class. Each class/label belongs to one instance, and all names must pass collision checks before contributions are published. Instance identity includes the interface and ordered concrete class/label occurrences, including distinct roles occupied by the same class. Endpoints must be nominal classes, not nullable or container types.
 
-For this explicit storage-providing form, an empty `impl` requests the declared contributions; it is not merely a capability-conformance assertion. Supplied method bodies are specialized with private participant bindings. Fields are initialized by concrete constructors; contributed declaration initializers are not admitted by the Chapter 12 compiler even though the shared grammar recognizes them. Nonempty mapping/adaptor implementations, implicit structural conformance, and generic classes or structs are outside that construction increment. The broader capability forms below describe later language coverage, not Chapter 12 acceptance requirements.
+For this explicit storage-providing form, a bodyless `relation` requests the declared contributions; it is not merely a capability-conformance assertion. Supplied method bodies are specialized with private participant bindings. Fields are initialized by concrete constructors; contributed declaration initializers are not admitted by the Chapter 12 compiler even though the shared grammar recognizes them. Nonempty mapping/adaptor implementations, implicit structural conformance, and generic classes or structs are outside that construction increment. The broader capability forms below describe later language coverage, not Chapter 12 acceptance requirements.
 
 Chapter 12 permits ordinary user-written link-field updates and explicit removal. Ordinary handles do not retain their endpoints; counted handles retain and may form cycles. Nullable access checks, definite initialization, counted ownership, and existing borrow checks still apply, but arbitrary persistent ordinary links are not yet fully memory-safe. This form provides neither automatic attachment tracking nor relationship-aware destruction. Examples detach before endpoint teardown. Relation statements will supply the stronger mutation and teardown protocol; they are not silently provided by this `impl`.
 
@@ -2050,53 +2006,12 @@ Qualification uses the same satisfaction rules as an unqualified call and can se
 
 Default algorithms belong to the same interface contract and use its abstract operations. Their definitions can be separated from declarations like other functions. All participant bindings must reach the specialized body; the receiver's type alone is insufficient.
 
-### Abstract relations and Collection
+### Retired abstract endpoint declarations
 
-Abstract relations declare required relationship capabilities without injecting concrete storage:
-
-```lyric
-interface DirectedGraph<G, N, E> {
-    relation Collection G:nodes [N:graph]
-    relation Collection N:outgoing [E:source]
-    relation Collection N:incoming [E:target]
-
-    pub func G.edge_count(self) -> u64 {
-        var count: u64 = 0
-        for node in self.nodes {
-            for edge in node.outgoing {
-                count = count + 1
-            }
-        }
-        return count
-    }
-}
-```
-
-This compact example includes its default body. A shared-declaration `.ly` file may omit the body and a functional `.ly` file supply it, under the ordinary declaration/body matching rules. This is source organization, not a separate declaration-only language mode.
-
-`Collection` is the ordinary declared capability for traversing a maintained parent/children relationship:
-
-```lyric
-interface Collection<P, C> {
-    pub func P.iter(self) -> gen C
-    pub func P.count(self) -> i32
-    pub func C.parent(self) -> P?
-}
-```
-
-All three operations refer to the same bound endpoint roles, not merely matching parent and child types:
-
-- `iter()` visits the children belonging to the receiver through that relationship. It is a loop-only generator under Section 6, not an independently resumable iterator object.
-- `count()` returns the current number of children in that relationship. This contract does not promise constant-time counting.
-- `parent()` returns the child's parent through that relationship, or null when detached. A maintained parent field may satisfy this getter under the ordinary binding rules.
-- Ordinary iter() does not permit consumer destruction of the current child. Standard relationship iterators additionally reject consumer structural membership mutation. Signature matching alone does not prove traversal correctness.
-- Traversal order is defined by the representation. An algorithm constrained only by Collection cannot assume insertion, sorted, or any other particular order.
-
-The capability requires no append/remove operations and no particular storage layout. Both owning and weak relationships can satisfy it. Required lifetime and lock checks remain in force throughout access and traversal.
-
-For a relation scope satisfying this capability, `for child in owner.children` invokes that scope's `iter()`, and `len(owner.children)` invokes its `count()`. These are compile-time scope operations; the scope itself remains non-first-class. They select the complete relation binding, including both endpoint roles. The compiler does not infer capabilities from the identifier `Collection` alone: satisfaction requires the visible declarations and their contract.
-
-Deletion-tolerant traversal is deferred; no removable-iteration capability is currently specified.
+The former abstract `relation Collection P:children [C:parent]` notation is
+retired together with concrete endpoint-style syntax. It is not accepted inside
+interfaces. Reusable algorithm mapping remains future work; no replacement
+mapping language or collection API is introduced by this retirement.
 
 ### Endpoint labels in constraints and qualified calls
 
@@ -2172,7 +2087,9 @@ The impl's explicit type variables remain open and specialize at concrete use si
 
 The class category is part of generic checking: a value class instantiated with stored ordinary-class references cannot silently evade the relationship/lifetime obligations. This example describes generic syntax, not a waiver for every possible T.
 
-### Method, field, and inline bindings
+### Future design sketches: method, field, and inline mappings
+
+The `impl` blocks in this subsection are historical, unimplemented adapter proposals, not current language syntax. Their final introducer and mapping contract remain undecided.
 
 For a declared interface `Printable<P>` requiring `P.text(self) -> string`, an impl may bind the abstract member to an existing concrete operation. These are alternative examples, not simultaneous implementations:
 
@@ -2204,15 +2121,15 @@ A field binding is not a second copy or a synchronization callback. Read/write p
 
 For capability conformance rather than explicit participant-block storage contribution, an empty impl is an optional checked assertion requesting exact unambiguous derivation of remaining requirements; structurally matching types do not need one merely to satisfy a capability. Mixed-mode impls explicitly bind some members and derive the rest under Section 13's precedence rules. Diagnostics list every unsatisfied requirement and its expected signature. No fuzzy names, arbitrary widening, or declaration-order selection resolves ambiguity.
 
-### Ownership-bearing impls and cleanup templates
+### Ownership-bearing relation bindings and cleanup templates
 
 The underlying storage-binding form remains available:
 
 ```lyric
-impl ArrayList<Team:roster, Player:team> owns { }
+relation ArrayList<Team:roster, Player:team> owns
 ```
 
-A relation is the convenient spelling for the corresponding labeled, ownership-bearing binding. Its shape must satisfy the relation rules. A relation that names an unknown or malformed hint is an error, not a silently omitted declaration.
+This is the supported relation binding itself, not shorthand for a second endpoint-style declaration. Unknown interfaces and invalid participant bindings are errors; no hint-based endpoint syntax remains.
 
 Relationship cleanup now uses partial destructor fragments inside explicitly declared participant roles:
 

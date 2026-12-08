@@ -56,7 +56,7 @@ SepOpt <- (NL / ";")*
 NLs <- (NL)*
 MemberSep <- Sep / "," SepOpt
 File <- SepOpt (PackageDecl (Sep / &EOF))? (TopItem (Sep TopItem)* (Sep)?)? EOF
-TopItem <- OpaqueDecl / ImportDecl / PackageAlias / TypeAlias / StructDecl / ClassDecl / EnumDecl / InterfaceDecl / ImplDecl / RelationDecl / FunctionDecl / ConstantBinding / GlobalBinding
+TopItem <- OpaqueDecl / ImportDecl / PackageAlias / TypeAlias / StructDecl / ClassDecl / EnumDecl / InterfaceDecl / RelationBinding / FunctionDecl / ConstantBinding / GlobalBinding
 OpaqueDecl <- Visibility "extern" StringLiteral "opaque" Ident
 Visibility <- ("pub")?
 PackageDecl <- "package" PackageName
@@ -80,7 +80,7 @@ VariantField <- Ident ":" Type
 InterfaceDecl <- Visibility "interface" Ident (ParticipantParams)? ("extends" Capability)? InterfaceBody
 InterfaceBody <- "{" SepOpt (InterfaceMember (Sep InterfaceMember)* (Sep)?)? "}"
 # Participant blocks contribute ordinary members to a bound class; participant identity is checked semantically.
-InterfaceMember <- ParticipantClass / FunctionDecl / InterfaceField / AbstractRelation / CleanupTemplate
+InterfaceMember <- ParticipantClass / FunctionDecl / InterfaceField / CleanupTemplate
 ParticipantClass <- "class" Ident ParticipantBody
 ParticipantParams <- "<" ParticipantParam ("," ParticipantParam)* TypeClose
 ParticipantParam <- ("parent" / "child")? TypeParam
@@ -100,15 +100,10 @@ TypeParam <- Ident (":" QualifiedName)?
 WhereClause <- "where" Requirement ("," Requirement)*
 Requirement <- Ident ":" QualifiedName / Capability
 Capability <- QualifiedName (BindingArgs)?
-RelationDecl <- "relation" Hint Endpoint RelationKind ChildEndpoint
-AbstractRelation <- "relation" Hint Endpoint (RelationKind)? ChildEndpoint
-Hint <- QualifiedName
 RelationKind <- "owns" / "refs"
-Endpoint <- NamedType (":" Ident)?
-ChildEndpoint <- Endpoint / "[" Endpoint "]"
 BindingArgs <- "<" BindingArg ("," BindingArg)* TypeClose
 BindingArg <- Type (":" Ident)?
-ImplDecl <- "impl" (TypeParams)? QualifiedName BindingArgs (RelationKind)?
+RelationBinding <- "relation" (TypeParams)? QualifiedName BindingArgs (RelationKind)?
 Type <- UnionType
 UnionType <- PrefixType ("|" PrefixType)*
 PrefixType <- (ReferencePrefix / "gen") PrefixType / OptionalType

@@ -68,5 +68,5 @@ interface DoublyLinkedList<parent P, child C> {
     }
 }
 
-impl<G,N> DoublyLinkedList<G:nodes,N:graph> owns
+relation<G,N> DoublyLinkedList<G:nodes,N:graph> owns
 func main() {}

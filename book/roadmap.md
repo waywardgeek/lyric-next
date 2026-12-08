@@ -422,3 +422,11 @@ protected-write and definite-initialization rejection for unsupported constructi
 Bill's motivation includes speed: a genuine mandatory-parent guarantee can avoid
 null checks when accessing that parent. This is a design opportunity, not a
 measured performance result; the lifetime guarantee must justify removing checks.
+
+## Late relationship spelling correction
+
+Chapter 34 renames the supported bodyless participant-binding declaration to
+`relation` and retires the original endpoint-style relation proposal. Semantics
+are unchanged. This is Edition 1 maintenance for self-hosting preparation;
+Edition 2 will absorb the spelling at first use. No reconstruction or full
+regression campaign is implied; human crossover acceptance remains pending.

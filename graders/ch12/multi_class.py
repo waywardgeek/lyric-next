@@ -38,7 +38,7 @@ CASES = [('multi-class-label-receivers', '''interface Values<P,C> {
 }
 class Graph { func Graph(self) {} }
 class Node { func Node(self) {} }
-impl Values<Graph:nodes,Node:graph>
+relation Values<Graph:nodes,Node:graph>
 func main() {
     let owner=Graph()
     let child=Node()
@@ -58,7 +58,7 @@ for name, parent_label, child_label in (
     child_binding = 'Node' + (':' + child_label if child_label else '')
     parent_path = 'owner.' + (parent_label + '.' if parent_label else '')
     child_path = 'item.' + (child_label + '.' if child_label else '')
-    source = PAIR + f'''impl Pair<{parent_binding}, {child_binding}>
+    source = PAIR + f'''relation Pair<{parent_binding}, {child_binding}>
 func main() {{
     let owner=Graph()
     let item=Node()
@@ -83,7 +83,7 @@ value class Node {
     func Node(self) {}
     final func finish(self) { print("N") }
 }
-impl Values<Graph:nodes,Node:graph>
+relation Values<Graph:nodes,Node:graph>
 func use() {
     let owner=Graph()
     assert(owner.nodes.value()==3)
@@ -96,7 +96,7 @@ func main() { use(); print("done") }
 
 # Equal runtime types must not collapse the two participant roles. Each method
 # still resolves the opposite role's value declaration through this binding.
-CASES.append(('multi-class-same-class-roles', PAIR + '''impl Pair<Graph:left, Graph:right>
+CASES.append(('multi-class-same-class-roles', PAIR + '''relation Pair<Graph:left, Graph:right>
 func main() {
     let first=Graph()
     let second=Graph()
@@ -107,8 +107,8 @@ func main() {
 ''', b'ok'))
 
 # Separate complete bindings contribute independent namespaces on the same pair.
-CASES.append(('multi-class-independent-bindings', PAIR + '''impl Pair<Graph:nodes, Node:graph>
-impl Pair<Graph:selected, Node:selection>
+CASES.append(('multi-class-independent-bindings', PAIR + '''relation Pair<Graph:nodes, Node:graph>
+relation Pair<Graph:selected, Node:selection>
 func main() {
     let owner=Graph()
     let item=Node()
@@ -138,7 +138,7 @@ VIEW_PAIR = '''interface Pair<P,C> {
 class Graph { func Graph(self) {} }
 class Node { func Node(self) {} }
 '''
-CASES.append(('multi-class-local-view-precedence', VIEW_PAIR + '''impl Pair<Graph:left, Graph:right>
+CASES.append(('multi-class-local-view-precedence', VIEW_PAIR + '''relation Pair<Graph:left, Graph:right>
 func main() {
     let first=Graph()
     let second=Graph()
@@ -166,7 +166,7 @@ class Graph {
     func Graph(self) {}
     pub func value(self)->i32 { return 11 }
 }
-impl Views<Graph:left,Graph:right>
+relation Views<Graph:left,Graph:right>
 func main() {
     let first=Graph()
     let second=Graph()
@@ -183,11 +183,11 @@ func main() {
 NEGATIVE_CASES = [
     # Participant bindings require a nominal class, not its nullable wrapper.
     ('multi-class-nullable-participant-labeled', PAIR +
-        'impl Pair<Graph?:nodes,Node:graph>\nfunc main() {}\n', 'LYC304'),
+        'relation Pair<Graph?:nodes,Node:graph>\nfunc main() {}\n', 'LYC304'),
     ('multi-class-nullable-participant-flat', PAIR +
-        'impl Pair<Graph?,Node>\nfunc main() {}\n', 'LYC304'),
+        'relation Pair<Graph?,Node>\nfunc main() {}\n', 'LYC304'),
     # An explicit view cannot make incompatible concrete handles assignable.
-    ('multi-class-local-view-conflict', VIEW_PAIR + '''impl Pair<Graph:left, Node:right>
+    ('multi-class-local-view-conflict', VIEW_PAIR + '''relation Pair<Graph:left, Node:right>
 func main() {
     let owner=Graph()
     let item=Node()
@@ -195,28 +195,28 @@ func main() {
 }
 ''', 'LYC304'),
     # A scope label is itself a member name; its contents are not merged.
-    ('multi-class-label-collision', PAIR + '''impl Pair<Graph:nodes, Node:graph>
-impl Pair<Graph:nodes, Node:selection>
+    ('multi-class-label-collision', PAIR + '''relation Pair<Graph:nodes, Node:graph>
+relation Pair<Graph:nodes, Node:selection>
 func main() {}
 ''', 'LYC302'),
     ('multi-class-label-member-collision', PAIR.replace(
         'class Graph { func Graph(self) {} }',
         'class Graph { func Graph(self) {}; pub func nodes(self)->i32 { return 9 } }')
-        + 'impl Pair<Graph:nodes,Node:graph>\nfunc main() {}\n', 'LYC302'),
+        + 'relation Pair<Graph:nodes,Node:graph>\nfunc main() {}\n', 'LYC302'),
     # A participant block must name an actual parameter, not introduce a class.
     ('multi-class-unknown-participant', '''interface Pair<P,C> {
     class Missing { pub func value(self)->i32 { return 1 } }
 }
 class Graph {}
 class Node {}
-impl Pair<Graph,Node>
+relation Pair<Graph,Node>
 func main() {}
 ''', 'LYC301'),
     # Flat contributions must not replace an ordinary existing member.
     ('multi-class-member-collision', PAIR.replace(
         'class Graph { func Graph(self) {} }',
         'class Graph { func Graph(self) {}; pub func value(self)->i32 { return 9 } }')
-        + 'impl Pair<Graph,Node>\nfunc main() {}\n', 'LYC302'),
+        + 'relation Pair<Graph,Node>\nfunc main() {}\n', 'LYC302'),
 ]
 
 # Contributed storage uses ordinary constructor obligations and physical layout.
@@ -242,7 +242,7 @@ value class Graph {{
     final func finish(self) {{ assert(self.{access}number==3); print("G") }}
 }}
 class Node {{ func Node(self) {{ self.{access}number=8 }} }}
-impl Storage<Graph{binding},Node{binding}>
+relation Storage<Graph{binding},Node{binding}>
 func main() {{
     let owner=Graph()
     let other=Graph()
@@ -262,7 +262,7 @@ FIELD_TEMPLATE = """interface Storage<P,C> {
     class C {}
 }
 class Node {}
-impl Storage<Graph:data,Node>
+relation Storage<Graph:data,Node>
 """
 NEGATIVE_CASES.extend([
     ('multi-class-storage-missing', FIELD_TEMPLATE + """class Graph {
@@ -290,7 +290,7 @@ CASES.append(('multi-class-same-class-storage', """interface Storage<P,C> {
 class Graph {
     func Graph(self) { self.left.number=3; (self.right).number=7 }
 }
-impl Storage<Graph:left,Graph:right>
+relation Storage<Graph:left,Graph:right>
 func main() {
     let owner=Graph()
     assert(owner.left.read()==3)
@@ -326,7 +326,7 @@ class Node {
     n:i32
     func Node(self) { self.n=7; self.back.parent=null }
 }
-impl Link<Graph:links,Node:back>
+relation Link<Graph:links,Node:back>
 func main() {
     let owner=Graph(); let child=Node()
     owner.links.attach(child)
@@ -359,7 +359,7 @@ CASES.append(('multi-class-nullable-role-chain', '''interface Link<P,C> {
 class Graph {
     func Graph(self) { self.left.peer=null; self.right.parent=null }
 }
-impl Link<Graph:left,Graph:right>
+relation Link<Graph:left,Graph:right>
 func main() {
     let owner=Graph(); let child=Graph()
     owner.left.attach(child)
@@ -414,7 +414,7 @@ class Node {
         self.graph.next=null
     }
 }
-impl DoublyLinkedList<Graph:nodes,Node:graph>
+relation DoublyLinkedList<Graph:nodes,Node:graph>
 '''
 
 CASES.append(('multi-class-list-transitions', LIST + '''func main() {
@@ -479,7 +479,7 @@ TWO_LISTS = LIST.replace(
     'self.graph.next=null',
     'self.graph.next=null; self.selection.parent=null; '
     'self.selection.previous=null; self.selection.next=null')
-TWO_LISTS += 'impl DoublyLinkedList<Graph:selected,Node:selection>\n'
+TWO_LISTS += 'relation DoublyLinkedList<Graph:selected,Node:selection>\n'
 CASES.append(('multi-class-independent-list-memberships', TWO_LISTS + '''func main() {
     let owner=Graph(); let child=Node()
     owner.nodes.append(child); owner.selected.append(child)

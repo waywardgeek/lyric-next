@@ -154,9 +154,9 @@ class Edge {
         if self.id == 6u32 { println("final edge 6") }
     }
 }
-impl DoublyLinkedList<Graph:nodes, Node:graph> owns
-impl DoublyLinkedList<Node:outgoing, Edge:source> owns
-impl DoublyLinkedList<Node:incoming, Edge:target> owns
+relation DoublyLinkedList<Graph:nodes, Node:graph> owns
+relation DoublyLinkedList<Node:outgoing, Edge:source> owns
+relation DoublyLinkedList<Node:incoming, Edge:target> owns
 
 func main() {
     let graph=Graph()

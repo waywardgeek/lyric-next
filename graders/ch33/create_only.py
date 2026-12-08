@@ -94,7 +94,7 @@ create_only class Name {
         table.item.insert(self)
     }
 }
-impl relations.OneToOne<Table:item, Name:table> refs
+relation relations.OneToOne<Table:item, Name:table> refs
 func main() {
     let table=Table()
     let name=Name(table,7)
@@ -111,7 +111,7 @@ class Item {
     func Item(self, table:Table) { table.item.insert(self) }
     final func finish(self) { print("drop") }
 }
-impl relations.OneToOne<Table:item, Item:table> owns
+relation relations.OneToOne<Table:item, Item:table> owns
 func main() {
     let table=Table()
     let item=Item(table)
@@ -126,7 +126,7 @@ NEGATIVE.extend([
 alias std.relations as relations
 class Table { func Table(self) {} }
 create_only class Name { func Name(self) {} }
-impl relations.OneToOne<Table:item, Name:table> owns
+relation relations.OneToOne<Table:item, Name:table> owns
 func main() {}
 """, 'LYC304'),
     ('create-only-mixed-policy', 'value create_only class Name {}\nfunc main() {}', 'LYC201'),

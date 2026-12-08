@@ -1,6 +1,6 @@
 -- Local repository files are not bundled into PDF/EPUB. Keep chapter anchors
 -- and external URLs intact, but send source/evidence links to the public repo.
-local function publication_link(link, directory)
+local function publication_link(link, directory, revision)
   local target = link.target
   if target:match('^#') or target:match('^[%a][%w+.-]*:') or target:match('^//') then
     return link
@@ -18,7 +18,7 @@ local function publication_link(link, directory)
     end
   end
   local kind = path:match('/$') and 'tree' or 'blob'
-  link.target = 'https://github.com/waywardgeek/lyric-next/' .. kind .. '/main/' ..
+  link.target = 'https://github.com/waywardgeek/lyric-next/' .. kind .. '/' .. revision .. '/' ..
     table.concat(parts, '/'):gsub(' ', '%%20') .. suffix
   return link
 end
@@ -29,5 +29,7 @@ end
 function Pandoc(doc)
   local directory = doc.meta['publication-directory']
   directory = directory and pandoc.utils.stringify(directory) or 'book'
-  return doc:walk({Link = function(link) return publication_link(link, directory) end})
+  local revision = doc.meta['publication-revision']
+  revision = revision and pandoc.utils.stringify(revision) or 'main'
+  return doc:walk({Link = function(link) return publication_link(link, directory, revision) end})
 end

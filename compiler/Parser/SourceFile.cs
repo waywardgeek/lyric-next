@@ -1256,43 +1256,6 @@ internal sealed partial class SourceFile
             return type;
         }
 
-        SyntaxNode Endpoint()
-        {
-            SyntaxNode endpoint = Node(SyntaxKind.Endpoint, -1, NamedType());
-            if (At(":"))
-            {
-                Take();
-                endpoint.AddChild(Node(SyntaxKind.Role, Name()));
-            }
-            return endpoint;
-        }
-
-        SyntaxNode Relation(bool abstractRelation)
-        {
-            Expect("relation");
-            SyntaxNode relation = Node(abstractRelation ? SyntaxKind.AbstractRelation : SyntaxKind.Relation,
-                -1, QualifiedName(), Endpoint());
-            if (At("owns") || At("refs"))
-            {
-                relation.AddChild(Node(SyntaxKind.RelationKind, Take()));
-            }
-            else if (!abstractRelation)
-            {
-                throw Failure("Expected 'owns' or 'refs'.");
-            }
-            if (At("["))
-            {
-                Take();
-                relation.AddChild(Node(SyntaxKind.ManyEndpoint, -1, Endpoint()));
-                Expect("]");
-            }
-            else
-            {
-                relation.AddChild(Endpoint());
-            }
-            return relation;
-        }
-
         SyntaxNode DestructorFragment()
         {
             Expect("partial");
@@ -1440,10 +1403,6 @@ internal sealed partial class SourceFile
                         Expect(":");
                         member = Node(SyntaxKind.InterfaceField, field, Node(SyntaxKind.Name, owner), Type());
                     }
-                    else if (At("relation"))
-                    {
-                        member = Relation(true);
-                    }
                     else
                     {
                         Expect("destructor");
@@ -1468,9 +1427,11 @@ internal sealed partial class SourceFile
             return contract;
         }
 
-        SyntaxNode Impl()
+        // Keep the established binding node and semantic pipeline. Only the
+        // public spelling changes; the old endpoint notation is retired.
+        SyntaxNode RelationBinding()
         {
-            Expect("impl");
+            Expect("relation");
             SyntaxNode implementation = Node(SyntaxKind.Impl);
             if (At("<"))
             {
@@ -1521,13 +1482,9 @@ internal sealed partial class SourceFile
                 alias.AddChild(Node(SyntaxKind.Name, Name()));
                 return alias;
             }
-            if (At("impl"))
-            {
-                return Impl();
-            }
             if (At("relation"))
             {
-                return Relation(false);
+                return RelationBinding();
             }
             int visibility = At("pub") ? Take() : -1;
             SyntaxNode item;

@@ -114,3 +114,20 @@ for the selected paper and final page count.
 `make diagrams DOTNET=/path/to/dotnet` regenerates the source-checked diagrams
 separately when Common declarations change. Building a PDF does not compile the
 Lyric compiler, certify its behavior, publish the book, or commit generated files.
+
+### Kindle / reflowable EPUB
+
+`make book` now builds both PDF and EPUB. For the Kindle edition alone, run:
+
+```sh
+make book-epub
+python3.13 book/test_epub.py
+```
+
+The output is `book/build/An Evolving Programming Language for Superintelligence.epub`.
+It uses the same explicit release contents as print, including the epilogue and
+excluding unfinished Chapter 34. Pandoc and `rsvg-convert` must already be installed;
+the EPUB-only build needs neither Chrome nor a compiler build. The approved cover,
+rasterized diagrams, navigation, and reflowable code styling are embedded. Inspect
+it in Kindle Previewer before publication: package checks do not certify Amazon
+conversion, font-size choices, or small-screen legibility.

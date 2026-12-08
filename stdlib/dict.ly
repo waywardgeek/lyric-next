@@ -79,8 +79,8 @@ pub class DictEntry<K, V> {
     }
 }
 
-impl<K: Hashable, V> relations.HashIndex<Dict<K, V>:index, DictEntry<K, V>:owner, K> owns
+relation<K: Hashable, V> relations.HashIndex<Dict<K, V>:index, DictEntry<K, V>:owner, K> owns
 
 // This second relationship enumerates the same identities but does not own
 // them. Explicit entry destruction detaches it as well as the owning index.
-impl<K, V> relations.ArrayList<Dict<K, V>:entries, DictEntry<K, V>:enumeration> refs
+relation<K, V> relations.ArrayList<Dict<K, V>:entries, DictEntry<K, V>:enumeration> refs

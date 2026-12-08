@@ -103,7 +103,7 @@ PREPARE = """interface Link<parent P, child C> {
 }
 class Graph { func Graph(self) {} }
 class Node { func Node(self) {} }
-impl Link<Graph:nodes, Node:graph> owns
+relation Link<Graph:nodes, Node:graph> owns
 func main() {}
 """
 

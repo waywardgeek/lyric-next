@@ -91,3 +91,11 @@ Package sources are cleared for the temporary offline build (180-second bound);
 the observer has a 60-second bound. The adapter reads actual private model state
 through partial members, without replacing construction or destruction. It does
 not establish general leak freedom or experimentally cover construction rollback.
+
+## Chapter 34 spelling migration
+
+Current fixtures use `relation` for bodyless participant bindings. Historical
+case IDs and internal syntax-tree labels may retain `impl`; neither admits the
+old source spelling. The retired endpoint and abstract-relation forms are
+negative fixtures in `graders/ch03/cases.json`. Earlier chapter prose and old
+receipts remain historical; apply the Chapter 34 migration for the current compiler.

@@ -21,7 +21,7 @@ class Node {
 
 CASES = [
     ("library-array-empty-single-reuse", PREFIX + """
-impl relations.ArrayList<Graph:nodes, Node:graph> refs
+relation relations.ArrayList<Graph:nodes, Node:graph> refs
 func main() {
     let graph = Graph()
     let child = Node(7)
@@ -45,7 +45,7 @@ class Node {
         if self.graph.get_parent() != null { print("attached;") }
     }
 }
-impl relations.ArrayList<Graph:nodes, Node:graph> owns
+relation relations.ArrayList<Graph:nodes, Node:graph> owns
 func main() {
     let graph = Graph()
     let child = Node()
@@ -54,7 +54,7 @@ func main() {
 }
 """, b"attached;"),
     ("library-array-swap-removal", PREFIX + """
-impl relations.ArrayList<Graph:nodes, Node:graph> owns
+relation relations.ArrayList<Graph:nodes, Node:graph> owns
 func main() {
     let graph = Graph()
     let a = Node(1)
@@ -83,7 +83,7 @@ value class Node {
     pub func Node(self, value:i32) { self.value = value }
     final func finish(self) { print(f"{self.value}") }
 }
-impl relations.ArrayList<Graph:nodes, Node:graph> refs
+relation relations.ArrayList<Graph:nodes, Node:graph> refs
 func fill(graph:Graph) {
     let a = Node(1)
     let b = Node(2)
@@ -104,7 +104,7 @@ func main() {
 }
 """, b"held;1removed;1;0;2"),
     ("library-double-positional", PREFIX + """
-impl relations.DoublyLinkedList<Graph:nodes, Node:graph> owns
+relation relations.DoublyLinkedList<Graph:nodes, Node:graph> owns
 func main() {
     let graph = Graph()
     let a = Node(1)
@@ -135,7 +135,7 @@ func main() {
 }
 """, b"4;1234;1234;4321;321;1324"),
     ("library-trailing-counted-child", PREFIX.replace("class Node", "value class Node") + """
-impl relations.TailLinked<Graph:nodes, Node:graph> refs
+relation relations.TailLinked<Graph:nodes, Node:graph> refs
 func fill(graph:Graph) {
     let first = Node(1)
     let second = Node(2)
@@ -159,7 +159,7 @@ func main() {
         'print(f"{self.value}")',
         'if self.graph.get_parent() != null { print("attached;") }'
     ) + """
-impl relations.LinkedList<Graph:nodes, Node:graph> owns
+relation relations.LinkedList<Graph:nodes, Node:graph> owns
 func main() {
     let graph = Graph()
     graph.nodes.prepend(Node(1))
@@ -167,7 +167,7 @@ func main() {
 }
 """, b"attached;"),
     ("library-tail-linked-edits", PREFIX + """
-impl relations.TailLinked<Graph:nodes, Node:graph> owns
+relation relations.TailLinked<Graph:nodes, Node:graph> owns
 func main() {
     let graph = Graph()
     let first = Node(1)
@@ -191,7 +191,7 @@ func main() {
 }
 """, b"123;2;empty;empty;3;312"),
     ("library-linked-list-edits", PREFIX + """
-impl relations.LinkedList<Graph:nodes, Node:graph> owns
+relation relations.LinkedList<Graph:nodes, Node:graph> owns
 func main() {
     let graph = Graph()
     let first = Node(1)
@@ -211,7 +211,7 @@ func main() {
 }
 """, b"123;detached;tail;231"),
     ("library-one-to-one-owning", PREFIX + """
-impl relations.OneToOne<Graph:member, Node:owner> owns
+relation relations.OneToOne<Graph:member, Node:owner> owns
 func main() {
     let graph = Graph()
     let node = Node(5)
@@ -221,7 +221,7 @@ func main() {
 }
 """, b"5;5"),
     ("library-one-to-one-child-detach", PREFIX + """
-impl relations.OneToOne<Graph:member, Node:owner> refs
+relation relations.OneToOne<Graph:member, Node:owner> refs
 func main() {
     let graph = Graph()
     let first = Node(6)
@@ -236,7 +236,7 @@ func main() {
 }
 """, b"6empty;detached;7"),
     ("library-list-owning", PREFIX + """
-impl relations.DoublyLinkedList<Graph:nodes, Node:graph> owns
+relation relations.DoublyLinkedList<Graph:nodes, Node:graph> owns
 func main() {
     let graph = Graph()
     let first = Node(1)
@@ -248,7 +248,7 @@ func main() {
 }
 """, b"12;12"),
     ("library-list-nonowning", PREFIX + """
-impl relations.DoublyLinkedList<Graph:nodes, Node:graph> refs
+relation relations.DoublyLinkedList<Graph:nodes, Node:graph> refs
 func main() {
     let graph = Graph()
     let node = Node(3)
@@ -259,8 +259,8 @@ func main() {
 }
 """, b"detached;3"),
     ("library-list-independent-labels", PREFIX + """
-impl relations.DoublyLinkedList<Graph:nodes, Node:graph> refs
-impl relations.DoublyLinkedList<Graph:selected, Node:selection> refs
+relation relations.DoublyLinkedList<Graph:nodes, Node:graph> refs
+relation relations.DoublyLinkedList<Graph:selected, Node:selection> refs
 func main() {
     let graph = Graph()
     let node = Node(4)
@@ -287,7 +287,7 @@ interface Links<parent P, child C> {
     }
     class C { parent:P? }
 }
-impl Links<Graph, Node> refs
+relation Links<Graph, Node> refs
 func main() {}
 """, "LYC308"),
     ("relationship-array-unrelated-handle", """
@@ -298,7 +298,7 @@ interface Links<parent P, child C> {
     class P { slots:[Other?] }
     class C { parent:P? }
 }
-impl Links<Graph, Node> refs
+relation Links<Graph, Node> refs
 func main() {}
 """, "LYC306"),
     ("relationship-array-nested-handle", """
@@ -308,7 +308,7 @@ interface Links<parent P, child C> {
     class P { slots:[[C?]] }
     class C { parent:P? }
 }
-impl Links<Graph, Node> refs
+relation Links<Graph, Node> refs
 func main() {}
 """, "LYC306"),
     ("relationship-child-must-be-second", """
@@ -319,7 +319,7 @@ interface Invalid<parent P, child C> {
         add func insert(self, index:u32, child:C) { prepare {} }
     }
 }
-impl Invalid<Graph, Node> owns
+relation Invalid<Graph, Node> owns
 func main() {}
 """, "LYC304"),
 ]
@@ -343,7 +343,7 @@ interface Links<parent P, child C> {
     }
     class C { parent:P? }
 }
-impl Links<Graph, Node> refs
+relation Links<Graph, Node> refs
 func main() {}
 """.replace("STATEMENT", statement)
     NEGATIVE_CASES.append(("relationship-buffer-" + name, source, "LYC308"))

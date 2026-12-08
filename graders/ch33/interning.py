@@ -33,7 +33,7 @@ create_only class Symbol {
     pub func key_equals(self, text:[u8]) -> bool { return self.bytes.equals(text) }
     func get_name(self) -> [u8] { return copy self.bytes }
 }
-impl relations.HashIndex<SymbolTable:names,Symbol:table,[u8]> refs
+relation relations.HashIndex<SymbolTable:names,Symbol:table,[u8]> refs
 '''
 
 CASES = [

@@ -49,7 +49,7 @@ pub create_only class Sym {
     }
 }
 
-impl relations.HashIndex<SymTab:names, Sym:table, [u8]> refs
+relation relations.HashIndex<SymTab:names, Sym:table, [u8]> refs
 
 // Inert null initialization needs no startup ordering or shutdown sweep.
 // This initial implementation is single-threaded: permanence is not locking.

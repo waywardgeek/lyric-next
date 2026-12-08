@@ -22,7 +22,7 @@ class Entry<K> {
     pub func get_hash(self) -> u64 { return self.key.get_hash() }
     pub func key_equals(self, other: K) -> bool { return self.key.equals(other) }
 }
-impl<K: Hashable> relations.HashIndex<Table<K>:index, Entry<K>:owner, K> owns
+relation<K: Hashable> relations.HashIndex<Table<K>:index, Entry<K>:owner, K> owns
 
 func main() {
     var table = Table<i32>()
@@ -52,7 +52,7 @@ class Entry<K> {
     pub func get_hash(self) -> u64 { return self.key.get_hash() }
     pub func key_equals(self, other: K) -> bool { return self.key.equals(other) }
 }
-impl<K: Hashable> relations.HashIndex<Table<K>:index, Entry<K>:owner, K> owns
+relation<K: Hashable> relations.HashIndex<Table<K>:index, Entry<K>:owner, K> owns
 
 func main() {
     var table = Table<[u8]>()
@@ -77,7 +77,7 @@ class Entry<K> {
     pub func get_hash(self) -> u64 { return self.key.get_hash() }
     pub func key_equals(self, other: K) -> bool { return self.key.equals(other) }
 }
-impl<K: Hashable> relations.HashIndex<Table<K>:index, Entry<K>:owner, K> owns
+relation<K: Hashable> relations.HashIndex<Table<K>:index, Entry<K>:owner, K> owns
 struct CollisionKey {
     value: i32
     pub func get_hash(self) -> u64 { return 0 }
@@ -122,7 +122,7 @@ class Entry<K> {
     pub func get_hash(self) -> u64 { return self.key.get_hash() }
     pub func key_equals(self, other: K) -> bool { return self.key.equals(other) }
 }
-impl<K: Hashable> relations.HashIndex<Table<K>:index, Entry<K>:owner, K> owns
+relation<K: Hashable> relations.HashIndex<Table<K>:index, Entry<K>:owner, K> owns
 
 func main() {
     let table = Table<i32>()

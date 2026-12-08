@@ -403,7 +403,7 @@ class Child {
     number:u32
     func Child(self, number:u32) { self.number=number }
 }
-impl DoublyLinkedList<Parent,Child> owns
+relation DoublyLinkedList<Parent,Child> owns
 func children(parent:Parent) -> gen Child {
     var current=parent.first
     while current!=null {

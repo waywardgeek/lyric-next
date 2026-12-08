@@ -54,3 +54,11 @@ layout run, already included in `symbol_layouts.py`.
 All commands must exit zero and every case must pass. These new checks do not
 replace the applicable earlier retained suite. No cumulative Chapter 33 pass,
 student reconstruction, concurrency proof, or performance claim is implied.
+
+## Chapter 34 spelling migration
+
+Current fixtures use `relation` for bodyless participant bindings. Historical
+case IDs and internal syntax-tree labels may retain `impl`; neither admits the
+old source spelling. The retired endpoint and abstract-relation forms are
+negative fixtures in `graders/ch03/cases.json`. Earlier chapter prose and old
+receipts remain historical; apply the Chapter 34 migration for the current compiler.

@@ -1,32 +1,32 @@
 [
   {
     "id": "participant-list-declaration",
-    "source": "interface DoublyLinkedList<P, C> {\n    class P {\n        first: C?\n        last: C?\n        pub func append(self, child: C) { self.last = child; child.parent = self }\n        pub func remove(self, child: C) {}\n    }\n    class C {\n        parent: P?\n        previous: C?\n        next: C?\n    }\n}\nclass Graph {}\nclass Node {}\nimpl DoublyLinkedList<Graph:nodes, Node:graph>",
+    "source": "interface DoublyLinkedList<P, C> {\n    class P {\n        first: C?\n        last: C?\n        pub func append(self, child: C) { self.last = child; child.parent = self }\n        pub func remove(self, child: C) {}\n    }\n    class C {\n        parent: P?\n        previous: C?\n        next: C?\n    }\n}\nclass Graph {}\nclass Node {}\nrelation DoublyLinkedList<Graph:nodes, Node:graph>",
     "accept": true
   },
   {
     "id": "impl-both-labels",
-    "source": "impl DoublyLinkedList<Graph:nodes, Node:graph>",
+    "source": "relation DoublyLinkedList<Graph:nodes, Node:graph>",
     "accept": true
   },
   {
     "id": "impl-parent-label",
-    "source": "impl DoublyLinkedList<Graph:nodes, Node>",
+    "source": "relation DoublyLinkedList<Graph:nodes, Node>",
     "accept": true
   },
   {
     "id": "impl-child-label",
-    "source": "impl DoublyLinkedList<Graph, Node:graph>",
+    "source": "relation DoublyLinkedList<Graph, Node:graph>",
     "accept": true
   },
   {
     "id": "impl-no-labels",
-    "source": "impl DoublyLinkedList<Graph, Node>",
+    "source": "relation DoublyLinkedList<Graph, Node>",
     "accept": true
   },
   {
     "id": "independent-bindings",
-    "source": "impl DoublyLinkedList<Graph:nodes, Node:graph>\nimpl DoublyLinkedList<Graph:selected, Node:selection>",
+    "source": "relation DoublyLinkedList<Graph:nodes, Node:graph>\nrelation DoublyLinkedList<Graph:selected, Node:selection>",
     "accept": true
   },
   {
@@ -56,22 +56,22 @@
   },
   {
     "id": "missing-label-name",
-    "source": "impl DoublyLinkedList<Graph:, Node>",
+    "source": "relation DoublyLinkedList<Graph:, Node>",
     "accept": false
   },
   {
     "id": "missing-binding-comma",
-    "source": "impl DoublyLinkedList<Graph:nodes Node:graph>",
+    "source": "relation DoublyLinkedList<Graph:nodes Node:graph>",
     "accept": false
   },
   {
     "id": "bodyless-impl",
-    "source": "impl DoublyLinkedList<Graph:nodes, Node>",
+    "source": "relation DoublyLinkedList<Graph:nodes, Node>",
     "accept": true
   },
   {
     "id": "missing-binding-close",
-    "source": "impl DoublyLinkedList<Graph:nodes, Node {}",
+    "source": "relation DoublyLinkedList<Graph:nodes, Node {}",
     "accept": false
   },
   {
@@ -81,12 +81,12 @@
   },
   {
     "id": "reject-empty-impl-body",
-    "source": "impl DoublyLinkedList<Graph:nodes, Node> {}",
+    "source": "relation DoublyLinkedList<Graph:nodes, Node> {}",
     "accept": false
   },
   {
     "id": "reject-nonempty-impl-body",
-    "source": "impl DoublyLinkedList<Graph:nodes, Node> { P.get = Graph.get }",
+    "source": "relation DoublyLinkedList<Graph:nodes, Node> { P.get = Graph.get }",
     "accept": false
   }
 ]
