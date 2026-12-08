@@ -369,7 +369,8 @@ def run_pandoc(src: Path) -> None:
         "-o", str(src),
         "--from=markdown", "--to=html", "--standalone",
         "--toc", "--toc-depth=1",
-        "-M", "title=An Evolving Programming Language for Superintelligence",
+        "-M", "title=Lyric",
+        "-M", "subtitle=An Evolving Programming Language for Superintelligence",
         "-M", "author=Bill Cox",
         "-M", "publication-directory=book",
         "-H", header.name,
@@ -452,9 +453,25 @@ def check_reading_pdf(interior_pdf: Path, output: Path) -> None:
     print("  verified saved reading PDF links, coordinates and labels")
 
 
+def publication_contents() -> list[Path]:
+    """Use reviewed release order; an unrelated draft must not enter the PDF."""
+    names = (BOOK / "print-contents.txt").read_text(encoding="utf-8").splitlines()
+    if not names or len(names) != len(set(names)):
+        raise ValueError("Publication contents must be nonempty and unique")
+    paths = []
+    for name in names:
+        if Path(name).name != name or not name.endswith(".md"):
+            raise ValueError(f"Invalid publication filename: {name}")
+        path = BOOK / name
+        if not path.is_file():
+            raise ValueError(f"Missing publication source: {name}")
+        paths.append(path)
+    return paths
+
+
 def main() -> None:
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    chapters = sorted(BOOK.glob("chapter-[0-9][0-9].md"))
+    chapters = publication_contents()
     if not chapters or chapters[0].name != "chapter-00.md":
         sys.exit("FATAL: manuscript must start with Chapter 0")
     parts = [BOOK / "preface.md", *chapters]

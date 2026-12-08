@@ -12,6 +12,13 @@ spec.loader.exec_module(build)
 
 
 class PrintBuildTests(unittest.TestCase):
+    def test_release_contents_exclude_unfinished_crossover(self):
+        # A draft added beside released chapters must not silently enter the PDF.
+        names = [path.name for path in build.publication_contents()]
+        expected = [f"chapter-{number:02}.md" for number in range(34)]
+        self.assertEqual(names, expected + ["epilogue.md"])
+        self.assertNotIn("chapter-34.md", names)
+
     def test_wrapped_literal_hyphen_preserves_title_identity(self):
         title = "Chapter 28 — Standard-Library Floating-Point Formatting"
         text = "Chapter 28 — Standard-Library Floating-\nPoint Formatting\nIntroduction"

@@ -1,5 +1,11 @@
 # Preface
 
+**Lyric is a memory-safe systems programming language designed to make safe, high-performance software easier to write. This book is a construction manual for self-evolving LLMs: it teaches them to build the compiler, improve the language, and preserve what they learn for the next iteration.** Like Rust, Lyric takes memory safety seriously without relying on a tracing garbage collector. Its approach is different: explicit object relationships, compiler-managed lifetime checks, and data layouts designed for efficient execution.
+
+**Our ambition is straightforward: Rust’s safety, a simpler programming experience, and better performance—with the language, the coding agent, and the model evolving together.**
+
+[Chapter 14](chapter-14.md) explains the precise single-threaded safety boundary, including the responsibilities of unsafe and foreign code.
+
 Agentic codebooks create an opportunity for vastly accelerated improvement of our software systems. Instead of treating a codebase as the only durable result of development, we can preserve a reproducible description of how to build it: the architecture, the algorithms, the reasons for important choices, and the checks that tell us whether the result is correct.
 
 To add a significant new capability, add a chapter. To improve an existing design, edit the chapters that teach it. Then re-execute the book. We can build the next implementation from a better understanding instead of carrying every workaround and accidental dependency forward indefinitely.
@@ -10,7 +16,7 @@ When we discover a mistake, we repair both the software and the instructions tha
 
 Hand the completed first edition of this book to an AI coding agent such as Claude Code, Codex, or [Ensemble](https://github.com/waywardgeek/ensemble), and the agent will give you a new working Lyric compiler written in C#. The exercises are the construction steps. Together, their solutions become the compiler.
 
-We will develop this first edition in C# while building and checking the work it teaches. C# is a good fit for my preferred architecture: Common declares the vocabulary, persistent state, relationships, and callable operations; functional modules implement that vocabulary; the application connects them. Partial types let us express that separation directly without wrappers or duplicated state.
+This first edition develops the compiler in C#, with implementation and checks built alongside the teaching. C# is a good fit for my preferred architecture: Common declares the vocabulary, persistent state, relationships, and callable operations; functional modules implement that vocabulary; the application connects them. Partial types let us express that separation directly without wrappers or duplicated state.
 
 I want an agent to reproduce the design, not merely imitate the output. The book must explain how the compiler is organized, why its objects have the relationships they do, what happens when an operation fails, and how to verify the result.
 

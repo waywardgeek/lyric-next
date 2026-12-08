@@ -1,6 +1,6 @@
 # Chapter 0 — The Compiler We Will Build
 
-**Working orientation draft.** This chapter explains your construction assignment and how to use the book and its graders. Executable chapters and their verified commands are still being developed.
+This chapter explains your construction assignment and how to use the book and its graders.
 
 ## TL;DR
 
