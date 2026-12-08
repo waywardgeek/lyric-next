@@ -1,0 +1,45 @@
+# Chapter 10 — revised relationships
+
+Historical source: `6073e136c772019dc8dbe4ca11211340904cbf9e`. Current source: the checked Chapter 10 working tree.
+
+Heavy solid lines own lifetime; thin dashed lines are non-owning links.
+Dependency lines mean retirement propagates to users, not ownership of shared ingredients.
+Open heads denote one slot, potentially absent; filled heads denote many. Reverse links are listed below, not drawn twice.
+
+## Canonical identity and tuple positions
+
+- **tuple-positions**: `SemanticType.Components` → `SemanticTypeComponent`; strong.
+  Reverse: `Tuple`. Predecessors: none (new). The tuple owns one occurrence per position.
+
+- **component-users**: `SemanticType.ComponentUses` → `SemanticTypeComponent`; dependency.
+  Reverse: `Component`. Predecessors: none (new). Shared component retirement invalidates dependent tuple keys, not vice versa.
+## Member and initializer scopes
+
+Historical view: [ch04-common](ch04-common.svg), Chapter 4.
+Historical view: [ch08-common](ch08-common.svg), Chapter 8.
+
+- **initializer-scope**: `SemanticSymbol.InitializerScope` → `SemanticScope`; strong.
+  Reverse: `InitializerField`. Predecessors: none (new). A defaulted struct field co-owns its execution scope with the analysis.
+## Separate syntax and generated bodies
+
+Historical view: [ch04-common](ch04-common.svg), Chapter 4.
+Historical view: [ch09-ownership](ch09-ownership.svg), Chapter 9.
+Historical view: [ch09-meaning](ch09-meaning.svg), Chapter 9.
+
+- **implementation**: `SemanticSymbol.Implementation` → `SyntaxNode`; weak.
+  Reverse: `ImplementedSymbol`. Predecessors: none (new). Separate implementation syntax links to the original callable identity, not a duplicate symbol.
+
+A tuple owns its occurrence links, not the shared component types. Component retirement retires dependent tuples; array-element retirement retires dependent array keys. Semantic type users are invalidated before their dependencies disappear. IR is retired first by semantic teardown; an editable IR type link can be detached without inventing another semantic owner.
+
+Initializer scopes are co-owned by their field and analysis. Their lexical parent is the enclosing declaration scope, not the struct member namespace. Generated initializer IR bodies remain program-owned and use the existing Declaration/IrBody link with FieldInitializer kind. Separate implementation syntax remains source-owned.
+
+### Chapter 17 evolution of the declaration relationship
+
+This figure depicts the earlier one-slot stage. Chapter 17 replaces the stored
+SemanticSymbol.Declaration slot with SemanticSymbol.Declarations, a weak reciprocal
+collection: an ordinary class may have several contributing SyntaxNodes, each with
+DeclaredSymbol pointing back. Non-class declarations still admit one node.
+Declaration remains an anchor accessor for operations that need one syntax origin;
+it is not the authority for contributed-class availability or complete membership.
+Destruction detaches every declaration. This changes the existing relationship's
+cardinality, not its ownership or the identity of the canonical symbol.

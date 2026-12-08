@@ -1,0 +1,87 @@
+[
+  {
+    "id": "foreign-scalar",
+    "source": "extern \"C\" func add(a: i32, b: i32) -> i32\n",
+    "accept": true
+  },
+  {
+    "id": "trusted-body",
+    "source": "ffi func answer() -> i32 { return 42 }\n",
+    "accept": true
+  },
+  {
+    "id": "public-foreign",
+    "source": "pub extern \"C\" func answer() -> i32\n",
+    "accept": true
+  },
+  {
+    "id": "public-trusted",
+    "source": "pub ffi func answer() -> i32 { return 42 }\n",
+    "accept": true
+  },
+  {
+    "id": "abi-semantic-admission",
+    "source": "extern \"unsupported\" func answer() -> i32\n",
+    "accept": true
+  },
+  {
+    "id": "missing-abi",
+    "source": "extern func answer() -> i32\n",
+    "accept": false
+  },
+  {
+    "id": "missing-foreign-func",
+    "source": "extern \"C\" answer() -> i32\n",
+    "accept": false
+  },
+  {
+    "id": "missing-trusted-func",
+    "source": "ffi answer() -> i32 { return 42 }\n",
+    "accept": false
+  },
+  {
+    "id": "duplicate-prefix",
+    "source": "ffi extern \"C\" func answer() -> i32\n",
+    "accept": false
+  },
+  {
+    "id": "ordinary-contract",
+    "source": "func answer() -> i32\n",
+    "accept": true
+  },
+  {
+    "id": "opaque-declaration",
+    "source": "extern \"C\" opaque Directory;\n",
+    "accept": true
+  },
+  {
+    "id": "public-opaque",
+    "source": "pub extern \"C\" opaque Directory;\n",
+    "accept": true
+  },
+  {
+    "id": "opaque-missing-name",
+    "source": "extern \"C\" opaque;\n",
+    "accept": false
+  },
+  {
+    "id": "opaque-missing-abi",
+    "source": "extern opaque Directory;\n",
+    "accept": false
+  },
+  {
+    "id": "opaque-body",
+    "source": "extern \"C\" opaque Directory {}\n",
+    "accept": false
+  },
+  {
+    "id": "opaque-member",
+    "source": "class Owner { extern \"C\" opaque Directory; }\n",
+    "accept": false
+  },
+  {
+    "id": "opaque-newline",
+    "source": "extern \"C\" opaque Directory\n",
+    "accept": true
+  }
+]

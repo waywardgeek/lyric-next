@@ -1,0 +1,18 @@
+digraph Expansions {
+  graph [rankdir=TB, bgcolor="white", pad=0.15, nodesep=0.3, ranksep=0.5, outputorder=edgesfirst];
+  node [shape=box, style="rounded,filled", fillcolor="white", fontname="Helvetica", fontsize=17, margin="0.12,0.08", color="#415466"];
+  edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
+  analysis [label="SemanticAnalysis"];
+  site [label="SyntaxNode\nFor site"];
+  producer [label="SemanticSymbol\nselected producer"];
+  expansion [label="GeneratorExpansion", fillcolor="#edf4fb"];
+  declaration [label="SemanticSymbol\nfresh declaration"];
+  syntax [label="SyntaxNode\ncloned producer syntax"];
+  scopes [label="SemanticScope\nfresh checking scopes"];
+  analysis -> expansion [id="analysis-expansions", color="#164f86", penwidth=2, arrowhead=normal];
+  site -> expansion [id="site-expansion", color="#164f86", penwidth=2, arrowhead=onormal];
+  producer -> expansion [id="producer-uses", color="#704090", penwidth=1.2, style=dashed, arrowhead=normal, label="dependent uses"];
+  expansion -> declaration [id="expansion-declaration", color="#164f86", penwidth=2, arrowhead=onormal];
+  expansion -> syntax [id="expansion-syntax", color="#164f86", penwidth=2, arrowhead=normal];
+  expansion -> scopes [id="expansion-scopes", color="#164f86", penwidth=2, arrowhead=normal];
+}

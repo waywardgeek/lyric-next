@@ -1,0 +1,102 @@
+[
+  {
+    "id": "package-only",
+    "source": "package lyric\n",
+    "accept": true
+  },
+  {
+    "id": "package-dotted",
+    "source": "package lyric.compiler\nimport \"common\"\nalias lyric.logical as l\nfunc main() {}\n",
+    "accept": true
+  },
+  {
+    "id": "default-package",
+    "source": "import \"common\"\nfunc main() {}\n",
+    "accept": true
+  },
+  {
+    "id": "header-comments",
+    "source": "// comment\n\npackage lyric\nfunc main() {}\n",
+    "accept": true
+  },
+  {
+    "id": "multiple-imports",
+    "source": "import \"common\"\nimport \"logging\"\n",
+    "accept": true
+  },
+  {
+    "id": "header-semicolon",
+    "source": "package lyric; import \"common\"; func main() {}",
+    "accept": true
+  },
+  {
+    "id": "package-eof",
+    "source": "package lyric",
+    "accept": true
+  },
+  {
+    "id": "package-repeated",
+    "source": "package lyric\npackage other\n",
+    "accept": false
+  },
+  {
+    "id": "package-late",
+    "source": "import \"common\"\npackage lyric\n",
+    "accept": false
+  },
+  {
+    "id": "package-after-function",
+    "source": "func main() {}\npackage lyric\n",
+    "accept": false
+  },
+  {
+    "id": "package-no-separator",
+    "source": "package lyric func main() {}",
+    "accept": false
+  },
+  {
+    "id": "package-missing-name",
+    "source": "package\n",
+    "accept": false
+  },
+  {
+    "id": "package-trailing-dot",
+    "source": "package lyric.\n",
+    "accept": false
+  },
+  {
+    "id": "import-old-form",
+    "source": "import io from \"io\"\n",
+    "accept": false
+  },
+  {
+    "id": "import-bare",
+    "source": "import common\n",
+    "accept": false
+  },
+  {
+    "id": "import-module-alias",
+    "source": "import \"common\" as co\n",
+    "accept": false
+  },
+  {
+    "id": "alias-old-form",
+    "source": "alias l = lyric.logical\n",
+    "accept": false
+  },
+  {
+    "id": "alias-missing-target",
+    "source": "alias as l\n",
+    "accept": false
+  },
+  {
+    "id": "alias-missing-name",
+    "source": "alias lyric.logical as\n",
+    "accept": false
+  },
+  {
+    "id": "alias-dotted-local",
+    "source": "alias lyric.logical as l.p\n",
+    "accept": false
+  }
+]

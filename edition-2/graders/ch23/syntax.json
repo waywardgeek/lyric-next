@@ -1,0 +1,52 @@
+[
+  {
+    "id": "ch23-scalar",
+    "source": "const count: u32 = 3;",
+    "accept": true
+  },
+  {
+    "id": "ch23-public",
+    "source": "pub const count: u64 = 3;",
+    "accept": true
+  },
+  {
+    "id": "ch23-negative",
+    "source": "const low: i64 = -42;",
+    "accept": true
+  },
+  {
+    "id": "ch23-table",
+    "source": "const powers: [u64] = [1, 10, 100];",
+    "accept": true
+  },
+  {
+    "id": "ch23-reference",
+    "source": "const a: u32 = 3; const b: u32 = a;",
+    "accept": true
+  },
+  {
+    "id": "ch23-missing-type",
+    "source": "const a = 3;",
+    "accept": false
+  },
+  {
+    "id": "ch23-missing-initializer",
+    "source": "const a: u32;",
+    "accept": false
+  },
+  {
+    "id": "ch23-global-initializer-still-rejected",
+    "source": "var a: u32 = 3;",
+    "accept": false
+  },
+  {
+    "id": "ch23-local-identifier",
+    "source": "func main() { let const = 3; }",
+    "accept": true
+  },
+  {
+    "id": "ch23-const-ref-preserved",
+    "source": "func inspect(bytes: const ref [u8]) {}",
+    "accept": true
+  }
+]

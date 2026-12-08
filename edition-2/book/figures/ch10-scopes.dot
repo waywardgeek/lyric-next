@@ -1,0 +1,9 @@
+digraph Common {
+label="Chapter 10 — MODEL EXTENSIONS"; labelloc=t; fontsize=17;
+graph [rankdir=TB, bgcolor="white", pad=0.15, nodesep=0.3, ranksep=0.45, splines=spline, outputorder=edgesfirst];
+node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=17, margin="0.12,0.08", color="#415466"];
+edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
+"SemanticScope" [label="SemanticScope\n(existing)", fillcolor="#ffffff"];
+"SemanticSymbol" [label="SemanticSymbol\n(existing)", fillcolor="#ffffff"];
+"SemanticSymbol" -> "SemanticScope" [id="initializer-scope", color="#164f86", penwidth=2, style=solid, arrowhead=onormal, label="NEW\ninitializer\nscope", tooltip="SemanticSymbol.InitializerScope -> SemanticScope; reverse SemanticScope.InitializerField"];
+}

@@ -1,0 +1,11 @@
+digraph Modules {
+  graph [rankdir=LR, bgcolor="white", pad=0.15, nodesep=0.5, ranksep=0.6, outputorder=edgesfirst];
+  node [shape=box, style="rounded,filled", fillcolor="white", fontname="Helvetica", fontsize=17, margin="0.12,0.08", color="#415466"];
+  edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
+  compilation [label="Compilation"];
+  module [label="SourceModule", fillcolor="#edf4fb"];
+  source [label="SourceFile"];
+  compilation -> module [id="compilation-modules", color="#164f86", penwidth=2, arrowhead=normal];
+  module -> source [id="module-sources", style=dashed, penwidth=1.2, arrowhead=normal, label="resident files"];
+  source -> module [id="source-imports", style=dashed, penwidth=1.2, arrowhead=normal, label="direct imports"];
+}

@@ -1,0 +1,82 @@
+[
+  {
+    "id": "qualified-pattern",
+    "source": "func main() { match value { Box<i32>.Item(x) => {} } }",
+    "accept": true
+  },
+  {
+    "id": "nested-qualified-pattern",
+    "source": "func main() { match value { Outer(Box<Box<i32>>.Empty) => {} } }",
+    "accept": true
+  },
+  {
+    "id": "template-qualified-pattern",
+    "source": "func main() { match value { Box.Item(x) => {} } }",
+    "accept": true
+  },
+  {
+    "id": "missing-variant",
+    "source": "func main() { match value { Box<i32> => {} } }",
+    "accept": false
+  },
+  {
+    "id": "empty-type-arguments",
+    "source": "func main() { match value { Box<>.Empty => {} } }",
+    "accept": false
+  },
+  {
+    "id": "trailing-type-comma",
+    "source": "func main() { match value { Box<i32,>.Empty => {} } }",
+    "accept": false
+  },
+  {
+    "id": "union-typed-patterns",
+    "source": "func main() { match value { number:i32 => {}; flag:bool => {} } }",
+    "accept": true
+  },
+  {
+    "id": "union-generic-typed-pattern",
+    "source": "func main() { match value { item:Box<i32> => {} } }",
+    "accept": true
+  },
+  {
+    "id": "union-missing-pattern-type",
+    "source": "func main() { match value { item: => {} } }",
+    "accept": false
+  },
+  {
+    "id": "union-qualified-binding",
+    "source": "func main() { match value { Box.item:i32 => {} } }",
+    "accept": false
+  },
+  {
+    "id": "declaration-annotation-not-match-pattern",
+    "source": "func main() { let value:(i32,bool)=(42,true); match value { (number:i32,flag:bool) => {} } }",
+    "accept": true
+  },
+  {
+    "source": "func f(value: i32 | bool) { if let number: i32 = value { print_i32(number); } }",
+    "id": "if-let-typed-union",
+    "accept": false
+  },
+  {
+    "source": "func f(value: (i32 | bool, i32)) { if let (number: i32, other) = value { print_i32(other); } }",
+    "id": "if-let-nested-typed-tuple",
+    "accept": false
+  },
+  {
+    "source": "func f(value: i32 | bool) { if let number: = value {} }",
+    "id": "if-let-typed-missing-type",
+    "accept": false
+  },
+  {
+    "id": "deferred-let-else",
+    "source": "func f() { let value = work() else { return } }",
+    "accept": false
+  },
+  {
+    "id": "deferred-typed-let-else",
+    "source": "func f() { let value: i32 = work() else { return } }",
+    "accept": false
+  }
+]

@@ -1,0 +1,80 @@
+[
+  {
+    "name": "copy-local",
+    "source": "func main() { let a = [1, 2]; let b = copy a }",
+    "accept": true,
+    "id": "copy-local"
+  },
+  {
+    "name": "copy-field",
+    "source": "func main() { let b = copy record.bytes }",
+    "accept": true,
+    "id": "copy-field"
+  },
+  {
+    "name": "copy-index",
+    "source": "func main() { let b = copy arrays[0] }",
+    "accept": true,
+    "id": "copy-index"
+  },
+  {
+    "name": "copy-call",
+    "source": "func main() { consume(copy bytes) }",
+    "accept": true,
+    "id": "copy-call"
+  },
+  {
+    "name": "copy-return",
+    "source": "func get() -> [u8] { return copy bytes }",
+    "accept": true,
+    "id": "copy-return"
+  },
+  {
+    "name": "copy-header",
+    "source": "func main() { if inspect(copy bytes) { return } }",
+    "accept": true,
+    "id": "copy-header"
+  },
+  {
+    "name": "copy-group",
+    "source": "func main() { let b = copy (bytes) }",
+    "accept": true,
+    "id": "copy-group"
+  },
+  {
+    "name": "copy-missing-operand",
+    "source": "func main() { let b = copy }",
+    "accept": false,
+    "id": "copy-missing-operand"
+  },
+  {
+    "name": "copy-reserved-local",
+    "source": "func main() { let copy = 1 }",
+    "accept": false,
+    "id": "copy-reserved-local"
+  },
+  {
+    "name": "copy-reserved-parameter",
+    "source": "func use(copy: u8) {}",
+    "accept": false,
+    "id": "copy-reserved-parameter"
+  },
+  {
+    "name": "copy-prefix-identifier",
+    "source": "func main() { let copying = 1 }",
+    "accept": true,
+    "id": "copy-prefix-identifier"
+  },
+  {
+    "name": "retained-scalar-ref",
+    "source": "func use(value: ref u64) {}\nfunc main() { var n = 1u64; use(ref n) }",
+    "accept": true,
+    "id": "retained-scalar-ref"
+  },
+  {
+    "name": "retained-const-ref",
+    "source": "func use(value: const ref [u8]) {}",
+    "accept": true,
+    "id": "retained-const-ref"
+  }
+]

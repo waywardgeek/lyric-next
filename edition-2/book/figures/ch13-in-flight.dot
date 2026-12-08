@@ -1,0 +1,8 @@
+digraph InFlight {
+  graph [rankdir=LR, bgcolor="white", pad=0.15, nodesep=0.3, ranksep=0.65];
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=17, margin="0.12,0.08", color="#415466", fillcolor="#edf4fb"];
+  edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
+  "IrFunction" [label="IrFunction\n(existing owner)"];
+  "IrNode" [label="IrNode\n(existing object)"];
+  "IrFunction" -> "IrNode" [id="in-flight", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=normal, label="in_flight", tooltip="Nonowning pending nodes; reciprocal membership and doubly linked order maintained by complete add/remove operations"];
+}

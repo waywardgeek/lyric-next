@@ -1,0 +1,7 @@
+[
+  {"id":"create-only-class","accept":true,"source":"create_only class Name { func Name(self) {} }\nfunc main() {}\n"},
+  {"id":"create-only-generic","accept":true,"source":"create_only class Box<T> { value:T; func Box(self, value:T) { self.value=value } }\nfunc main() {}\n"},
+  {"id":"symbol-literals","accept":true,"source":"func main() { let a=`hello`; let b=``; let c=`a\\n` }\n"},
+  {"id":"mixed-lifetime-policy","accept":false,"source":"value create_only class Name {}\nfunc main() {}\n"},
+  {"id":"reversed-mixed-lifetime-policy","accept":false,"source":"create_only value class Name {}\nfunc main() {}\n"}
+]
