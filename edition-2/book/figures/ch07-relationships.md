@@ -4,7 +4,7 @@ Heavy solid arrows: strong ownership; deleting the parent destroys its children.
 
 ## Canonical array dependency
 
-- **array-types**: `SemanticType.Arrays` → `SemanticType`; dependency.
+- **array-types**: `SemanticType.Arrays` → `SemanticType`; strong ownership of zero or more dependent array identities.
   Reverse: `Element`.
 
-Relocated from Chapter 10. The analysis owns both identities. Element retirement retires dependent arrays; retiring an array does not destroy its shared element. Symbol and fact users were introduced in Chapter 4.
+Relocated from Chapter 10. The analysis owns both identities. The element identity also strongly owns array identities that require it, following Chapter 4’s prerequisite-to-dependent rule. Generated cascades and reverse detachment destroy dependent arrays when their element is destroyed; destroying an array does not destroy its shared element. Symbol and fact users were introduced in Chapter 4.

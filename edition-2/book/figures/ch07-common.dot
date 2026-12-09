@@ -3,5 +3,5 @@ graph [rankdir=TB, bgcolor="white", pad=0.15, nodesep=0.3, ranksep=0.45, splines
 node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=17, margin="0.12,0.08", color="#415466"];
 edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
 "SemanticType" [label="SemanticType\n(existing)", fillcolor="#edf4fb"];
-"SemanticType" -> "SemanticType" [id="array-types", color="#704090", penwidth=1.2, style=dashed, arrowhead=normal, label="dependent\narrays", tooltip="SemanticType.Arrays -> SemanticType; reverse SemanticType.Element"];
+  "SemanticType" -> "SemanticType" [id="array-types", color="#164f86", penwidth=2, style=solid, arrowhead=normal, label="dependent array\nidentities", tooltip="Element identity owns dependent array identities; maintained reverse element link; analysis ownership also remains"];
 }
