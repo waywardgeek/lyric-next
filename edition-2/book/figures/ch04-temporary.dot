@@ -1,0 +1,12 @@
+digraph Ch04Temporary {
+  graph [rankdir=LR, bgcolor="transparent", pad="0.2", nodesep="0.4", ranksep="0.65"];
+  node [shape=box, fontname="Helvetica", fontsize=11, margin="0.12,0.08"];
+  edge [fontname="Helvetica", fontsize=10, color="#34495e", penwidth=1.25, arrowsize=0.8];
+  SemanticAnalysis -> ArithmeticEntry [id="analysis-arithmetic-entries", penwidth=2.4, arrowhead=normal];
+  SemanticAnalysis -> FlowState [id="analysis-flow-states", penwidth=2.4, arrowhead=normal];
+  FlowState -> FlowMembership [id="flow-state-memberships", penwidth=2.4, arrowhead=normal];
+  ArithmeticEntry -> SyntaxNode [id="arithmetic-entry-node", label="expression", style=dashed, arrowhead=empty];
+  ArithmeticEntry -> SemanticType [id="arithmetic-entry-hint", label="hint", style=dashed, arrowhead=empty];
+  ArithmeticEntry -> SemanticType [id="arithmetic-entry-expected", label="expected", style=dashed, arrowhead=empty];
+  FlowMembership -> SemanticSymbol [id="flow-membership-symbol", style=dashed, arrowhead=empty];
+}

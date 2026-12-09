@@ -71,13 +71,13 @@ The existing graph already supplies everything persistent:
 - A function symbol reaches its ordered parameter symbols through its function scope.
 - Syntax nodes reach their owning source and byte anchors.
 
-Keep generated C names in a temporary symbol-to-name dictionary for this emission. Repeated references to one symbol receive one generated name; distinct symbols receive distinct names even when their source names match in independent scopes. Do not store a second signature table or copy semantic types into a backend model. Names such as `ly_s0` also avoid C keywords and Unicode-identifier differences. Their exact spelling is not a public output contract.
+Keep one generated C name or ordinal as value metadata on its authoritative semantic symbol, with an explicit unassigned state. Reset this metadata through the existing analysis scopes and symbols at the start of each emission pass, including a retry after failed emission. Assign it once before first use with a pass-local counter, then reuse it. Repeated references to one symbol receive one generated name; distinct symbols receive distinct names even when their source names match in independent scopes. Store the name or the ordinal, not two independently authoritative representations. No separate name dictionary, emission-session graph, second signature table, or copied backend type model is needed. Names such as `ly_s0` also avoid C keywords and Unicode-identifier differences. Their exact spelling is not a public output contract.
 
 Add an explicit builtin identity to the symbol vocabulary: none, print, println, or assert. The semantic pass sets it when constructing the standard declarations. The emitter dispatches on the resolved symbol's identity, not the text of a call. This preserves ordinary name resolution and keeps implementation behavior attached to its authoritative declaration.
 
 String syntax retains a source span rather than a token reference. Expose a declared source operation that returns read-only decoded literal bytes for that exact span. In this implementation it binary-searches the source's ordered token collection and verifies the complete span and decoded-value presence. Do not parse escapes again or add a second persistent decoded-string store. The returned span is temporary and must not survive token/source mutation. Emission neither mutates the compilation nor retains the span after producing its bytes.
 
-These dictionaries, stacks, and spans are local algorithmic work, not new persistent model relationships. Existing compilation destruction and analysis invalidation continue to own the graph's lifetime.
+Generated names, scalar traversal state, and the expression-result stack below contain value data, not saved syntax or symbol handles. Temporary decoded-byte borrows remain bounded by their source's lifetime. Emission does not destroy syntax or semantic objects; existing maintained relationships provide navigation and authoritative lookup. Existing compilation destruction continues to own the graph's lifetime.
 
 ## Assemble a translation unit
 
@@ -115,7 +115,9 @@ ly_unit result = consume(first_value, second_value);
 
 Their observable effects are sequenced before the final call, regardless of how C passes the resulting values. Apply the same rule to binary operands and nested expressions, not just top-level call arguments. Read a variable into a temporary at its evaluation point, before evaluating its later sibling.
 
-Use an explicit postorder work stack so a long left-associated expression does not become deep emitter recursion. Each item contains a node and whether its children are ready. On first visit, push a completion item, then push relevant children in reverse order. Popping now evaluates them left-to-right. A call's callee is a resolved symbol, not a value expression in this subset, so schedule its arguments only. On completion, obtain child temporaries from a local node-to-value map, emit one typed temporary for the parent, and record its name. Groups forward their child value; binary expressions invoke the typed checked helper; calls invoke the resolved function or builtin.
+Walk expressions in iterative postorder through their existing parent, child, and sibling relationships, stopping at the expression root rather than walking into its containing statement. Use scalar phase or child-position state to distinguish entering a node from returning after a child. Descend into the first evaluated child, then each following evaluated sibling, and complete the parent only after those children. A call's callee is a resolved symbol, not a value expression in this subset, so visit its arguments only. This bounded navigation avoids both deep emitter recursion and a work stack of destructible node handles.
+
+Keep a separate result stack containing generated C temporary names or ordinals only. Completing a leaf emits its typed temporary and pushes its value name. Completing a parent consumes its children's result segment in source order, emits its own typed temporary, and replaces that segment with the result name. A binary operation consumes left then right; a call consumes its argument results in declaration order, not reverse stack-pop order. A group forwards its child's value. Obtain checked types and resolved symbols through the existing semantic facts, not a node-to-value lookup map. Each completed subtree leaves one result, so enclosing expressions can preserve earlier operand results while later children are evaluated. Use ordinary value storage for this stack; it does not need a new object relationship.
 
 An exact integer constant fact may be emitted directly without visiting its arithmetic children. That is valid because the current checker assigns these constants only to effect-free expressions, not calls or a local's remembered value. Preserve that precondition when extending constant folding.
 
@@ -173,63 +175,78 @@ For example, `assert(true); print("ok")` must succeed. `assert(false); print("un
 
 ## Exercises and completion
 
-Start from your Chapter 4 compiler, not this chapter's reference implementation. Implement the compiler in Lyric, extending Common declarations and the responsible modules following the existing architecture. C# partial-file packaging is historical, not a target-language requirement. Implement the emission boundary, builtin identity, read-only literal access, C runtime, expression sequencing, statement lowering, checked arithmetic, and trace lifetime described above. Preserve every earlier inspection mode and diagnostic contract.
+Start from your Chapter 4 compiler. You may consult the supplied C# reference for requirements and algorithms; reference-assisted construction does not require reproducing its storage or lifetime mechanics. Implement the compiler in Lyric, extending Common declarations and the responsible modules following the existing architecture. C# partial-file packaging is historical, not a target-language requirement. Implement the emission boundary, builtin identity, read-only literal access, C runtime, expression sequencing, statement lowering, checked arithmetic, and trace lifetime described above. Preserve every earlier inspection mode and diagnostic contract.
 
 Read the [Chapter 5 grader contract](../graders/ch05/README.md) and its public `run.py`. Its 80 named cases are retained; there are no chapter-only checks. The 78 executable cases compile and run emitted C at both `-O0` and `-O2`, comparing exact status and output bytes. The two rejection cases instead require the existing semantic diagnostic and no C output; they never invoke the C compiler. The graders do not require particular C formatting or generated identifiers. Source rejection must emit no C. Crashes, signals, timeouts, and unrelated nonzero exits do not count as intended runtime failure.
 
-The commands below are the historical C# invocation, not an Edition 2 execution recipe. Before chapter entry, adapt invocation to the accepted Lyric predecessor and reconcile existing assertion fixtures with the rule above; no new suite or gate is added here. Historical prerequisites were Python 3, Make, .NET 10/C# 14, a C11 compiler with exact-width integer types, and the existing Node/Peggy setup for the retained syntax comparison. No package installation is performed by these commands. They ran from the original repository root:
+Run from the repository root with Python 3, a C11 compiler supporting exact-width integer types, and the existing offline Node/Peggy setup. Supply an absolute candidate executable path. Repeat this block for candidate builds at `-O0` and `-O2`; no package installation is performed:
 
 ```sh
-make test
-DOTNET=dotnet node tools/peg/test.mjs graders/ch03/cases.json
+CANDIDATE=/absolute/path/to/candidate-executable
+python3 edition-2/graders/ch01/check_comparisons.py || exit 1
+for grader in ch01/grade.py ch02/tokens.py ch02/unicode.py \
+              ch03/recognition.py ch03/trees.py ch03/boundaries.py; do
+  python3 "edition-2/graders/$grader" -- "$CANDIDATE" || exit 1
+done
+python3 edition-2/graders/ch04/check.py --chapter=5 "$CANDIDATE" || exit 1
+python3 edition-2/graders/ch05/run.py "$CANDIDATE" || exit 1
 ```
 
-If `dotnet` is not on PATH, supply its executable path to both commands:
-
-```sh
-make test DOTNET=/absolute/path/to/dotnet
-DOTNET=/absolute/path/to/dotnet node tools/peg/test.mjs graders/ch03/cases.json
-```
-
-`make test` builds Debug and Release and runs all retained graders through this chapter, including the grader comparison self-check. The separate PEG command remains required and must use your compiler, not a reference assembly. `CC` defaults to `cc`; set it to the selected C compiler and any required flags. The external grader entry point also accepts an independently supplied compiler command:
-
-```sh
-python3 graders/ch05/run.py dotnet compiler/bin/Debug/net10.0/Lyric.dll
-```
+The six earlier compiler runners use `--`; the semantic and emission runners accept the compiler command directly, without that separator. The Chapter 5 runner compiles emitted programs at both `-O0` and `-O2` independently of the candidate build configuration. `CC` defaults to `cc` and may include required flags. Retain the independent PEG comparison using [Chapter 3's explicit candidate lexer command](chapter-03.md#exercises); never substitute the reference compiler. These migrated instructions are not a reported Chapter 5 candidate pass.
 
 Completion requires every applicable retained check, clean builds, and adherence to the model and architecture—not just the newest execution cases. The tests cover real generated behavior but are not exhaustive arithmetic proof. Review the sign-dependent guards and both sides of each activation link/unlink yourself. On a toolchain supporting it, the supplementary sanitizer command is:
 
 ```sh
 CC='clang -fsanitize=undefined -fno-sanitize-recover=undefined' \
-  python3 graders/ch05/run.py dotnet compiler/bin/Debug/net10.0/Lyric.dll
+  python3 edition-2/graders/ch05/run.py "$CANDIDATE"
 ```
 
 That is additional evidence, not a hidden requirement for every C toolchain. It must not replace ordinary configurations or be described as universal portability verification.
 
 ## Take it for a Spin
 
-The commands below are the historical C# walkthrough. The Lyric invocation will be supplied at chapter entry; no candidate launcher is selected here.
+Use the candidate executable and a host C compiler (`cc`) already installed on your machine. No downloads, credentials, or installation are needed. This walkthrough creates disposable files and executes the generated programs. The former `make spin05` command builds the historical C# compiler; it is not the candidate launcher. The native commands below remain pending Chapter 5 candidate execution and human walkthrough acceptance.
 
-From the repository root, run:
-
-```sh
-make spin05
-```
-
-Or preserve your explicit SDK choice:
+Set `CANDIDATE` to an absolute path, then run this shell block:
 
 ```sh
-make spin05 DOTNET=/absolute/path/to/dotnet
+CANDIDATE=/absolute/path/to/candidate-executable
+(
+  set -eu
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  cat > "$work/example.ly" <<'LYRIC'
+func main() { println("Hello, Ken and Tom!") }
+LYRIC
+  "$CANDIDATE" --emit-c "$work/example.ly" > "$work/example.c"
+  cc -std=c11 -O2 "$work/example.c" -o "$work/example"
+  "$work/example"
+
+  cat > "$work/example.ly" <<'LYRIC'
+func first() -> string { print("A"); return "one" }
+func second() -> string { print("B"); return "two" }
+func consume(a: string, b: string) { print(a); println(b) }
+func main() { consume(first(), second()) }
+LYRIC
+  "$CANDIDATE" --emit-c "$work/example.ly" > "$work/example.c"
+  cc -std=c11 -O2 "$work/example.c" -o "$work/example"
+  "$work/example"
+
+  cat > "$work/example.ly" <<'LYRIC'
+func calc(a: i8, b: i8) -> i8 { return a + b }
+func main() { calc(127i8, 1i8) }
+LYRIC
+  "$CANDIDATE" --emit-c "$work/example.ly" > "$work/example.c"
+  cc -std=c11 -O2 "$work/example.c" -o "$work/example"
+  status=0
+  "$work/example" || status=$?
+  test "$status" -eq 1
+)
 ```
 
-This builds Release first, then uses Python and your `CC` C compiler to create and run disposable local executables. There are no credentials, network requests, or external service costs. It writes temporary source and C files and removes them and their executables afterward. It does execute the three supplied programs locally.
+The first program prints `Hello, Ken and Tom!`. The second prints `ABonetwo`: both argument effects happen left to right before the function consumes their values. The last program exits with status 1 and reports located `LYR001` integer overflow in i8 addition, followed by `calc` and `main` frames; it must not execute an overflowing signed C addition. Inspect that diagnostic, not merely the nonzero status. The subshell removes its temporary directory on exit. The public grader supplies the exact automated comparison; this walkthrough is practical use, not an additional acceptance gate.
 
-First you will see `Hello, Ken and Tom!` from a real executable. Next, argument-producing functions print `A` and `B`, and their receiver prints `onetwo`, producing `ABonetwo` in that order. Finally, a function adds runtime `i8` operands 127 and 1. You should see a located `LYR001` overflow diagnostic with `calc` and `main` in its trace. The walkthrough recognizes this intentional exit 1 and finishes successfully; an unrelated failure is not accepted.
-
-For a manual view of generated code, use a disposable directory of your own, write a hello-world `.ly` source there, invoke `--emit-c` with stdout redirected to a `.c` file, and compile it with `cc -std=c11 -O2`. Only compile when emission succeeded. The automated walkthrough performs those same separate steps and checks each status before proceeding.
-
-The human walkthrough remains a practical acceptance step distinct from a student's or author's successful execution. Completing this chapter does not add classes, prove the entire runtime memory-safe, or authorize installation or publication. It establishes an executable foundation to which later chapters can add features and their checks together.
-
+The human walkthrough remains distinct from automated verification. This chapter does not authorize installation or publication.
 
 ## Sources for the opening
 

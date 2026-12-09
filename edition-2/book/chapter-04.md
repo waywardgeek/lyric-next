@@ -4,16 +4,22 @@
 
 ![Scopes, declarations and checked expressions. Text relationships and class descriptions follow.](figures/ch04-common.svg)
 
+![Chapter 4 temporary analysis relationships](figures/ch04-temporary.svg)
+
 **New data structures.**
 
 - **SemanticAnalysis:** The compilation-owned analysis of all source trees. Owns every scope and checked fact, including incomplete construction.
-- **SemanticType:** An analysis-owned canonical scalar identity, shared by symbols and checked expression facts. Users do not own their types.
+- **ArithmeticEntry** is temporary analysis-owned discovery state, linked nonowningly to its syntax node and any hinted or expected canonical types. A computed flag distinguishes an absent hint from an unvisited expression; it is not a checked `SemanticFact`.
+
+- **FlowState** owns independent **FlowMembership** occurrences for one control-flow alternative. Each occurrence links nonowningly to its symbol and carries that alternative's definite/possible assignment flags. These descriptive names explain responsibilities, not required implementation identifiers.
+
+- **SemanticType** is an analysis-owned canonical identity. It also owns the symbols and facts that cannot remain valid without it. Those users refer back to their shared type; they do not own it.
 - **SemanticScope:** A lexical namespace that owns declaration symbols. Analysis owns every scope; a function also owns its function scope. Lexical parent/child links are non-owning.
 - **SemanticSymbol:** The identity of a declaration, owned by its scope. User declarations link to syntax; builtins need no invented syntax node. Function symbols also own their function scope.
-- **SemanticFact:** A checked expression: its type, optional constant and resolved declaration. Analysis owns it; syntax and declaration links let checking and emission share the same result.
+- **SemanticFact** stores the checked type, constant value, and resolved symbol for an expression. The analysis and canonical type own it; a symbol also owns facts whose validity requires that symbol. Its maintained back-references do not make it an owner of those prerequisites. The syntax link remains nonowning.
 - **SemanticFailure:** A value-like failure result carrying a Diagnostic from semantic checking. It does not own semantic model objects.
 
-Types are analysis-owned canonical identities. Chapter 7 adds array element dependencies to this model. Non-owning semantic dependencies still participate in invalidation: deleting a declaration retires facts that depended on it.
+Types are analysis-owned canonical identities. Chapter 7 adds array element dependencies to this model. Express semantic lifetime dependencies as ownership from prerequisite to dependent: a type owns its typed symbols and facts, and a symbol owns facts that require it. Scope and analysis ownership remains; multiple owners express multiple lifetime prerequisites.
 
 [Text relationships and source fields](figures/ch04-relationships.md).
 
@@ -91,7 +97,7 @@ Constructors establish their memberships through the appropriate relationship me
 
 Destroy analysis facts before scopes. A fact detaches from its symbol uses and syntax backlink, then leaves its analysis. Destroying a symbol retires its function scope, declaration link, and dependent facts before removing scope ownership. Destroying a scope detaches its function and lexical links, detaches weak children without destroying them, destroys owned symbols, and removes analysis ownership. Re-read maintained collections during cleanup so multiply owned scopes are not destroyed twice.
 
-Backlinks make dependencies reachable; ownership determines lifetime. Neither substitutes for the other. Lyric generates destruction from the declared relationships; user cleanup must not repeat that teardown. Do not inspect or destroy a dead object again. Check refused attachment and cleanup from each owning direction through the surviving owners, as well as reading the relationship operations.
+Backlinks make dependencies reachable; ownership determines lifetime. Choose ownership by asking which objects cease to make sense when another disappears. A fact disappearing does not invalidate its symbol, but a symbol disappearing invalidates its dependent facts: the symbol owns those facts, not the reverse. Destroying any owning parent destroys the dependent and generated cleanup detaches it from its other parents. Lyric generates these cascades from the declared relationships; do not add a separate retirement checklist or duplicate detachment in a finalizer. Do not inspect or destroy a dead object again. Check refused attachment and cleanup from each owning direction through the surviving owners, as well as reading the relationship operations.
 
 ## Resolve declarations before checking uses
 
@@ -151,9 +157,51 @@ Implement a read-only type-hint walk over suffixes, resolved names, direct-call 
 
 Do not implement those walks with unbounded recursion. Precedence climbing builds a long left-associated chain with shallow parser recursion, but its tree still has a deep left spine. Repeatedly scanning each left subtree for hints also makes a chain quadratic. The parser's recursion guard cannot protect this later pass.
 
-For each expression entry, build a temporary node-to-hint map bottom-up with an explicit stack of `(node, ready)` frames. On first visiting a supported binary or group/unary hint node, push its completion frame and then its children. On completion, combine the already-computed child hints. Names, suffixes, and direct-call results are leaves of this discovery walk; call arguments are checked separately against their parameter expectations. Each discovery node is visited a bounded number of times. Discard the map after checking the expression; it is algorithm storage, not another persistent semantic model.
+For each expression entry, use the syntax tree's maintained parent, ordered
+child, and sibling links for bounded iterative postorder. Remember the entry
+root as the boundary; do not ascend into the enclosing expression. A small
+phase value distinguishes first arrival from completion. Do not replace a
+recursive stack with an array of ordinary node handles: that would make an
+informal graph whose entries do not detach when their targets are destroyed.
 
-Use a second stack of `(node, expected type, ready)` frames for actual checking. For a binary node, push parent completion, then right, then left. Supply each child with its sibling's hint, falling back to the incoming expectation. This LIFO order preserves left-before-right checking. Group frames pass the expectation inward. Parent completion reads the checked types and constants from child facts and creates its own fact once. Direct signed literals remain one check, so their positive magnitude is not separately rejected. Calls resolve their signature and check arguments in source order using the same expression entry point. Parser-bounded nested calls do not require recursively walking the unbounded arithmetic spine.
+Keep cached hints in temporary analysis-owned entries. Each entry has a
+maintained nonowning link to its syntax node and a nonowning link to its hinted
+canonical type when present. The node's reverse link gives direct access to its
+entry; no source-index reconstruction or repeated linear search is needed.
+A separate computed flag distinguishes a completed absent hint from an
+unvisited node. These entries are temporary discovery results, not `SemanticFact`s.
+On completion of a binary or group/unary hint node, combine the already-computed
+child hints. Names, suffixes, and direct-call results are leaves of discovery;
+call arguments are checked separately against their parameter expectations.
+Each discovery node is visited a bounded number of times.
+
+For actual checking, traverse the same bounded tree in source order, using
+entry phase values and maintained expected-type links rather than a second
+handle stack. On entering a binary node, supply each child's expectation from
+its sibling's cached hint, falling back to the incoming expectation. Complete
+the left child before checking the right. Groups pass the expectation inward.
+On parent completion, read the checked types and constants from child facts
+and create the parent fact once. Direct signed literals remain one check, so
+the positive magnitude is not separately rejected. Calls resolve their
+signature and check arguments in source order through the same expression
+entry operation. Parser-bounded nested calls do not require recursively walking
+the unbounded arithmetic spine.
+
+Keep temporary entries alive until the outer semantic-checking phase has
+returned from all nested expression checks. Completing an expression marks its
+work complete; it does not destroy its entries. A nested call argument uses its
+own syntax subtree and entries. If discovery revisits a node, use its existing
+reverse entry link and computed hint rather than attaching a second entry.
+Discovery results remain separate from checked facts, and completion must not
+repeat expression checking or create a second fact.
+
+This lifetime boundary matters even when nested work concerns different nodes:
+destroying an entry during a nested check can invalidate an outer check's saved
+entry handle under class-wide destruction effects. At phase end, drain entries
+through the surviving analysis owner, fetching a fresh member after each
+destruction. Their syntax and type links detach without destroying those targets.
+Keep canonical types and completed semantic facts alive under the analysis for
+later passes. No active check retains an entry handle across this drain.
 
 The retained `long-context` and `long-neighbor` cases each contain 4,000 terms. They require silent success, not a timing threshold; existing negative arithmetic cases still require each intermediate overflow to be diagnosed.
 
@@ -172,7 +220,23 @@ An initialized binding enters both sets. An uninitialized binding enters neither
 
 An assignment target is not a read. Resolve its symbol, check mutability and the right-hand expression against its declared type, then record a target fact and mark assignment. This permits first initialization without allowing `x = x` to read an uninitialized value. Only simple-name `=` assignment is supported here.
 
-These sets are algorithm state, not extra persistent fields on every symbol. Assignment depends on the path being checked; a single mutable `Assigned` flag on a declaration would confuse alternatives.
+These sets are algorithm state, not extra assignment fields on every symbol.
+Represent each branch state as an analysis-owned temporary object that owns
+membership entries. Each entry links nonowningly to its symbol; the symbol
+maintains reverse membership so it may occur in several independent branch
+states. Definite and possible assignment are value flags on that occurrence,
+not global flags on the declaration. An entry absent from a state represents
+neither membership. Creating an alternative copies the incoming membership
+values into independently owned entries, not the symbols themselves.
+
+This is a maintained relationship model, not a local map of unretained handles.
+Lookup may walk the state's live memberships; do not claim constant-time lookup
+or linear whole-function flow analysis without an actual indexed implementation.
+The separate bounded arithmetic traversal requirement still applies. Joins
+compare symbol identity and compute the same definite intersection and possible
+union described below. Removing a membership or destroying a temporary state
+must detach its symbol links, never destroy the symbols. A single mutable
+`Assigned` flag on a declaration would confuse alternatives.
 
 ## Join only paths that reach the next statement
 
@@ -221,68 +285,72 @@ Keep all earlier inspection modes and their contracts. Source inspection may sti
 
 ## Exercises and completion
 
-Start from your accepted Chapter 3 implementation. Do not inspect this chapter's reference compiler or private construction notes. You may read all public chapters, language contracts, graders, and fixtures. Keep graders read-only; your own diagnostic tests do not replace them.
+Start from your accepted Chapter 3 implementation. This is reference-assisted construction: you may consult the supplied C# reference to understand algorithms and challenge your design, but implement the candidate in idiomatic Lyric with its actual ownership and relationship rules. Private construction notes are not inputs. You may read all public chapters, language contracts, graders, and fixtures. Keep graders read-only; your own diagnostic tests do not replace them.
 
 1. Declare and implement the semantic graph and complete relationship operations. Exercise refusal without partial attachment, analysis invalidation, and cleanup from both owning directions through surviving objects. Review declarations and destruction as well as behavior.
 2. Add range-based type operations and one byte-array identity. Implement ordinary builtin signatures, top-level collection, signature construction, entry checks, and direct-call resolution.
 3. Add source-ordered locals, assignment facts, initialized-read checking, and typed returns. Add contextual integer literals and checked constant `+`, `-`, and `*` without changing evaluation order.
 4. Add block scopes and statement conditionals using continuing-path joins. Reject unsupported nodes explicitly. Preserve semantic facts for later compilation and retire them before source mutation.
-5. Connect both checking modes, then run the cumulative suite below in Debug and Release. Every required case must pass; a timeout, crash, or arbitrary nonzero exit is not the expected rejection.
+5. Connect both checking modes, then run the cumulative suite below at native `-O0` and `-O2`. Every required case must pass; a timeout, crash, or arbitrary nonzero exit is not the expected rejection.
 
-The following build and walkthrough commands are the historical C# bootstrap recipe, not the Edition 2 candidate invocation. At chapter entry, adapt invocation to the Lyric candidate while preserving the existing checks and expected results. The historical prerequisites are Make, Python 3.10+, and the .NET 10 SDK with C# 14. The retained separate PEG comparison also needs Node 22+ and the pinned Peggy dependency from Chapter 3. The tested bootstrap SDK is 10.0.403. No new package, credential, network access, or installation is required. From your solution's repository root:
-
-```sh
-make test
-```
-
-If the SDK is not on PATH, preserve your chosen absolute override:
+Use Python 3.10+ and the native candidate’s documented build command. Build
+both `-O0` and `-O2` configurations and run this complete group against each
+resulting executable from the repository root:
 
 ```sh
-make test DOTNET=/absolute/path/to/dotnet
+CANDIDATE=/absolute/path/to/candidate-executable
+for grader in ch01/grade.py ch02/tokens.py ch02/unicode.py ch03/recognition.py ch03/trees.py ch03/boundaries.py; do
+    python3 "edition-2/graders/$grader" -- "$CANDIDATE" || exit "$?"
+done
+python3 edition-2/graders/ch04/check.py --chapter=4 "$CANDIDATE"
 ```
 
-With public graders mounted outside your solution, supply their root with `GRADERS=/absolute/path/to/graders`. The target builds both configurations before grading, runs the comparison-helper self-check, and fails on any build or grader failure. It includes the retained compiler checks from Chapters 1–3 plus the 79 named Chapter 4 cases; the required PEG comparison is invoked separately below. There are no Chapter 4-only cases. Unsupported-boundary cases remain retained until an agreed later increment revises their contract.
+For supplied frozen inputs, replace `edition-2/graders` with their absolute
+grader directory. Unlike the earlier graders, Chapter 4 takes the compiler
+command directly, without a `--` separator. Each semantic case has a 15-second
+limit. Require `82/82 semantic cases passed` and exit zero. Keep `--chapter=4`:
+later selections intentionally revise milestone-only unsupported-feature cases.
+The public grader inventory classifies those transitions; do not weaken an
+expectation merely because a later reference compiler implements more features.
 
-To invoke only this chapter's grader against an independently supplied executable:
+The retained earlier checks require 82 source cases, 58 token cases, 99,826 NFC
+vectors, XID classification across all 1,112,064 scalars, seven malformed Unicode
+requests, 72 exact syntax trees, 164 recognition cases, and seven parser boundary
+cases in each configuration. Historical C# `make test`, Debug/Release, and SDK
+recipes are not candidate build instructions.
 
-```sh
-python3 /absolute/path/to/graders/ch04/check.py /absolute/path/to/dotnet /absolute/path/to/Lyric.dll
-```
-
-Unlike the earlier graders, this entry point takes the command directly, without a `--` separator. Each invocation has a 15-second limit. Success is `79/79 semantic cases passed` and exit zero. This isolated command is useful during construction but is not cumulative completion.
-
-The retained earlier checks include 82 source cases, 58 token cases, 99,826 NFC vectors, XID classification across all 1,112,064 scalars, seven malformed Unicode requests, 66 exact syntax trees, 143 parser recognition cases, and seven parser boundary/resource cases in each configuration. The independent PEG comparison remains a required retained check, separate from `make test`. After the Release build, run it against your own compiler from the solution root:
-
-```sh
-DOTNET=dotnet node tools/peg/test.mjs graders/ch03/cases.json
-```
-
-Substitute your absolute SDK and Node paths when needed. Use Chapter 3's pinned dependency setup only if it is absent; a prepared offline student bundle needs no download. Require exit zero and all 143 authored expectations to pass. Prior Chapter 3 success does not substitute for this run against the current implementation. The checker shares your lexer and independently recognizes syntax; it is not a semantic oracle.
+Also run the separate required [Chapter 3 PEG comparison](chapter-03.md#exercises-and-completion)
+against the current native candidate lexer, using the explicit command array,
+Node 22+, and the supplied offline Peggy dependency. Require exit zero, all 185
+grammar rules, adapter negative controls, and all 164 authored expectations.
+No download, credentials, or installation is needed. Previous Chapter 3 success
+does not substitute for checking the current implementation. This recognizer
+shares the lexer and independently checks syntax; it is not a semantic oracle.
 
 Passing source graders does not prove every ownership invariant or every possible program. Your structural self-review and focused lifecycle tests matter too. The human walkthrough below is a separate acceptance activity, not an automated result you can claim on the human's behalf.
 
 ## Take it for a Spin
 
-From the repository root, run:
+After the Chapter 4 candidate passes, use its native executable to try semantic
+checking directly. These commands do not emit or run compiled Lyric programs,
+use credentials, or access the network. Set `compiler` to an absolute path to
+your built candidate (the placeholder below must be replaced).
 
 ```sh
-make spin04
+compiler=/absolute/path/to/your/candidate-O0
+work=$(mktemp -d)
+printf '%s\n' 'func value() -> u8 { return 1 + 2 * 3 }' 'func main() {}' > "$work/good.ly"
+printf '%s\n' 'func value() -> string {}' 'func main() {}' > "$work/missing-return.ly"
+printf '%s\n' 'func main() { let message: string; println(message) }' > "$work/unassigned.ly"
+"$compiler" --check "$work/good.ly"
+"$compiler" --check "$work/missing-return.ly"
+"$compiler" --check "$work/unassigned.ly"
+rm -r "$work"
 ```
 
-Or use the same SDK override as your grader run:
-
-```sh
-make spin04 DOTNET=/absolute/path/to/dotnet
-```
-
-This builds Release, writes disposable examples in a temporary directory, checks them with the real compiler, and removes the files afterward. It uses no network, credentials, or paid service. The helper displays each example and labels a silent successful check; the compiler itself remains silent on success.
-
-Expect four demonstrations: hello world resolves without executing; a `u8` return provides context to `1 + 2 * 3`; a returning branch is excluded from the assignment join; and a read after only one assigning branch fails with LYC307. The last rejection is intentional and the helper verifies its status and output. You should not see the source program print “Hello, world!” as executed output.
-
-For your own `.ly` file after building, the underlying command is:
-
-```sh
-dotnet compiler/bin/Release/net10.0/Lyric.dll --check path/to/example.ly
-```
-
-Replace `dotnet` with your SDK path when needed. Use `--check-library` to omit the entry-point requirement. A zero exit with no output means this supported subset passed checking—not that it ran, that every Lyric feature exists, or that runtime safety has been demonstrated.
+The first command should exit zero with no output. The next two intentionally
+exit one: expect `LYC309` for the missing return and `LYC307` for the unassigned
+local, with source coordinates. Run the lines individually so those expected
+failures do not prevent cleanup in a shell configured to stop on errors. The
+examples come from the existing public cases; this native walkthrough awaits
+execution with the Chapter 4 candidate and human use is separate from grading.

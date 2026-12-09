@@ -152,15 +152,41 @@ The walkthrough found a small distinction between machine correctness and human 
 
 The 82 retained behavioral cases are unchanged. The .NET commands below are the original C# recipe and await chapter-entry invocation migration; they do not select C# as this edition’s implementation language. The public grader accepts the candidate command after `--`. No new acceptance cases are added here.
 
-Implement this chapter in your assigned solution workspace. Use only this teaching, the language specification, readable graders/Unicode fixtures, and your own work. Do not inspect the reference compiler, its table generator, or private authoring notes. You own implementation changes; report suspected grader defects to the orchestrator rather than editing expected results.
+Implement this chapter in your assigned Lyric solution workspace. Use this teaching, the language specification, readable graders/Unicode fixtures, and the supplied C# reference under the reference-assisted agreement. Report consequential reference assistance. Unrelated private authoring history is not an input. You own candidate implementation changes; report suspected grader or bootstrap defects to the orchestrator rather than editing either or changing expected results.
 
 ### 1. Build the source reader and command-line interface
 
-Create a C# 14/.NET 10 executable with the architecture, relationships, scanner behavior, and diagnostics described above. A convenient layout is `compiler/` with a single project and Common, Model, Source, and Driver directories. The exact internal type names are not graded output, but the ownership and module rules are requirements.
+Create a Lyric executable with the architecture, relationships, scanner behavior, and diagnostics described above. Common declares the vocabulary; Model, Source, and Driver implement their responsibilities using directory modules, quoted imports and matching package names. The exact internal type names are not graded output, but the ownership and module rules are requirements.
 
 Support `--unicode-version` and `--inspect-source FILE` exactly as specified in the grader contract. Use actual decoding and property classification, not fixture-specific answers. Do not add tokenization, an AST, code generation, or a general testing framework to this chapter.
 
 ### 2. Run the retained graders
+
+#### Verified Lyric pilot invocation
+
+From the prepared pilot directory `/Users/bill/projects/lyric-selfhost-pilot`:
+
+```sh
+python3 inputs/graders/ch01/grade.py -- candidate/build/lyric
+python3 inputs/graders/ch01/check_comparisons.py
+```
+
+The candidate-owned `candidate/build.sh` built that native executable using the
+frozen bootstrap and a thin C adapter for OS arguments, files and output.
+Decoding, validation, coordinates, diagnostics and JSON remained in Lyric.
+The prepared inputs include Unicode 16 data at `inputs/unicode/16.0.0` and the
+shared `inputs/graders/README.md`; there is no chapter-specific README.
+These are actual pilot paths, not a promise that the workspace exists elsewhere.
+
+The pilot passed 82/82 cases and the comparison self-check in one native build.
+This is reference-assisted evidence, not human acceptance or two-configuration
+coverage. The historical recipe below still needs an agreed Lyric configuration
+mapping; the passing pilot was not rerun to settle that policy. An unresolved
+bootstrap lowering abort and the candidate's explicit unused-result binding are
+recorded in the original book's Chapter 34.
+
+#### Historical C# invocation recipe
+
 
 Prerequisites are a .NET 10 SDK supporting C# 14, Python 3.10 or newer, the public graders, and their adjacent `unicode/` data directory. The demonstrated environment is SDK 10.0.403 on macOS ARM64. The bootstrap requires no NuGet packages. Use an offline NuGet configuration with cleared package sources; an SDK-only build does not need a network feed.
 

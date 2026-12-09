@@ -1,22 +1,29 @@
 # Chapter 5 — execute the checked subset
 
-Status: reference implementation verified; single code and text reviews incorporated. Fresh-student reconstruction passed all required cumulative checks, the separate PEG comparison, and the scripted walkthrough; human walkthrough remains pending.
+Status: historical C# reference and reconstruction evidence is retained below;
+Edition 2 Chapter 5 candidate execution has not yet been verified. Human
+walkthrough acceptance is separate from automated checks.
 
-Run from the repository root with Python 3, .NET 10/C# 14, and a C11 compiler
-providing the exact-width integer types. No packages or network access are used
-by the grader. `CC` defaults to `cc` and may contain compiler flags. When grading
-a Chapter 6 or later backend, also satisfy its checked-arithmetic builtin compiler
-requirement; Chapter 5-only implementations need not use that lowering.
+Run from the repository root with Python 3.10+, the independently supplied
+native Lyric candidate, and a C11 compiler providing exact-width integer types.
+No packages or network access are used by this grader. `CC` defaults to `cc`
+and may contain compiler flags. When grading a Chapter 6 or later backend,
+also satisfy its checked-arithmetic builtin compiler requirement;
+Chapter 5-only implementations need not use that lowering.
 
 ```sh
-make test
-# Or, after building the desired configuration:
-python3 graders/ch05/run.py dotnet compiler/bin/Debug/net10.0/Lyric.dll
+CANDIDATE=/absolute/path/to/candidate-executable
+python3 edition-2/graders/ch05/run.py "$CANDIDATE"
 ```
 
-`make test` builds and runs all retained suites in Debug and Release. Chapter 3's
-separate PEG comparison remains required as documented in the preceding chapters;
-this Make target does not invoke it.
+Supply the compiler command directly, without a `--` separator. For frozen
+inputs, replace `edition-2/graders` with the supplied absolute grader directory.
+Run against both native candidate build configurations (`-O0` and `-O2`), along
+with all retained earlier suites and the separate Chapter 3 PEG comparison as
+specified in Chapter 5's exercises. Independently of the candidate's own build
+configuration, this runner compiles each emitted program at both `-O0` and `-O2`.
+Historical .NET Debug/Release and `make test` recipes are not candidate launch
+instructions.
 
 ## Compiler interface
 
@@ -83,7 +90,7 @@ On a compiler supporting Clang/GCC's undefined-behavior sanitizer, run:
 
 ```sh
 CC='clang -fsanitize=undefined -fno-sanitize-recover=undefined' \
-  python3 graders/ch05/run.py dotnet compiler/bin/Debug/net10.0/Lyric.dll
+  python3 edition-2/graders/ch05/run.py "$CANDIDATE"
 ```
 
 This is supplementary, not a silent prerequisite for other C toolchains. Passing
@@ -103,7 +110,7 @@ uses Python's operating-system pipe support; the verified host is macOS ARM64.
 The `operand-order` and `returned-frame` cases check evaluation order and removal
 of completed activations from a subsequent failure trace.
 
-## Always-on assertions (retained)
+## Safe-mode assertions (retained)
 
 The five `assert-*` cases require the Chapter 4 standard signature
 `assert(condition: bool) -> unit`. True returns unit silently; evaluate the
@@ -111,6 +118,8 @@ condition once. False reports `LYR010: assertion failed` at the assertion call,
 then the active innermost-first trace, and exits 1 with no later output.
 The existing runtime-failure comparison checks exact stderr bytes, quoted file
 and function names, location, exit status, and empty stdout. These cases run at
-both O0 and O2. Assertions must not depend on C `assert` or `NDEBUG`, and Chapter
-6 retains them in unsafe mode. There are now 80 cases (78 executable, two
-compile rejections). Earlier reconstruction evidence predates these additions.
+both O0 and O2 in safe mode. Assertions must not depend on C `assert` or
+`NDEBUG`. Under `--unsafe`, introduced in Chapter 6, assertion execution is
+omitted, including condition evaluation and its side effects; frontend checking
+still applies. This runner does not invoke `--unsafe`. There are 80 cases
+(78 executable, two compile rejections). Earlier reconstruction evidence predates these additions.

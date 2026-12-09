@@ -2,21 +2,17 @@
 
 These public Python graders accept an independently supplied compiler command.
 They import no compiler code and use neither C# nor Lyric for grading logic.
-Run from the repository root with Python 3 and your built implementation:
+Run from the repository root with Python 3 and your native candidate executable:
 
 ```sh
-python3 graders/ch03/trees.py -- dotnet compiler/bin/Release/net10.0/Lyric.dll
-python3 graders/ch03/recognition.py -- dotnet compiler/bin/Release/net10.0/Lyric.dll
-python3 graders/ch03/boundaries.py -- dotnet compiler/bin/Release/net10.0/Lyric.dll
+python3 edition-2/graders/ch03/trees.py -- /absolute/path/to/candidate
+python3 edition-2/graders/ch03/recognition.py -- /absolute/path/to/candidate
+python3 edition-2/graders/ch03/boundaries.py -- /absolute/path/to/candidate
 ```
 
-Substitute your own command after `--`. Each grader appends an inspection flag
-and a temporary UTF-8 source filename. No network, credentials, or installation
-is needed. Temporary source files are removed automatically.
+Run these and all retained Chapter 1–2 checks against both native `-O0` and `-O2` builds. This replaces the historical C# Debug/Release invocation, not its behavioral obligations. Each driver appends its inspection flag and a temporary UTF-8 filename. Temporary files are removed automatically; no network or installation is required.
 
-`make test` builds the reference project and runs these plus all retained Chapter
-1 and 2 graders in **both Debug and Release**. `DOTNET`, `PYTHON`, and `GRADERS`
-may be overridden. A nonzero build or grader exit stops the command.
+The separate PEG comparison command, pinned offline dependency selection, and complete cumulative commands are in [Chapter 3](../../book/chapter-03.md). Use the candidate lexer and explicit 164-case chapter corpus, not the smaller development default. Current source uses `relation`; serialized inspection kind `impl` remains stable. Retired relationship declaration forms remain negative fixtures.
 
 See [the complete tree-shape contract](tree-shapes.md) for anchors and child order.
 
@@ -59,9 +55,9 @@ never counts as a successful rejection.
 
 All checks are **retained**; there are no chapter-only checks.
 
-- `trees.py`: 66 explicitly authored expected trees. Stable IDs are the case names.
+- `trees.py`: 72 explicitly authored expected trees. Stable IDs are the case names.
   Covers grouping, generic priority, declarations, patterns, and endpoint roles.
-- `cases.json` through `recognition.py`: 143 authored accept/reject cases with
+- `cases.json` through `recognition.py`: 164 authored accept/reject cases with
   stable `id` fields. These require the right exit/stream behavior, valid tree
   schema for success, and correctly located diagnostic codes for rejection.
   They are representative grammar-family coverage, not proof of all combinations.
@@ -78,11 +74,14 @@ independent grader. Behavioral passes do not replace architecture/ownership revi
 The canonical grammar checker can run the same recognition fixtures:
 
 ```sh
-DOTNET=dotnet node tools/peg/test.mjs graders/ch03/cases.json
+NODE_PATH="$PWD/tools/peg/node_modules" \
+LYRIC_CANDIDATE_ROOT="$PWD" \
+LYRIC_LEXER_COMMAND='["/absolute/path/to/candidate-O2"]' \
+node edition-2/tools/peg/test.mjs edition-2/graders/ch03/cases.json
 ```
 
-This requires the separately documented pinned Peggy setup (`make grammar-setup`)
-and a Release compiler for lexing. It executes a different syntax recognizer,
+Use Node.js 22+ and the supplied pinned offline Peggy dependency. No package
+installation is part of the check. It executes a different syntax recognizer,
 not an independent lexer or semantic checker. The fixtures' authored expectations
 remain the oracle; agreement between two implementations alone is insufficient.
 The implementation resource tests are not language-syntax rejection fixtures and

@@ -1,0 +1,10 @@
+digraph Speculation {
+  graph [rankdir=TB, bgcolor="white", pad=0.15, nodesep=0.55, ranksep=0.7];
+  node [shape=box, style="rounded,filled", fillcolor="#edf4fb", color="#415466", fontname="Helvetica", fontsize=17, margin="0.12,0.08"];
+  edge [color="#a74b00", fontname="Helvetica", fontsize=13, style=dashed, penwidth=1.2, arrowsize=1.05];
+  SourceFile -> ParseAttempt [id="parse-active", label="active attempt", arrowhead=onormal];
+  ParseAttempt -> ParseAttempt [id="parse-nesting", label="inner / outer", arrowhead=onormal];
+  ParseAttempt -> SyntaxNode [id="parse-created", label="created", arrowhead=normal];
+  SourceFile -> SyntaxNode [id="parse-pending", label="pending destruction", arrowhead=normal];
+  SourceFile -> SyntaxNode [id="parse-root", label="accepted root", arrowhead=onormal];
+}

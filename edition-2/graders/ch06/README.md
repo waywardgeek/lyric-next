@@ -1,17 +1,18 @@
 # Chapter 6 graders — expressions and control flow
 
-Status: reference increment verified; single code and text reviews incorporated. Fresh-student reconstruction passed all required checks with runtime setup assistance only. Human walkthrough and acceptance remain pending.
+Historical C# evidence: the reference increment and its single code/text reviews completed, and reconstruction passed with runtime setup assistance. Those receipts do not verify the Edition 2 Lyric candidate. Human walkthrough acceptance remains separate.
 
-Run from the repository root with Python 3, the built compiler, and a C11 compiler supporting `__has_builtin` and `__builtin_add_overflow`,
-`__builtin_sub_overflow`, and `__builtin_mul_overflow` (verified with Apple Clang 21):
+Run from the repository root with Python 3, a native candidate compiler, and a C11 compiler supporting `__has_builtin` and `__builtin_add_overflow`, `__builtin_sub_overflow`, and `__builtin_mul_overflow`. Apple Clang 21 was verified historically; other toolchains are not certified by that receipt.
 
 ```sh
-python3 graders/ch06/run.py dotnet compiler/bin/Debug/net10.0/Lyric.dll
+CANDIDATE=/absolute/path/to/candidate-executable
+python3 edition-2/graders/ch06/run.py "$CANDIDATE"
+python3 edition-2/graders/ch06/unsafe.py --chapter=6 "$CANDIDATE"
 ```
 
-For the earlier semantic suite, Chapter 6 uses `python3 graders/ch04/check.py --chapter=6 COMPILER [ARG ...]`: the old value-if rejection becomes a required success for the same source. The current `make test` selects this explicitly; Chapter 4/5 runs retain their original rejection. All other earlier semantic checks remain unchanged.
+Arguments after the script name (and the unsafe milestone option) are the compiler command; do not add a `--` separator. Repeat for candidate builds at `-O0` and `-O2`. Each runner also compiles generated C at both levels. Set `CC` for a different C compiler or additional flags; shell-style quoting is parsed as in Chapter 5. No installation or network access is part of these commands.
 
-Arguments after the script name are the compiler command. Set `CC` for a different C compiler or additional flags; shell-style quoting is parsed as in Chapter 5. `make test` builds both configurations and runs all retained suites including this one. The separate retained Chapter 3 PEG command remains required, as documented there.
+Retain all earlier suites and the separate Chapter 3 PEG comparison using the candidate lexer, as listed in [Chapter 6's exercises](../../book/chapter-06.md#exercises). The semantic suite uses `edition-2/graders/ch04/check.py --chapter=6 COMPILER [ARG ...]`: the earlier value-if rejection becomes required success for the same source. All other earlier semantic expectations remain unchanged. Historical `make test` orchestration is not the native candidate launcher.
 
 ## Required behavior
 
@@ -95,8 +96,8 @@ The review regressions retain RHS-induced immutable double writes (and the retur
 
 ## Retained unsafe-mode checks
 
-`python3 graders/ch06/unsafe.py --chapter=6 DOTNET ASSEMBLY` accepts the same
-candidate command as the other graders. Run for both build configurations.
+`python3 edition-2/graders/ch06/unsafe.py --chapter=6 "$CANDIDATE"` accepts the same
+native candidate command as the other graders. Run for both build configurations.
 Chapter 7 uses `--chapter=7` to add array bounds-emission and borrow-refusal
 checks; Chapter 8 uses `--chapter=8` to run both AoS and SoA layouts.
 
@@ -113,6 +114,8 @@ helper identifiers, require unused definitions, or claim that counting names
 proves unchecked lowering. Runtime checks establish results only for the valid
 inputs exercised; exceptional unsafe cases remain emission-only.
 
-The unsafe grader also executes false assertions at O0/O2 with `-DNDEBUG` and
-requires exit 1, exact `LYR010` location/trace, and empty stdout. Unsafe mode and
-C assertion-disabling flags must not disable Lyric assertions.
+The unsafe grader checks assertions in both modes at O0/O2 with `-DNDEBUG`.
+Safe false assertions require exit 1, exact `LYR010` location/trace, and empty
+stdout. Unsafe assertions erase the entire condition, including its effects;
+their conditions are still type checked. C assertion-disabling flags do not
+disable safe-mode Lyric assertions.

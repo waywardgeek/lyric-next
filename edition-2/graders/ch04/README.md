@@ -1,26 +1,25 @@
 # Chapter 4 semantic checks — reference and student verified
 
-Run from the repository root with Python 3 and the .NET 10 SDK:
+Run from the repository root with Python 3 and your native Lyric candidate.
+Build the candidate at both `-O0` and `-O2` using its documented build command,
+then run this grader for each executable:
 
 ```sh
-make test
+python3 edition-2/graders/ch04/check.py --chapter=4 /absolute/path/to/candidate-executable
 ```
 
-The cumulative target builds Debug and Release and runs all retained checks.
-Override `DOTNET=/absolute/path/to/dotnet` when needed. To supply an independently
-built implementation to this grader alone:
-
-```sh
-python3 graders/ch04/check.py /path/to/dotnet /path/to/Lyric.dll
-```
+The compiler command is positional; this driver does **not** take the `--`
+separator used by the earlier graders. Run all retained Chapter 1–3 checks too,
+as documented in Chapter 4. Historical C# `make test`, Debug/Release, and .NET
+commands are not candidate build instructions.
 
 Cases are **retained**, identified by name, except `branch-value-unsupported`,
 a milestone-only rejection for Chapters 4–5. Chapter 6 intentionally implements
 value-producing conditionals: select `--chapter=6` before the compiler command
 to require the SAME source to succeed as retained `branch-value-supported`.
 The default selection remains Chapter 4; `--chapter=5` preserves that boundary.
-The current cumulative Make target selects Chapter 6. All other expectations
-are unchanged. Source and expected diagnostics are public.
+Use the chapter selection for the milestone being evaluated, not a later
+reference compiler’s capabilities. All other expectations are unchanged. Source and expected diagnostics are public.
 Students may read, but must not modify, graders and expected results.
 
 ## Interface and comparison
@@ -53,7 +52,7 @@ Source, lexical, and syntax failures retain their earlier contracts.
 
 ## Current increment and limits
 
-The 79 cases exercise nongeneric functions, immutable typed
+The 82 cases exercise nongeneric functions, immutable typed
 parameters, string/boolean/unit expressions, direct calls, forward lookup,
 standard `print`/`println` declarations, no-shadowing, and executable entry checks.
 Builtin printing is resolved as an ordinary function signature, not a special
@@ -100,7 +99,11 @@ The retained `long-context` and `long-neighbor` cases check 4,000-term arithmeti
 chains with expected-type and typed-neighbor context respectively. They require
 silent success within the ordinary case timeout, not a performance benchmark.
 
-The retained Chapter 3 PEG comparison is also required separately from `make test`: after building Release, run `DOTNET=dotnet node tools/peg/test.mjs graders/ch03/cases.json` from the solution root, substituting tool paths as needed. Require exit zero and 143/143 authored expectations. See Chapter 3 for pinned setup; prepared offline bundles need no download.
+The retained Chapter 3 PEG comparison is also required separately. Use the
+explicit native lexer command and supplied offline Peggy dependency documented
+in [Chapter 3](../../book/chapter-03.md#exercises-and-completion). Require exit
+zero, all 185 grammar rules, adapter negative controls, and all 164 authored
+expectations; do not silently select the C# reference lexer or install packages.
 
 The three retained `assert-*` cases add the ordinary `assert(bool) -> unit`
 signature, boolean argument checking, and arity checking. False is accepted by

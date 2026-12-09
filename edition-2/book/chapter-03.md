@@ -2,12 +2,15 @@
 
 <!-- common-diagram:start -->
 
-![Syntax ownership is not tree nesting. Text relationships and class descriptions follow.](figures/ch03-common.svg)
+![Syntax ownership is not tree nesting.](figures/ch03-common.svg)
+
+![Speculative membership and deferred cleanup. Text relationships and class descriptions follow.](figures/ch03-speculation.svg)
 
 **New data structures.**
 
 - **SyntaxNode:** One parsed construct. Its source owns its lifetime; ordered parent/child links describe syntax without owning neighboring nodes.
-- **SyntaxFailure:** A value-like exception carrying a Diagnostic to unwind a failed parse. Partially built nodes remain owned by the source.
+- **ParseAttempt:** A temporary source-owned object for one speculative parse. Nonowning created-node membership records what that attempt may reject; active and nesting links identify its enclosing attempt.
+- **SyntaxFailure:** Value-like diagnostic information for a failed parse, not a requirement for language exceptions. A value-like checkpoint preserves cursor and recoverable diagnostic state; the attempt relationships preserve node membership.
 
 [Text relationships and source fields](figures/ch03-relationships.md).
 
@@ -97,7 +100,7 @@ Each `SyntaxNode` stores:
 
 A structural node has no spelling anchor. An operator, name, or literal node anchors the exact original spelling. This is not a copied spelling string or a token index used as a hidden reference. Tokens are temporary parsing inputs; the parser converts the chosen token's position to a source span when constructing the node. Literal anchors retain escapes and suffixes. They are not the lexer's decoded literal values.
 
-There are two distinct relationships. The source **strongly owns** every node and the node points back. Parent/child syntax edges are **weak structural relationships**, maintained at both ends. Here weak means that removing or destroying a tree parent does not destroy its child nodes; the source still owns them. It does not mean `WeakReference<T>`.
+There are two enduring syntax relationships. The source **strongly owns** every node and the node points back. Parent/child syntax edges are **weak structural relationships**, maintained at both ends. Here weak means that removing or destroying a tree parent does not destroy its child nodes; the source still owns them. It does not mean `WeakReference<T>`.
 
 Why use a source-owned collection instead of recursively owned trees? A parser constructs unfinished subtrees and abandons speculative alternatives. One collection gives every node an owner immediately, even before it has a tree parent. It also makes cleanup iterative. Do not replace the source backlink with a service bag or a global lookup.
 
@@ -107,9 +110,9 @@ Declare the enum, persistent fields, constructors, traversal operations, and rel
 
 Construction registers a node with its live source through the source's add operation. Adding a child checks both nodes are alive, belong to the same source, and that the child has no parent. Reject self-attachment and cycles by walking the prospective parent's ancestor chain. Validate before mutation; then update the child collection and backlink together. Child-edge removal checks the actual relationship and clears both ends. Source membership has a stricter lifetime contract: register during construction and remove only during destruction. A live node cannot be detached from its source or transferred to another source, even if it has no tree parent. Its byte anchors belong to its original source; moving membership would silently change their meaning.
 
-Expose read-only child count and indexed traversal, not a publicly mutable list. Give the source a read-only root accessor. Read the root and serialize the tree only after parsing succeeds, never during construction. The root is the first node constructed for a successful parse; an empty source still has a `file` root.
+Expose read-only child count and traversal, not a publicly mutable list. A nonowning doubly linked child relationship preserves sibling order directly, including middle-child removal; do not save a suffix array of handles to reconstruct that order. Give the source a nonowning one-to-one accepted-root relationship and a read-only accessor. Read that link and serialize only after parsing succeeds and phase cleanup finishes. Collection position is not node identity; an empty source still has a `file` root.
 
-Destroying a node removes its parent edge, detaches its nonowning child edges, and removes its source membership through complete relationship operations. Use Lyric’s generated relationship cleanup; a user finalizer must not duplicate it. Validate operations on live nodes before mutation so refusal leaves the graph unchanged. A destroyed Lyric node is no longer available: do not inspect a destroyed flag, reinsert it, or destroy it again. Destroying the source clears its nodes before its tokens and bytes. Drain the surviving source collection in reverse construction order, fetching each next live member from the source rather than retaining destroyed handles. This preserves efficient removal and avoids recursive destruction through the weak tree edges. Re-lexing also clears any previous syntax first.
+Destroying a node removes its parent edge, detaches its nonowning child edges, and removes its source membership through complete relationship operations. Use Lyric’s generated relationship cleanup; a user finalizer must not duplicate it. Validate operations on live nodes before mutation so refusal leaves the graph unchanged. A destroyed Lyric node is no longer available: do not inspect a destroyed flag, reinsert it, or destroy it again. Destroying the source clears its nodes before its tokens and bytes. Drain the surviving owning relationships by fetching each next live member afresh, never retaining a successor across destruction. Linked source ownership needs no source-index recovery or ordering workaround, and weak tree edges avoid recursive subtree destruction. Re-lexing also clears any previous syntax first.
 
 Temporary local references do not need model backlinks. A future semantic object that **retains** a node reference does introduce a persistent relationship and must maintain its reverse end. The two existing backlinks do not exempt later modules from this rule.
 
@@ -133,11 +136,19 @@ Thus `Box<Box<i32>>` works without changing lexer output, and `a >> b` remains a
 
 A PEG's alternatives are ordered. They are not a suggestion to accept whichever interpretation later passes type checking. Follow the canonical grammar and its [review notes](../../grammar-review.md).
 
-For an alternative that requires speculation, save three things: cursor index, second-half flag, and source node count. Try the alternative. If it fails with an ordinary syntax failure, destroy nodes added after the saved count and restore both cursor components. If it succeeds, keep the constructed subtree. Do not catch resource exhaustion as a reason to try another grammar alternative.
+Represent a speculative parse with a source-owned `ParseAttempt`, not a source node count or an array of saved handles. A value-like checkpoint stores the cursor index, second-half flag, and recoverable diagnostic. The source has a nonowning active-attempt link; outer/inner links form the active nesting chain. Each attempt has a nonowning `created` relationship to its new nodes. Initialize each node, register source ownership, then register membership in the active attempt. Ownership and speculative membership are different facts; omitting the latter would defeat rollback.
+
+Finish every attempt explicitly. An inner success transfers its created memberships into the enclosing attempt, so an outer failure can still reject those nodes. Outermost success removes created memberships without destroying nodes. Rejection transfers created nodes to the source's nonowning pending-destruction relationship and restores the checkpoint. Keep a resource-limit diagnostic sticky; never turn exhaustion into another grammar alternative. Every finish restores the enclosing active attempt and removes the completed nesting link.
+
+Neither commit nor rejection destroys nodes or attempts during recursive parsing. Keep completed attempts source-owned until phase cleanup too. This separation is necessary because a recursive call that may destroy a `SyntaxNode` invalidates saved handles of that class under Lyric's conservative lifetime rules, even when the intended victims are only newly created nodes.
+
+The outer parser entry finishes its root attempt on both outcomes. On success it publishes the root through the source-root relationship before cleanup. After recursion returns and no attempt remains active, drain pending nodes, then completed attempts. Fetch each member afresh through the surviving source and destroy it; generated teardown removes every membership. Do not save a successor across destruction. Afterward, reacquire the accepted root through its maintained source link, not a pre-drain local handle. Serialize that accepted tree, never the entire source-owned collection.
+
+Deferred cleanup retains rejected nodes until phase end, and nested commits transfer memberships proportional to the nodes they commit. These are real costs, not a measured speedup. The benefit is a direct relationship model without indices standing in for identity, stale snapshots, or weakened lifetime checking.
 
 Apply this rule to optional and repeated sequences too, not just alternatives named “generic.” In a named type, optional type arguments must roll back as a whole: `x as T < y` is a comparison whose left operand is a cast, not a malformed required type application. Conversely, `x as T<U>` keeps the completed generic type. For repeated `"." Ident` segments, consume neither token unless both match. Thus `x as T.0` leaves `.0` for tuple-member parsing, while `x as pkg.T` retains the qualified type. The same distinction applies to the variant name in `x is T.0` versus `x is pkg.T`. A two-token lookahead suffices for this short repeated unit; nested optional type arguments use the full checkpoint.
 
-Speculative helpers must not perform lasting edits to nodes that predate their checkpoint. In particular, parse a proposed generic suffix and its required lookahead before attaching the existing base expression to a new generic node. Destruction can then undo the abandoned attempt locally; no token copies or general transaction framework are needed.
+Speculative helpers must not perform lasting edits to nodes that predate their checkpoint. In particular, parse a proposed generic suffix and its required lookahead before attaching the existing base expression to a new generic node. Commit that alternative before attaching the preexisting base. Rejection can then queue only its new nodes without reconstructing earlier tree edits; no token copies or general transaction framework are needed.
 
 The generic suffix is tried before comparison parsing and must be followed by `(` or `.`. Consequently `a < b > (c)` is generic syntax, while `a < b >> c` falls back to comparison and shift syntax after the attempted suffix fails. Restore the half-token state as well as the index. A later unknown type name does not reopen that syntactic choice.
 
@@ -188,7 +199,7 @@ Use located `LYC201` syntax diagnostics in Chapter 1's format. A failed parse cl
 
 Bound active recursive parsing calls. The reference uses a budget of 128 guarded calls and reports `LYC203: Parser nesting limit exceeded.` Resource exhaustion is not evidence that the language forbids the input. Guard recursive type, expression, prefix, pattern, conditional, and block paths; a guard on parentheses alone leaves other overflow paths open.
 
-A long left-associated expression creates a deep tree without equally deep parser recursion. Serialize with an explicit stack of node/child-position frames, writing the opening object, children in order, then closing it. Do not use recursive serialization or destruction after making the parser iterative enough to accept that tree. If the chosen JSON writer has an independent nesting limit, configure it to accommodate these accepted trees too. The original C# implementation needed an explicit `JsonWriterOptions.MaxDepth`; that API is not a Lyric dependency. The 4,000-term boundary check verifies the complete serialized tree, not just successful parsing. Parser recursion guards, iterative traversal, and serializer configuration address separate limits; none promises unlimited inputs.
+A long left-associated expression creates a deep tree without equally deep parser recursion. Serialize iteratively through the maintained child, sibling, and parent links: open a node, descend to its first child, then close and ascend until a next sibling is available or the root is finished. No destruction occurs during serialization, and no array of node-reference frames is needed. Do not use recursive serialization or destruction after making the parser iterative enough to accept that tree. If the chosen JSON writer has an independent nesting limit, configure it to accommodate these accepted trees too. The original C# implementation needed an explicit `JsonWriterOptions.MaxDepth`; that API is not a Lyric dependency. The 4,000-term boundary check verifies the complete serialized tree, not just successful parsing. Parser recursion guards, iterative traversal, and serializer configuration address separate limits; none promises unlimited inputs.
 
 ## 8. Inspect and verify real components
 
@@ -212,47 +223,58 @@ Starting with your accepted Chapter 2 implementation:
 1. Declare and implement the shared syntax model, complete relationship operations, root/traversal access, and iterative cleanup. Document the identity/value distinction and the weak tree edges.
 2. Implement the full current PEG syntax using the algorithms above and the exact public shape inventory. Preserve source anchors, contextual closing angles, ordered alternatives, separators, and all role information.
 3. Add both inspection modes and the diagnostic/resource behavior. Review failure paths as carefully as successful trees.
-4. Run all retained graders in Debug and Release. No Chapter 3 tests are chapter-only. The [grader contract](../graders/ch03/README.md) supplies entry points, comparison rules, timeouts, and stable test identifiers. You may read fixtures, but not change their expectations or inspect an existing Chapter 3 solution.
+4. Run all retained Chapter 1–3 graders with the candidate built at native `-O0` and `-O2`, replacing the historical C# Debug/Release configurations. No Chapter 3 tests are chapter-only. The [grader contract](../graders/ch03/README.md) supplies comparison rules, timeouts, and stable identifiers. You may read the supplied C# reference under the reference-assisted execution agreement; record useful assistance without mechanically porting its storage or cleanup. Do not change valid fixture expectations or substitute the reference executable for the candidate.
 
-The following is the historical C# build recipe, not a command for the Lyric candidate. At chapter entry, adapt the existing public grader invocation to the candidate while preserving the same retained cases and comparison rules. The original recipe used the repository layout, .NET 10/C# 14, and Python 3:
-
-```sh
-make test
-```
-
-Use `make test DOTNET=/absolute/path/to/dotnet` if necessary. A different implementation may supply its own command after `--` to each public grader; run every retained Chapter 1–3 grader in both configurations. Do not use the reference executable to stand in for your implementation.
-
-For the separate required syntax comparison, Node 22 or newer and the pinned Peggy development dependency are needed. If not already installed, `make grammar-setup` downloads that dependency locally with install scripts disabled; it requires network access but no credentials. Ordinary checking does not install anything:
+From the repository root, set `CANDIDATE` to the absolute native executable for the configuration being checked. Python 3 is required. Repeat this complete group for both builds:
 
 ```sh
-make release
-DOTNET=dotnet node tools/peg/test.mjs graders/ch03/cases.json
+CANDIDATE=/absolute/path/to/candidate-executable
+for grader in ch01/grade.py ch02/tokens.py ch02/unicode.py ch03/recognition.py ch03/trees.py ch03/boundaries.py; do
+    python3 "edition-2/graders/$grader" -- "$CANDIDATE" || exit "$?"
+done
 ```
 
-The `DOTNET` recipe above belongs to the original C# run; adapt the comparison’s lexer invocation at chapter entry to use the candidate. Passing means all authored expectations pass, not merely that the parsers agree. Resource-limit cases intentionally are not PEG language-rejection fixtures.
+The separate required PEG syntax comparison uses Node 22 or newer and the supplied pinned Peggy dependency. Checking does not install dependencies or require network access. `LYRIC_CANDIDATE_ROOT` identifies the directory containing `lyric-grammar.peg`; `LYRIC_LEXER_COMMAND` is a JSON command array, executed without a shell. From the repository root:
 
-Validate this actual offline workload early; `node --version` does not exercise
-all JavaScript/OpenSSL initialization or library access. In a confined workspace,
-ask the orchestrator about missing runtime libraries or configuration instead of
-installing dependencies, widening access, or changing host configuration. Use the
-provided environment and direct Node command if the system Make launcher strips
-required loader variables. Keep the explicit `graders/ch03/cases.json` argument:
-the smaller development fixture default is not the required 143-case comparison.
-Verify the reported inventory, not just a zero exit status.
+```sh
+export NODE_PATH="$PWD/tools/peg/node_modules"
+export LYRIC_CANDIDATE_ROOT="$PWD"
+export LYRIC_LEXER_COMMAND="$(python3 -c 'import json,sys; print(json.dumps([sys.argv[1]]))' "$CANDIDATE")"
+node edition-2/tools/peg/test.mjs edition-2/graders/ch03/cases.json
+```
+
+For supplied chapter-input snapshots, use their corresponding grader, grammar, adapter, and dependency paths. No reference lexer is selected implicitly. Keep the explicit chapter corpus argument: the smaller development default is not the required 164-case comparison. The current workload checks 185 grammar rules, adapter negative controls, and all 164 authored expectations. Validate that workload, not merely `node --version` or a zero exit. Ask the orchestrator about unavailable supplied dependencies rather than installing packages or changing host configuration.
+
+Passing means satisfying authored expectations, not merely making the PEG and handwritten parsers agree. Resource-limit cases intentionally are not PEG language-rejection fixtures. Historical `make test`, .NET, and `make release` commands describe the C# implementation, not this candidate's build.
 
 Completion requires those checks, architecture/lifecycle review, and the practical walkthrough below. Human acceptance remains distinct from automated results. Do not begin type checking or code generation to make this syntax chapter appear more complete.
 
 ## Take it for a Spin
 
-The following commands document the original C# walkthrough. At chapter entry, substitute the supplied candidate invocation; keep the input and expected observations unchanged. From the repository root:
+Set `CANDIDATE` to the absolute path of your built native compiler. These
+commands inspect syntax only; they do not execute the Lyric program or require
+Peggy, network access, credentials, or paid services.
 
 ```sh
-make spin03
+CANDIDATE=/absolute/path/to/candidate/compiler
+work=$(mktemp -d)
+printf '%s\n' 'func main() { print("Hello, world!"); }' > "$work/hello.ly"
+printf '%s\n' '1 + 2 * 3' > "$work/arithmetic.ly"
+printf '%s\n' '1 +' > "$work/incomplete.ly"
+"$CANDIDATE" --inspect-syntax "$work/hello.ly"
+"$CANDIDATE" --inspect-expression "$work/arithmetic.ly"
+"$CANDIDATE" --inspect-expression "$work/incomplete.ly"
+# The preceding command is expected to reject the incomplete expression.
+rm -rf "$work"
 ```
 
-This builds Release and uses temporary `.ly` files to show hello world's tree, arithmetic precedence, and a located rejection of an unfinished expression. It does not execute Lyric or require Peggy, network access, credentials, or paid services. Temporary files are removed automatically. Set `DOTNET` or `PYTHON` on the Make command line if needed.
-
-Look for `main`, the ordinary `print` call, and its string argument in the first tree. In the arithmetic tree, multiplication must be beneath addition. The final example must report an error, not print a partial tree. Edit your own source file and inspect it directly with `dotnet compiler/bin/Release/net10.0/Lyric.dll --inspect-syntax your-file.ly` when you want to explore further.
+Look for `main`, the ordinary `print` call, and its string argument in the first
+tree. In the arithmetic tree, multiplication must be beneath addition. The final
+example must report a located error and return nonzero, not print a partial tree.
+Use `--inspect-syntax your-file.ly` to explore a complete source file. These
+inspection interfaces passed the automated chapter checks; human walkthrough
+acceptance remains separate. The original C# `make spin03` recipe is historical,
+not a required native-candidate build command.
 
 
 ## Sources for the opening

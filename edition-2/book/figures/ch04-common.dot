@@ -18,10 +18,10 @@ edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
 "SemanticSymbol" -> "SemanticScope" [id="function-scope", color="#164f86", penwidth=2, style=solid, arrowhead=onormal, label="function scope", tooltip="SemanticSymbol.FunctionScope -> SemanticScope; reverse SemanticScope.Function"];
 "SemanticSymbol" -> "SyntaxNode" [id="declaration", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=onormal, label="declaration", tooltip="SemanticSymbol.Declaration -> SyntaxNode; reverse SyntaxNode.DeclaredSymbol"];
 "SemanticFact" -> "SyntaxNode" [id="fact-node", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=onormal, label="checked expression", tooltip="SemanticFact.Node -> SyntaxNode; reverse SyntaxNode.Fact"];
-"SemanticFact" -> "SemanticSymbol" [id="fact-symbol", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=onormal, label="resolved declaration", tooltip="SemanticFact.Symbol -> SemanticSymbol; reverse SemanticSymbol.Uses"];
+"SemanticSymbol" -> "SemanticFact" [id="fact-symbol", color="#164f86", penwidth=2, style=solid, arrowhead=normal, label="dependent facts", tooltip="SemanticSymbol.Uses -> SemanticFact; reverse SemanticFact.Symbol"];
 "SemanticFailure" -> "Diagnostic" [id="semantic-error", color="#687682", penwidth=1.2, style=dotted, arrowhead=onormal, label="", tooltip="SemanticFailure.Diagnostic -> Diagnostic"];
 "SemanticType" [label="SemanticType", fillcolor="#edf4fb"];
 "SemanticAnalysis" -> "SemanticType" [id="canonical-types", color="#164f86", penwidth=2, style=solid, arrowhead=normal, label="interned\nidentities", tooltip="SemanticAnalysis.TypeBuckets -> SemanticType; reverse SemanticType.Analysis"];
-"SemanticType" -> "SemanticSymbol" [id="canonical-symbols", color="#704090", penwidth=1.2, style=dashed, arrowhead=normal, label="typed\nsymbols", tooltip="SemanticType.Symbols -> SemanticSymbol; reverse SemanticSymbol.Type"];
-"SemanticType" -> "SemanticFact" [id="canonical-facts", color="#704090", penwidth=1.2, style=dashed, arrowhead=normal, label="typed\nfacts", tooltip="SemanticType.Facts -> SemanticFact; reverse SemanticFact.TypeLink"];
+"SemanticType" -> "SemanticSymbol" [id="canonical-symbols", color="#164f86", penwidth=2, style=solid, arrowhead=normal, label="typed\nsymbols", tooltip="SemanticType.Symbols -> SemanticSymbol; reverse SemanticSymbol.Type"];
+"SemanticType" -> "SemanticFact" [id="canonical-facts", color="#164f86", penwidth=2, style=solid, arrowhead=normal, label="typed\nfacts", tooltip="SemanticType.Facts -> SemanticFact; reverse SemanticFact.TypeLink"];
 }

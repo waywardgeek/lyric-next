@@ -182,3 +182,346 @@ The full sheet and local skills were read, but host activation of
 `lyric-spec-execution` was refused because it was not offered. Reading those files
 was guidance, not successful persistent skill activation. No reconstruction, host
 reconfiguration, installation or compiler rebuild occurred.
+
+
+## Chapter 1 reference-assisted Lyric pilot
+
+The first executable Edition 2 pilot built the source reader with one coder and
+the supplied C# reference. Common holds shared declarations; directory modules
+import them. Compilation owns SourceFile through a maintained LinkedList, whose
+teardown is generated. Scanner references are transient borrows. The thin C
+adapter handles OS arguments, files and output; decoding, Unicode validation,
+positions, diagnostics and JSON remain in Lyric.
+
+The sheet incorrectly said foreign declarations require `trusted`. The supported
+spelling is module-scope `extern "C" func` and `ffi func` on calling functions;
+`trusted { ... }` is not that syntax. The sheet now makes this explicit. Invented
+module directives, a nonexistent formatting API and wrong struct initialization
+were separate candidate mistakes, not bootstrap defects. The corrected
+Common/spoke ownership probe emitted C, linked and ran without compiler changes.
+
+A separate minimal probe exposed a bootstrap lowering abort, unresolved at the pilot boundary (the subsequent authorized correction is below):
+
+```lyric
+extern "C" func pilot_status(code: i32) -> i32
+ffi func main() {
+    if true {
+        pilot_status(1)
+    }
+}
+```
+
+The compiler threw `InvalidOperationException: Checked IR widening is invalid`
+with reported exit 134. Binding `let ignored = pilot_status(1)` emitted C
+successfully, and the candidate uses that spelling. This is a bounded workaround,
+not a language requirement, a general diagnosis, or a bootstrap fix. Both probes
+and the original failure remain in the pilot evidence.
+
+Final receipts report 82/82 behavioral cases and a passing comparison self-check;
+earlier 0/82 and 75/82 attempts remain recorded. Root inspection confirmed the
+final successful receipts and matching hashes for 142 original frozen input files
+and 11 candidate receipt entries. The omitted shared grader README was supplied
+as a separately recorded addition; grader code and expectations were unchanged.
+Commands, failures and identities are recorded locally under
+`/Users/bill/projects/lyric-selfhost-pilot/candidate/` in `README.md`, `logs/`,
+`candidate-hashes.json`, and the pilot input manifests. These local receipts are
+not published portable artifacts.
+
+This establishes one native configuration, not the historical two-C#-configuration
+recipe, a full compiler regression, blind reconstruction, or human acceptance.
+The two-configuration recipe needs a deliberate Lyric migration decision. Chapter
+1 also had stale no-reference and C# implementation instructions; these now match
+the approved reference-assisted Lyric scope. The coder stopped at Chapter 1. No
+Chapter 2 execution, bootstrap modification or post-pass rerun follows from this
+result. Feedback is input to our method review, not another acceptance gate.
+
+
+## Discarded expression results and floating native ABI
+
+After the pilot, Bill authorized fixing the lowering abort and implementing the
+already approved floating-point FFI extension. The passing pilot candidate and its
+frozen inputs were not changed or rerun.
+
+### Statement results: evaluate, discard, clean up
+
+The checker assigns unit to a statement-valued `if`, but lowering passed its last
+expression directly to the region's `Yield`. `End` then tried to widen an `i32`
+result to unit and threw an internal exception. This was not an intended source
+rejection or an FFI restriction: an ordinary value-returning call has the same
+statement-result problem.
+
+`FunctionLowering.Statement` now evaluates the expression normally and supplies a
+unit node when the required region result is unit. The discarded expression remains
+registered for region cleanup. It is not transferred into the unit result. This
+ordering preserves call side effects and releases discarded owned results instead
+of leaking them. Value-producing regions continue to yield their checked value.
+The construction lesson is placed beside structured regions in Edition 2 Chapter 9.
+
+The retained `graders/ch09/discarded_result.py` exercises ordinary discarded calls
+and exact side-effect output. Its branch-final calls deliberately have no semicolon:
+the first fixture used semicolons and passed the old compiler, so it did not detect
+the defect. The corrected fixture reproduces the old widening abort and passes the
+new compiler at O0/O2. This sensitivity check preserves the syntax that reaches the
+failing path, rather than treating any nearby successful example as regression proof. The later native regression also observes a discarded
+counted result finalizing exactly once before the following statement. The original
+native-call reproducer is retained in the pilot evidence; binding an unused result
+was a temporary workaround, not a new language rule.
+
+### Floating-point native signatures
+
+The C emitter already represented `f32` as `float` and `f64` as `double`. Missing
+admission rules prevented using those representations in the native ABI. The shared
+`SemanticTypes.IsNativePlainData` walk now admits floats as leaves alongside
+integers, preserving recursive finite-record validation. The explicit scalar
+`ptr<T>` admission also accepts both floating widths. No new type registry,
+conversion wrapper, integer packing scheme, or variadic promotion is introduced.
+
+The extension covers fixed-arity parameters/results, recursively plain-data fields,
+and typed pointees. Existing trust, alignment, lifetime, read-only access, and
+borrowed-buffer leases remain in force. Variadics, callbacks and `long double`
+remain excluded. Edition 2 Chapter 20 retains its narrower introductory milestone;
+Chapter 21 constructs the extension. The specification and shared cheat sheet now
+state the implemented rule rather than advertising it as pending.
+
+The public `graders/ch21/foreign_float.py` uses a real C adapter and generated header.
+It checks both widths, mixed integer/float arguments, nested record results, signed
+zero, minimum subnormal round trips, typed pointer reads/writes, discarded-call side
+effects and counted-result cleanup. Native `-O0` and `-O2` use no fast-math. C size
+and precision assertions make the local binary32/binary64 assumption explicit.
+These are local ABI checks, not proof for every target or general leak freedom.
+
+Verification completed with an offline Release build: zero warnings and errors.
+Both new retained graders pass at O0 and O2. Against the preserved pre-upgrade
+bootstrap, the corrected discard grader detects `Checked IR widening is invalid`,
+and the floating grader detects the expected `LYC306` admission refusal. These
+old-build failures establish defect sensitivity, not failures of the corrected build.
+
+The bounded regression run passed 250/250 Chapter 6 execution cases, 92/92 ownership
+IR cases, 33/33 IR C-emission cases, 45/45 float execution cases, 16/16 unsafe-float
+checks, and 4/4 target checks, plus struct-access and const-reference graders. A
+subsequent rebuild changed only foreign-signature diagnostic wording; both new
+graders and six directly affected native suites passed against that final build:
+foreign admission, integer pointers, integer access, borrowed buffers, foreign
+structs, and struct pointers. The earlier control-flow/ownership/float receipts are
+reused evidence for unchanged implementations, not fresh runs of that final rebuild.
+
+The final floating fixture observes signed-zero bits in C, avoiding a prerequisite
+on Chapter 23's Lyric bit intrinsics. Floating pointer loads/stores use native-owned
+storage; the existing borrowed-buffer suite separately verifies its lease rules.
+These checks do not establish a new typed conversion API, universal ABI portability,
+or general memory safety. Root and Edition 2 grader copies agree and their exercise
+references are updated. No whole-suite campaign, installation, pilot candidate rerun,
+Chapter 2 execution, or Edition 2 reconstruction occurred. Human walkthrough
+acceptance remains separate. The final DLL SHA-256 is
+`3182de19c98437b46b3dc6e35078d0a189ed49cdafeb9f86b0c1a2891c5f59b0`. Early harness
+failures are not compiler failures: the first native command used an unsupported
+output option; the first adapter run omitted header generation and imposed a new
+warnings-as-errors requirement on generated runtime C. The corrected harness emits
+the header, checks the handwritten adapter with strict warnings, and compiles the
+runtime normally. A boolean-pointee refusal still produces LYC306; its old
+integer-only message expectation was migrated to the expanded diagnostic wording.
+A mistakenly named nonexistent C-string script was a runner setup error, not a
+failed behavioral case. Original failed receipts remain preserved.
+
+Chapter 2 entry caught a leftover summary sentence in the cheat sheet calling floating FFI planned after its detailed ABI section had been updated. The canonical summary was corrected; the builder received the clarification without changing its frozen input snapshot. This was a documentation consistency correction, not an additional compiler change or test result.
+
+
+## Chapter 2 execution exposed incomplete struct-valued class fields
+
+The reference-assisted Edition 2 coder represented a token span as a value-like
+`Span` containing two `Position` structs and stored it directly in `Token`.
+The frozen bootstrap rejected `Token.span: Span` with LYC306 at the type name,
+before constructor initialization could matter. Bill authorized a bounded
+bootstrap repair, construction-teaching correction, and continuation with the
+same candidate; the orchestrator did not edit the candidate.
+
+Ordinary and relationship-contributed class-field declarations called the type
+reader without enabling struct names. Struct-member declarations already enabled
+them. Both class paths now resolve canonical struct types while retaining the
+existing persistent-storage validation. A struct must not hide an unmanaged
+ordinary-object reference, and field admission does not waive initialization.
+
+Admission alone exposed two downstream assumptions. Nested aggregate selection
+received an unresolved class place rather than a fixed address; lowering now
+resolves that place with the existing AddressOf operation before selecting a
+struct field or tuple component. Class destruction also chose only array release
+or scalar counted unref. It now selects the existing recursive DropStruct or
+DropTuple operation for aggregate fields, preserving user-finalizer and relationship
+cleanup ordering. This is reuse of the established aggregate ownership operations,
+not another cleanup system or a flattened representation of spans.
+
+The new public `graders/ch10/class_struct_fields.py` checks independent copied
+nested spans, array payload independence and counted-member destruction, rejection
+of unmanaged objects hidden in structs, and preservation of definite initialization
+for contributed struct fields. The execution cases use native O0 and O2 and exact
+output; negative cases require the intended diagnostic rather than any failure.
+The original bootstrap rejected the positive cases with LYC306. The admission-only
+attempt reached IR validation failures for SelectStruct and Unref, demonstrating
+why parsing/type admission was insufficient. Initial contributed-field fixtures
+incorrectly expected helper-based initialization, public contributed fields, or
+implicit default initialization; these invalid expectations were corrected, not
+implemented as new language features. The retained contribution case is explicitly
+an initialization refusal, not evidence of successful contributed-field execution.
+
+The focused final run passed two execution cases at both optimization levels and
+two refusals. The Release build had zero warnings and errors. All seven affected
+stages passed: the new class-field check, structs, struct values, borrowed structs,
+tuples, aggregate participants, and the corrected relationship suite (21 execution
+cases and 32 refusals). The first six passes are reused unchanged-input evidence;
+the relationship suite was rerun after the diagnostic-contract migration below.
+The DLL hash remained unchanged throughout. This is bounded regression evidence,
+not full-suite, cross-layout, reconstruction, or human acceptance.
+Local receipts, including failed attempts, are retained under the external pilot's
+`bootstrap-repairs/class-struct-fields/` directory.
+
+Edition 2 Chapter 2 now explains value-like span storage and corrects another
+C#-shaped suggestion: absent literal bytes are not a nullable Lyric array.
+An explicit presence tag plus owned bytes distinguishes absence from a present
+empty value while preserving the existing JSON null-versus-empty-array contract.
+Chapter 10 teaches canonical field admission, class-place address resolution, and
+recursive aggregate field cleanup at their construction points. These corrections
+do not add an optional-type feature or new Chapter 2 behavioral requirements.
+
+The existing relationship suite initially passed all 21 execution cases but rejected
+our new result for its old `persistent-struct-field-unsupported` fixture. That
+fixture nests an ordinary unmanaged `Node?` through a struct and tuple. With
+struct fields admitted, the correct rejection is the existing persistent-storage
+diagnostic `LYC304`, not the former name-resolution refusal `LYC306`. We renamed
+the case `persistent-ordinary-nested-struct` and updated that diagnostic in both
+public grader copies; the program must still be rejected. The original failing
+receipt is preserved, and the affected suite is rerun without rebuilding the DLL.
+
+
+## Chapter 3 rollback needs relationships, not saved array positions
+
+The Edition 2 parser held a left-hand syntax node across recursive parsing of a
+right-hand expression. Its count-based speculative rollback could destroy newly
+created syntax nodes. Lyric's class-wide destruction effects consequently rejected
+the saved handle with LYC330. In an isolated copy, removing only rollback's
+destruction loop allowed C emission; the original candidate remained unchanged.
+That isolated the destructive effect, not a compiler defect or a valid cleanup fix.
+
+Cadence initially proposed retaining source-collection positions and reacquiring
+nodes afterward. Bill redirected the design toward real relationships, warning
+that arrays of object references should trigger a model review. Collection positions
+would encode an invariant indirectly and preserve the wrong mental model. Bill
+suggested speculative linked membership, deferred destruction, and a maintained
+one-to-one link through a surviving owner when a node must be reacquired. The coder
+and Cadence selected speculative membership plus a phase-end destruction queue;
+per-recursive-local survival slots would have been more invasive.
+
+The source remains the sole strong owner of syntax nodes and temporary
+`ParseAttempt` objects. An active-attempt link and outer/inner links represent
+nesting. Each attempt has nonowning created-node membership. Inner commit transfers
+that membership outward, preserving the enclosing attempt's right to reject inner
+successes. Rejection transfers memberships to a source pending-destruction relation
+and restores cursor/diagnostic state, without destroying anything during recursion.
+Completed attempts also remain alive until phase cleanup. Speculative alternatives
+must delay attachment of preexisting nodes until commitment; this is not a general
+undo system for arbitrary tree mutation.
+
+The outer entry finishes its root attempt on both outcomes. It publishes the root
+through a maintained nonowning source-root link on success, drains pending nodes
+then completed attempts through fresh live-owner lookups, and reacquires the root
+afterward. No saved successor or pre-drain node handle is reused. Generated teardown
+removes memberships at both ends. Doubly linked syntax children preserve order on
+removal and replace the former temporary suffix array of handles. Source ownership
+is linked too; no source-index identity, counting, unsafe escape, or lifetime-check
+weakening is introduced. Deferred reclamation retains rejected nodes longer, and
+nested commit transfers have a cost proportional to their membership counts; no
+measured speedup is claimed.
+
+The isolated relationship probe emitted, compiled natively, and ran successfully.
+It exercised inner acceptance followed by outer rejection, ordered middle-child
+removal, fresh root lookup after draining, and failure cleanup. Probe syntax errors
+and mutation-inside-assert mistakes were corrected before that result: unsafe mode
+can erase assertions and their evaluation, so mutations must occur separately.
+The integrated relationship layer then compiled without changing the bootstrap.
+The coder later found and corrected a constructor omission: source ownership had
+been registered but active created-node membership had not. Both registrations are
+necessary. All eight identified speculative success paths needed explicit commit;
+count-based rollback had previously made success look like doing nothing.
+
+Edition 2 Chapter 3 now teaches this model at its class guide, ownership section,
+ordered-choice algorithm, and serialization boundary. Its two diagrams and
+relationship companion distinguish strong ownership from temporary weak links,
+with each relationship drawn once. Serialization traverses maintained parent and
+sibling links iteratively instead of storing an array of node-reference frames.
+The original 397-file Chapter 3 input generation remains unchanged; this is recorded
+assistance and canonical teaching correction, not an unassisted reconstruction claim.
+
+Final verification: the separate Chapter 3 campaign passed at native O0 and O2:
+82 source cases, 58 token cases, 99,826 NFC vectors, 1,112,064 Unicode scalar
+classifications and seven malformed requests, 164 syntax recognition cases,
+72 tree cases, and seven parser boundaries. The independent PEG check passed
+185 rules, its adapter negative controls, and 164 fixtures using the candidate
+lexer. The two builds and thirteen checks have recorded exit zero and empty stderr.
+Cadence independently verified the saved summaries, 23 candidate source hashes,
+build-script hash, both executable hashes, bootstrap hash, and all 397 frozen
+input hashes without rerunning the passing candidate. Earlier partial baselines
+and failed attempts remain preserved. This is relationship-design-assisted
+construction, not blind reconstruction or general lifetime-safety proof.
+Human walkthrough acceptance, promotion, and publication remain separate and
+unclaimed.
+
+## Edition 2 Chapter 4: let ownership express semantic invalidation
+
+The coder identified that Chapter 4 required dependent facts to disappear when their symbol or type disappeared, while the teaching described weak dependencies. Generated weak detachment prevents dangling memberships but does not delete an invalid fact. Cadence initially proposed an explicit retirement operation to preserve those weak arrows. Bill corrected the model instead: if an object cannot make sense without another, the prerequisite generally should own the dependent. Reference direction is not ownership direction.
+
+Canonical types now explicitly own their typed symbols and facts; symbols own facts that require them. Existing analysis/scope ownership remains. Multiple owning parents express multiple lifetime prerequisites, and generated destruction removes the dependent from all surviving owners. The fact never owns its shared prerequisite. This removes the proposed caller-maintained retirement checklist rather than adding another cleanup mechanism. Optional temporary hints and syntax links remain nonowning.
+
+The lesson is absorbed into the canonical cheat sheet and Edition 2 Chapter 4 class guide, lifecycle explanation, diagram and relationship companion. The diagram was rendered and visually inspected. A separately hashed clarification supplement preserves the original 404 frozen inputs, which were verified unchanged. These are teaching/source-identity checks, not Chapter 4 implementation or behavioral verification. The same coder retains candidate ownership and the existing grader contract; no new tests or gates were added.
+
+Subsequent Chapter 4 execution completed with the same coder and candidate: all 17 recorded stages passed (two native candidate builds, seven cumulative suites at each of `-O0` and `-O2`, and the independent PEG comparison). Both semantic runs passed 82/82, and all recorded stderr files were empty. The initial 76/82 integration failure remains preserved; it is superseded, not erased. Cadence independently checked 38 source hashes, 404 frozen-input hashes, both executable hashes, and all 221 manifest entries inside the archived endpoint. Evidence is retained under the candidate’s `logs/ch04/final/` and `evidence/ch04/`; the endpoint archive SHA256 is `bce0b16e3053077fb5359f26af3c9007ab65ef9ee583975ccb68a11a81ccd69b`. The coder submitted completion with no live jobs. This establishes automated completion and preserved identity, not human walkthrough acceptance, installation, or a general proof of compiler correctness. No passing-candidate rerun was requested.
+
+## Edition 2 Chapter 5: emission values are not object memberships
+
+The emitter preparation replaced a symbol-name dictionary and syntax-node work maps with generated-name value metadata on the authoritative semantic symbol, reset for each emission pass, and value-only expression results traversed through existing syntax relationships. Temporary value data does not by itself justify a separate ownership graph. This preserves evaluation order without retaining destructible syntax handles in local work arrays.
+
+The coder reported an intermediate 35/80 emitter result after a self-authored probe incorrectly imposed a unit-only restriction on discarded expressions. The unchanged public fixtures exposed that extra restriction; correcting the candidate preserved evaluation and the existing explicit/missing-return rules. This was not a new bootstrap defect or permission to weaken the fixtures.
+
+Chapter 5 then completed all 20 saved stages with exit zero and empty stderr, including both native candidate builds, cumulative checks, both 80/80 emitter suites, comparison self-check and independent PEG comparison. Cadence independently verified 43 source hashes, all 407 frozen inputs, both executables and all 184 archived members without rerunning the passing candidate. Evidence remains under `logs/ch05/final/` and `evidence/ch05/` in the candidate workspace; archive SHA256 is `127890eb7dc9c6b0fec7dcabd486413b4c79239836592edf5f26adc8657c0bcf`. Optional sanitizer checks and human walkthrough acceptance were not performed. These receipts establish this automated milestone, not general safety, portability or performance proof.
+
+### Edition 2 Chapter 6 — control flow, effects, and verified completion
+
+Compound assignment captures the old target before evaluating the RHS once.
+Checking requires definite assignment before that evaluation, then reacquires the
+flow membership afterward: RHS effects may already have written an immutable
+binding. Emission preserves this ordering with a typed old-value temporary and
+width-specific checked arithmetic or unsigned modular wrapping.
+
+Loop nesting comes from syntax ancestry. Transfer snapshots are captured before
+block-local flow cleanup. Back edges contribute possible writes, not definite
+assignment after a possibly zero-iteration loop. Analysis owns loop records;
+loops own flow summaries, and loops and symbols jointly own deferred write
+records. Maintained memberships supply generated teardown. Conditional arms that
+do not continue are excluded from result typing; a constant tail does not erase
+earlier block effects.
+
+A bootstrap crash during preview construction remains unresolved. Preserved
+original source produced a missing-key exception; equivalent named index locals
+and an explicit loop-exit return allowed construction to proceed. This is not a
+bootstrap repair or proof of the general cause. No compiler change was made.
+Focused failures also exposed an exact compound diagnostic mismatch and a missing
+required `/* UNSAFE:` generated-source warning; candidate corrections preserved
+the existing public expectations.
+
+Chapter 6 subsequently passed all 24 saved campaign stages: native O0/O2 builds,
+ten cumulative suites against each, PEG, and comparison. All exited zero with
+empty stderr. Each executable passed semantic82/82, emission80/80,
+control-flow250/250, and unsafe53/53, alongside the retained earlier checks.
+Cadence independently checked individual receipts,47 source hashes, both binaries,
+and all411 admitted input hashes. The campaign inventory additionally records two
+Python bytecode caches generated by runner imports; they are not amended inputs.
+An initial audit compared an executable record to a hash string; correcting the
+audit schema resolved that failure without changing compiler bytes.
+
+The endpoint archive has141 files, all independently verified against its manifest
+without extraction; SHA-256:
+`7ac4a94c05d8bd4a4b09b9dd850fed60b07af0690e41594eb8a99de1ba9bd670`.
+Receipts are in the candidate's `logs/ch06/final`; archive and manifest are in
+`evidence/ch06`. This verification read saved evidence, not a passing-candidate
+rerun. Advisory source reading covered selected semantic/emission integration
+paths, not every changed file. Human walkthrough acceptance remains unperformed.
+Chapter7 preparation is next; this record does not admit implementation or expand
+the agreed requirements.

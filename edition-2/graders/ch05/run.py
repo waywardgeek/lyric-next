@@ -109,7 +109,7 @@ def run(command, **options):
                           timeout=20, **options)
 
 
-# Assertions are ordinary checked calls and always-on runtime checks.
+# Assertions are ordinary checked calls; these fixtures exercise safe-mode runtime checks.
 CASES += [
     ('assert-true', 'func main() { assert(true); print("ok") }', b'ok'),
     ('assert-once', 'func condition() -> bool { print("once"); return true }; func main() { assert(condition()) }', b'once'),

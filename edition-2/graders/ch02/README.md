@@ -4,9 +4,18 @@
 
 From the repository root, with Python 3.10+ and a built implementation:
 
+For Edition 2, build the Lyric candidate at native `-O0` and `-O2` with the supplied bootstrap. Set `CANDIDATE_O0` and `CANDIDATE_O2` to the resulting absolute executable paths; `GRADERS` names this public grader tree. Record concrete build commands in the candidate's README. No .NET candidate project is required.
+
 ```sh
-python3 graders/ch02/unicode.py -- dotnet compiler/bin/Debug/net10.0/Lyric.dll
+python3 "$GRADERS/ch01/grade.py" -- "$CANDIDATE_O0"
+python3 "$GRADERS/ch02/tokens.py" -- "$CANDIDATE_O0"
+python3 "$GRADERS/ch02/unicode.py" -- "$CANDIDATE_O0"
+python3 "$GRADERS/ch01/grade.py" -- "$CANDIDATE_O2"
+python3 "$GRADERS/ch02/tokens.py" -- "$CANDIDATE_O2"
+python3 "$GRADERS/ch02/unicode.py" -- "$CANDIDATE_O2"
 ```
+
+Both configurations run the same retained expectations. This is the native mapping of the original two-build obligation, not an additional runtime/layout matrix. The Python scripts accept an arbitrary executable command after `--`; their comparison logic and fixtures are unchanged.
 
 Replace the command after `--` with the independently supplied implementation.
 The grader requires adjacent pinned `unicode/16.0.0/` data. No network is used.
@@ -41,7 +50,8 @@ Chapter 1 retained suite remains required alongside the token checks below.
 ## Retained token inspection
 
 ```sh
-python3 graders/ch02/tokens.py -- dotnet compiler/bin/Debug/net10.0/Lyric.dll
+python3 "$GRADERS/ch02/tokens.py" -- "$CANDIDATE_O0"
+# Repeat with $CANDIDATE_O2 as required above.
 ```
 
 `--inspect-tokens FILE` first validates the entire file under Chapter 1's rules,
@@ -104,5 +114,5 @@ All 58 current token cases are retained. They cover keywords/identifiers/NFC,
 number/suffix boundaries, tuple selectors, punctuation, comments/newlines,
 byte/string/raw/symbol decoding, interpolation nesting, and specific rejections.
 Each invocation has a ten-second timeout. This is representative lexer coverage,
-not exhaustive input enumeration. Run both Debug and Release commands, the
+not exhaustive input enumeration. Run both native `-O0` and `-O2` commands, the
 Unicode foundation check, and all 82 Chapter 1 cases for each configuration.

@@ -130,19 +130,15 @@ source keyword (`final` or `value`), but occupies the position below.
   visibility.
 - `interface-field`: field-name anchor, owning-type name, field type.
 - `cleanup-template`: template-name anchor, relation-kind, block.
-- `relation`: qualified relation name, first endpoint, relation-kind, second
-  endpoint or many-endpoint wrapper.
-- `abstract-relation`: the same shape, but relation-kind may be absent.
-- `endpoint`: named type and optional role leaf. `role` anchors the role name.
-- `many-endpoint`: one endpoint. `relation-kind` anchors `owns` or `refs`.
 - `impl`: optional type-parameters, qualified interface name, type-arguments,
-  optional relation-kind, binding members*.
-- `relation-binding`: left relation-roles, right relation-roles.
-- `relation-roles`: two endpoint children, in source order. Neither endpoint role
-  may be collapsed into just its type name.
-- `field-binding`: left member path, right member path (`<->`).
-- `method-binding`: left member path, right member path or adapter (`=`).
-- `adapter`: parameters, result-type, block.
+  optional relation-kind. This stable inspection name represents the bodyless
+  `relation Interface<...>` declaration; `impl` is not accepted source syntax.
+- `relation-kind`: `owns` or `refs` anchor.
+- `role-binding`: role-name anchor and one type child, preserving `Type:role`.
+
+The retired endpoint-form relationship declarations and binding bodies (including
+field/method adapters) are rejected, not alternate construction forms. Interface
+parameter roles and cleanup templates retain their shapes described above.
 
 The parser does not infer implicit types, default bodies, storage injection,
 ownership meaning, or resolved symbols. Syntax shapes preserve the written facts;

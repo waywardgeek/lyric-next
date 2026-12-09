@@ -9,4 +9,6 @@ edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
 "SourceFile" -> "SyntaxNode" [id="syntax", color="#164f86", penwidth=2, style=solid, arrowhead=normal, label="", tooltip="SourceFile.SyntaxNodes -> SyntaxNode; reverse SyntaxNode.Source"];
 "SyntaxNode" -> "SyntaxNode" [id="syntax-tree", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=normal, label="children", tooltip="SyntaxNode.Children -> SyntaxNode; reverse SyntaxNode.Parent"];
 "SyntaxFailure" -> "Diagnostic" [id="syntax-error", color="#687682", penwidth=1.2, style=dotted, arrowhead=onormal, label="", tooltip="SyntaxFailure.Diagnostic -> Diagnostic"];
+"ParseAttempt" [label="ParseAttempt", fillcolor="#edf4fb"];
+"SourceFile" -> "ParseAttempt" [id="parse-attempt-owner", color="#164f86", penwidth=2, style=solid, arrowhead=normal, label="attempts"];
 }

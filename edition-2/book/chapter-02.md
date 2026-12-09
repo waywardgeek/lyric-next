@@ -44,9 +44,9 @@ The same separation applies elsewhere. A token stream may contain an unmatched o
 
 ## Extend the model, not a second source representation
 
-Chapter 1's compilation owns sources. Now each source strongly owns an ordered collection of tokens, and each token retains its source backlink. A token records its kind, byte offset and length, starting line and scalar column, optional numeric suffix, and optional decoded literal bytes. Its spelling is obtained from its source span. Do not maintain a second authoritative copy of source text.
+Chapter 1's compilation owns sources. Now each source strongly owns an ordered collection of tokens, and each token retains its source backlink. A token records its kind, byte offset and length, starting line and scalar column, optional numeric suffix, and optional decoded literal bytes. Its spelling is obtained from its source span. Do not maintain a second authoritative copy of source text. A `Span` composed of value-like positions can be stored directly in the token class. It needs no owning-parent links of its own. Initialize the field in the constructor before attaching the token; use an explicit copy when accepting a borrowed aggregate whose storage must be independent.
 
-Decoded bytes are a different fact from spelling. The source spelling `"\xFF"` contains quotes and escape characters; its value contains one byte, 255. That value is not necessarily UTF-8. Represent it as value-like byte data owned by the token, transferred at construction and not subsequently mutated. It needs no holder backlinks. A missing value and an empty literal value are different: use null for the former and an empty array for the latter.
+Decoded bytes are a different fact from spelling. The source spelling `"\xFF"` contains quotes and escape characters; its value contains one byte, 255. That value is not necessarily UTF-8. Represent it as value-like byte data owned by the token, transferred at construction and not subsequently mutated. It needs no holder backlinks. A missing value and an empty literal value are different. Lyric does not provide a general nullable-array type: represent presence explicitly, for example with a boolean tag and an owned byte array. The tag is authoritative for presence; an empty array alone cannot distinguish the two cases. Render absence as JSON `null` and a present empty value as `[]`. The same distinction applies to an optional suffix.
 
 Declare persistent state, relationships, constructors, and callable operations in Common. Supply their implementations in Model, Lexer, and Unicode modules using Lyric's existing declaration/body facilities. Functional modules use Common's vocabulary, not sibling implementation helpers. The driver constructs and connects the system; no service bag or wrapper connects declarations to bodies.
 
@@ -142,40 +142,34 @@ The source inspection mode retains its earlier boundary. Unicode inspection reta
 
 ### 1. Extend your accepted implementation
 
-Work in your assigned solution workspace using your accepted Chapter 1 code, this teaching, the specification/PEG, public graders, and pinned Unicode fixtures. Do not inspect the Chapter 2 reference compiler, generated tables, reference generator, or private development history. You own implementation changes. Report suspected grader defects; do not edit graders or expectations to obtain a pass.
+Work in your assigned solution workspace using your accepted Chapter 1 code, this teaching, the specification/PEG, public graders, and pinned Unicode fixtures. You may consult the supplied C# reference compiler and its Unicode generator to understand algorithms and challenge your design. Build and maintain the candidate in idiomatic Lyric rather than mechanically translating C#. Keep private development history outside the assignment; report reference assistance honestly. You own implementation changes. Report suspected grader defects; do not edit graders or expectations to obtain a pass.
 
 Implement the Unicode operations, token model, lexer, and two new inspection modes described above. Preserve the architecture and lifecycle rules. You may write diagnostic tests for confidence; only the designated graders and fixtures carry forward across executions.
 
 ### 2. Run the cumulative retained checks
 
-Implement this chapter in Lyric using the bootstrap compiler; the public graders use Python 3.10+. Use the supplied pinned Unicode files; tests require no network. Keep the read-only `graders/` and `unicode/` directories adjacent. Set `GRADERS` to the absolute graders path. The commands below are the historical C# recipe, including its `DOTNET` and project paths. At chapter entry, supply the Lyric candidate build and executable invocation; the graders already accept the executable command after `--`. This invocation migration does not change the lexer contract.
+Implement this chapter in Lyric using the supplied bootstrap compiler; the public graders use Python 3.10+. Use the supplied pinned Unicode files; tests require no network. Keep the read-only `graders/` and `unicode/` directories adjacent. Set `GRADERS` to the absolute graders path.
+
+Build the same candidate as two native executables, with `-O0` and `-O2`, using its documented build command and the supplied bootstrap. This maps the historical C# Debug/Release obligation to native optimization configurations; it adds no layout or runtime-mode matrix. Set `CANDIDATE_O0` and `CANDIDATE_O2` to their absolute executable paths. Do not point these variables at the reference compiler. Record the actual build commands in the candidate README and results.
 
 ```sh
-export DOTNET="${DOTNET:-dotnet}"
-"$DOTNET" build compiler/Lyric.csproj --nologo --tl:off
-python3 "$GRADERS/ch01/grade.py" -- "$DOTNET" compiler/bin/Debug/net10.0/Lyric.dll
-python3 "$GRADERS/ch02/unicode.py" -- "$DOTNET" compiler/bin/Debug/net10.0/Lyric.dll
-python3 "$GRADERS/ch02/tokens.py" -- "$DOTNET" compiler/bin/Debug/net10.0/Lyric.dll
+python3 "$GRADERS/ch01/grade.py" -- "$CANDIDATE_O0"
+python3 "$GRADERS/ch02/unicode.py" -- "$CANDIDATE_O0"
+python3 "$GRADERS/ch02/tokens.py" -- "$CANDIDATE_O0"
+python3 "$GRADERS/ch01/grade.py" -- "$CANDIDATE_O2"
+python3 "$GRADERS/ch02/unicode.py" -- "$CANDIDATE_O2"
+python3 "$GRADERS/ch02/tokens.py" -- "$CANDIDATE_O2"
 ```
 
-Repeat for Release:
-
-```sh
-"$DOTNET" build compiler/Lyric.csproj -c Release --nologo --tl:off
-python3 "$GRADERS/ch01/grade.py" -- "$DOTNET" compiler/bin/Release/net10.0/Lyric.dll
-python3 "$GRADERS/ch02/unicode.py" -- "$DOTNET" compiler/bin/Release/net10.0/Lyric.dll
-python3 "$GRADERS/ch02/tokens.py" -- "$DOTNET" compiler/bin/Release/net10.0/Lyric.dll
-```
-
-Both builds and all six grader invocations are required. Each configuration must pass all 82 Chapter 1 cases, all 58 token cases, 99,826 NFC vectors, XID membership for all 1,112,064 scalars, and seven malformed Unicode-request cases. All are retained; there are no chapter-only checks. Stable group identifiers and comparison rules are in the grader READMEs and readable fixtures. Unicode's batched check permits 120 seconds; individual token and malformed-request cases permit ten seconds. Do not drop the Unicode check because it is larger than the focused token cases.
+Both native builds and all six grader invocations are required. Each configuration must pass all 82 Chapter 1 cases, all 58 token cases, 99,826 NFC vectors, XID membership for all 1,112,064 scalars, and seven malformed Unicode-request cases. All are retained; there are no chapter-only checks. Stable group identifiers and comparison rules are in the grader READMEs and readable fixtures. Unicode's batched check permits 120 seconds; individual token and malformed-request cases permit ten seconds. Do not drop the Unicode check because it is larger than the focused token cases.
 
 Success means exit zero and every expected check passing. A negative case passes only for the specified exit, diagnostic, location, and empty stdout—not a crash, timeout, or unrelated error. The token cases are representative, not exhaustive enumeration. During reference development, graders also rejected successfully built disposable variants that bypassed NFC, accepted unknown suffixes, or suppressed newlines inside braces; no student is required to copy those mutations.
 
 ### 3. Explain the relationships and boundaries
 
-Trace construction, refused attachment, arbitrary token removal, re-lexing, failed lexing, and compilation destruction. Check both relationship ends and demonstrate why repeated destruction is harmless. Explain where the original bytes live, why literal values are not duplicate source authority, and why no parser is needed to tokenize `123u16` or nested f-strings. Trace an NFC blocked-composition case and a newline inside a brace nested within parentheses. CLI passes do not substitute for this structural self-check.
+Trace construction, refused attachment, arbitrary token removal, re-lexing, failed lexing, and compilation destruction. Check both relationship ends. Generated teardown removes maintained memberships; do not duplicate it with handwritten structural cleanup. Destroy only live objects, and after a cascade fetch the next token from the surviving owner rather than inspecting a saved, possibly destroyed handle. Re-lexing drains existing live tokens before adding their replacements. Explain where the original bytes live, why literal values are not duplicate source authority, and why no parser is needed to tokenize `123u16` or nested f-strings. Trace an NFC blocked-composition case and a newline inside a brace nested within parentheses. CLI passes do not substitute for this structural self-check.
 
-Report actual checks, assistance, and remaining limits. Completion also requires your human collaborator's use; passing graders do not authorize advancing a chapter trial or installing a compiler.
+Report actual checks, assistance, and remaining limits. Human walkthrough acceptance remains separate from automated completion. Advance only within the human-authorized chapter range; passing graders do not authorize installation or publication.
 
 ## Take it for a Spin
 
