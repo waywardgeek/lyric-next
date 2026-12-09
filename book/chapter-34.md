@@ -525,3 +525,65 @@ rerun. Advisory source reading covered selected semantic/emission integration
 paths, not every changed file. Human walkthrough acceptance remains unperformed.
 Chapter7 preparation is next; this record does not admit implementation or expand
 the agreed requirements.
+
+## Chapter 7 bootstrap repair: concrete struct relation arguments
+
+The Chapter 7 builder's canonical type key was a value struct, derived from the type's authoritative metadata. Naming that struct directly as the ordinary key argument to `HashIndex` produced LYC306 at the type name. This was not an array-language requirement or a reason to encode keys as bytes: the existing hash-index grader already executed a struct key when it was substituted through a generic parameter.
+
+The frozen Chapter 7 DLL and the current DLL were byte-identical. Building the unchanged current C# source separately reproduced that DLL byte-for-byte. A standalone direct-struct-key fixture reproduced the same LYC306 before the repair. `ProcessImplementation` resolved every relation argument through `ReadType` with its default `allowStructs: false`, before distinguishing ordinary type arguments from relationship participants. Generic substitutions bypassed this concrete-name restriction, explaining the inconsistency.
+
+Bill authorized a narrow repair. The resolver now admits structs in this argument-resolution call; the following participant check still requires a nominal class. A struct used as an ordinary value key is not thereby a parent or child object. Existing copy, borrowing, layout, structural-method and lifetime rules remain in force. No lowering, runtime, ownership, or language-feature change was needed. A value key can be derived from authoritative type metadata; it need not be persistently duplicated. Hashes filter candidates, while complete-key equality establishes identity.
+
+The public Chapter 32 hash-index grader now includes direct struct-key insertion, growth under deliberate collisions, lookup and removal, alongside its existing generic struct-key case. A negative case checks that using a struct as a relationship participant still reports LYC304. The initial regression run established all five execution cases; its new negative expectation initially guessed LYC301, then incorrectly supplied a full message to a code-only harness. Those were grader mistakes, not compiler regressions. The corrected hash-index suite passed all 5 execution and 4 rejection cases. Existing relationship checks passed 14 execution/9 rejection cases, static capabilities 45/34, struct values 35/41, borrowed structs 20/23, and class struct fields 2/2. Each final suite exited zero with empty stderr; execution fixtures use the existing O0/O2 harness. The earlier failed setup and expectation receipts remain preserved. The repaired DLL SHA-256 is `98ea1a44bc4a3ae42d9d6b37234b40721a09fafbc1e25adf62848be17e355f08`. A separate 414-file Chapter 7 replacement generation changes only the DLL and matching PDB; the full compiler regression suite and human walkthrough were not performed for this narrow repair. The original Chapter 7 snapshot and failed candidate receipts remain preserved; candidate implementation belongs to the same builder, not to the bootstrap maintainer.
+
+
+## Chapter 7 whole-chapter completion and ownership lessons
+
+The same reference-assisted Lyric builder completed Chapter 7 in candidate commit
+`0a66a0a318d34ef3d4c56acba3b71bf5dab4e3f8`. The saved `logs/ch07/final03`
+campaign has 26 stages: two native builds, eleven cumulative suites for each
+optimization level, PEG, and comparisons. The parent independently checked the
+exact stage inventory, individual receipts, zero statuses and empty raw stderr.
+Arrays passed 112/112, control flow 250/250, and unsafe checks 56/56 at both O0
+and O2, with the earlier suites also passing. All 60 recorded sources, both
+executables, build support, and 414 admitted input hashes matched. The campaign
+inventory's two additional files were Python bytecode caches. The approved
+computed-array policy supplement also matched. No passing checks were rerun for
+this audit. Earlier final01/final02 failures remain preserved: uninitialized
+array locals needed empty descriptors, and unsafe indexing needed to omit bounds
+guards. No Chapter 7 archive is claimed; the commit and saved receipts preserve
+the endpoint. Human walkthrough acceptance remains unperformed.
+
+Bill confirmed preservation of computed-result ownership: conditional and
+supported value-producing block results own storage, recursively copying selected
+borrowed results and transferring fresh owners. Direct and grouped names still
+borrow. This does not add standalone block-expression syntax. Retaining the
+selected tail's fact lets emission choose copy versus transfer without copying
+an already-owned arm result twice. Replacement stages the new payload before
+releasing the destination, including self-replacement; nested push stages its
+argument before reserve can relocate the source. Allocation integrity checks
+remain mandatory in unsafe mode.
+
+Compiler-object ownership and program-storage validity are separate guarantees.
+Maintained prerequisites keep semantic graphs consistent; ordered acquire, use,
+mutation and transfer events determine whether program borrows remain valid.
+Fixed-point propagation joins possible invalidations, follows loop backedges,
+and carries ordered mutation-before-use obligations across calls. Canonical type,
+binding acquisition, selected-view permission and storage provenance remain
+distinct. An alias pointing to an owner does not gain permission to transfer it.
+
+At the whole-chapter boundary the parent read changed handwritten code and the
+lifetime/ownership integration, rather than treating campaign results as source
+review. One consolidated, nonblocking feedback set recorded strengths above and
+three deferred concerns: the unused `lifetime_local_analysis` wrapper discards
+its solver result (the production entry point correctly propagates failure),
+dense multi-operation lines reduce teaching clarity, and `emission/text.ly` still
+contains an obsolete byte-array-bridge comment. These are advisory notes, not a
+new gate, requested rewrite, or reason to rerun the passing campaign. The working
+walkthrough's mutation calls were corrected to the taught method syntax; that
+editorial correction does not establish walkthrough execution.
+
+Supervision also changed: answer actual builder questions and resolve demonstrated
+blockers, then receive the whole chapter. Intermediate diagnostics belong to the
+builder, not a parent-audited sequence of milestones. Avoiding new formal language
+requirements is insufficient if supervision itself creates an expanding process.

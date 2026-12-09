@@ -6,7 +6,7 @@ copy independence, calls and control-flow ownership, immutable-storage rejection
 checked indexing, reserve/resize/truncate/push, typed default growth, and temporary
 storage-selection protection, fixed reference aliases, scalar and array reference
 parameters, and stable-storage lifetime checks across branches, loops and calls.
-The current Chapter 7 suite contains 112 retained cases. Before the nine capacity additions, the reference
+The current Chapter 7 suite contains 112 retained cases. The following review and execution receipts are historical C#-generation evidence, not results for the current Lyric candidate. Before the nine capacity additions, the reference
 passed the earlier 102 cases and all earlier retained suites in Debug and Release, plus
 the separate 143-case PEG comparison. The single code review is incorporated, including twelve alias-preview
 regressions. The single text review and independent reconstruction are complete. The fresh student passed all required cumulative checks, PEG143, and the scripted walkthrough without implementation assistance or grader changes. Helper checks include ordered overlap,
@@ -16,7 +16,7 @@ are waived.
 From the repository root, supply an independent compiler command:
 
 ```sh
-python3 graders/ch07/run.py "$DOTNET" PATH/TO/Lyric.dll
+python3 edition-2/graders/ch07/run.py /absolute/path/to/candidate-executable
 ```
 
 Use the Chapter 5 harness prerequisites and comparison contract: successful
@@ -34,7 +34,7 @@ unsupported-reference diagnostic does not satisfy these negative cases.
 The index expression uses its first anchored child for location. Tests and fixtures
 are readable but student-read-only. All cases here are retained; none are
 Chapter 7-only. See [Chapter 7](../../book/chapter-07.md) for construction,
-required cumulative commands, and the walkthrough. Human walkthrough and acceptance remain pending.
+required cumulative commands, and the walkthrough. The current Lyric candidate passed all 112 cases at both O0 and O2 in the Chapter 7 final03 cumulative campaign. The completion record in `book/chapter-34.md` distinguishes this evidence from historical receipts above. Human walkthrough acceptance remains pending.
 
 The nine retained `capacity-*` cases require `capacity(array) -> u64` without
 copying the selected descriptor, tight independent copies, reference observation,

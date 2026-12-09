@@ -48,7 +48,7 @@ This storage policy is for ordinary dynamic arrays. Later class storage uses ind
 
 ## Extend canonical identity to arrays
 
-Extend the canonical registry to general arrays. An array key contains the canonical element identity, so `[[bool]]` refers to `[bool]`, which refers to `bool`. Selecting an element follows that link and requires an array type. Validate that the element belongs to the same live analysis before publishing a new array identity. Maintain the dependency in both directions. The analysis owns both identities: an array type does not own its shared element type. Retirement invalidates dependent types and users without deleting independently shared components. These are the array cases of Chapter 10’s existing canonical-type rules.
+Provide canonical interning for general arrays. If the predecessor represents only scalar identities and has no registry lookup yet, construct that lookup here using the hash buckets and complete-key comparison described below; otherwise extend its existing registry. An array key contains the canonical element identity, so `[[bool]]` refers to `[bool]`, which refers to `bool`. Selecting an element follows that link and requires an array type. Validate that the element belongs to the same live analysis before publishing a new array identity. Maintain the dependency in both directions. The analysis owns both identities; the element identity also owns dependent array identities that cease to make sense without it, following Chapter 4’s prerequisite-to-dependent rule. An array type does not own its shared element type. Generated cascades destroy dependents and detach surviving memberships without deleting independently shared components; do not add a caller-managed retirement sequence. These are the array cases of Chapter 10’s existing canonical-type rules.
 
 Extend checking and emission consistently for the canonical array form, including switches, constant patterns, helper enumeration, and default-value assumptions. A successful declaration change does not establish that every consumer understands arrays. Keep the canonical type authoritative rather than maintaining a second kind/depth classification beside it.
 
@@ -119,7 +119,9 @@ A normal scope exit releases registered owners in reverse order. Transferred des
 
 Returning an eligible whole owning array local transfers its value: save the result and empty its holder before scope cleanup. Fresh owned results transfer directly. Borrowed bindings and projected elements require explicit `copy` for an owned return. Clean the remaining owners, unlink the activation frame, and return the result. Track availability separately from empty cleanup state: an emptied holder cannot be read as an initialized value. Reference returns remain unsupported.
 
-A value-producing conditional owns its result outside the C branches. Only the chosen branch computes and transfers its value. Branch cleanup must not release the transferred result. A short-circuit RHS has its own cleanup scope inside the conditional C block; skipped branches must never mention uncreated temporary storage.
+A value-producing conditional or block owns its array result. When its selected result borrows existing storage, recursively copy that storage into the result owner; when it supplies a fresh owned result, transfer that owner without copying it again. Only the chosen conditional branch executes, so even when both arms borrow, copy only the selected arm. This computed-result boundary is distinct from an ordinary read: `let b = a` and `let b = (a)` borrow, whereas `let b = if condition { a } else { [2] }` owns an independent result, copying `a` only when that arm is selected. This block-result rule applies in supported value-producing contexts, such as conditional arms; it does not introduce standalone block-expression syntax.
+
+Keep a conditional's result owner outside the C branches. Obtain its owned result before cleaning up the chosen branch or block; cleanup must not release transferred storage. Carry the same acquisition and transfer decisions into lifetime events, rather than treating possible-origin flags as proof of ownership. A short-circuit RHS has its own cleanup scope inside the conditional C block; skipped branches must never mention uncreated temporary storage.
 
 A while loop needs an emitted scope for each iteration's condition temporaries as well as its body scope. False-condition exit, break, and continue release every scope being left, but not enclosing owners. Return releases the whole function. Keep the existing nearest-loop control targets.
 
@@ -169,7 +171,7 @@ Build a temporary control-flow graph with events for acquisition, use, and backi
 
 Preserve the earlier expression-depth guarantees in this new pass too. Walk long
 expression spines, including nested short-circuit operators, with staged explicit
-work stacks rather than adding recursive traversal hidden inside the graph builder.
+work stacks rather than adding recursive traversal hidden inside the graph builder. Persistent pending work and saved syntax or analysis-object references must use maintained relationships, not arrays of ordinary handles. Value-only flags, ordinals, and storage-place descriptions need no invented ownership graph; distinguish the program storage being analyzed from the compiler objects representing it.
 Parsing and ordinary checking can both succeed while a later recursive pass still
 overflows. Executing a few pointer examples successfully also does not establish
 borrow safety: rejection and control-flow checks must exercise invalidation paths.
@@ -218,68 +220,83 @@ Preserve the existing silent-success and empty-stdout-on-rejection contracts. Bo
 
 The public negative fixtures distinguish invalid index types, immutable destinations, bad method arguments, malformed reference bindings, missing explicit `ref`, and invalidated borrows. `LYC326: Borrowed storage may have been invalidated.` identifies a later unsafe use, or the call where actual overlap establishes a helper violation. An unrelated unsupported-feature rejection does not satisfy a lifetime fixture. `LYC324` remains the earlier temporary nested-selection rejection.
 
-Testing successful output alone cannot establish ownership. During development, real-allocator probes checked allocation balance and sanitizer behavior for the initial value and growth slices; a bounded injected `realloc` refusal checked fatal OOM handling without exhausting the host. The earlier 90-case suite also passed AddressSanitizer and UndefinedBehaviorSanitizer at both optimization levels, before the twelve alias-preview regressions were added. The current 102-case suite passed ordinary cumulative checks in Debug and Release; those twelve cases were not rerun under sanitizers. The earlier sanitizer run was not a fresh allocation-balance proof. Verified host behavior is Apple Clang on ARM64 macOS, not a general portability or complete memory-safety proof.
+Testing successful output alone cannot establish ownership. During development, real-allocator probes checked allocation balance and sanitizer behavior for the initial value and growth slices; a bounded injected `realloc` refusal checked fatal OOM handling without exhausting the host. The earlier 90-case suite also passed AddressSanitizer and UndefinedBehaviorSanitizer at both optimization levels, before the twelve alias-preview regressions were added. The historical 102-case suite passed ordinary cumulative checks in Debug and Release; those twelve cases were not rerun under sanitizers. Those results predate the current 112-case contract and are not Edition 2 candidate evidence. The earlier sanitizer run was not a fresh allocation-balance proof. Verified host behavior is Apple Clang on ARM64 macOS, not a general portability or complete memory-safety proof.
 
 ## Exercises and completion
 
 Starting from your Chapter 6 implementation, construct this increment in the order taught: type vocabulary and checking, independent owned storage and cleanup, growth operations, scalar storage aliases, local array invalidation, and parameter-specific helper effects. Preserve the real lexer, parser, facts, scopes, symbols, diagnostics, and emission pipeline. No fixture-shaped alternate implementation or bypass of earlier checks is acceptable.
 
-Use your own prerequisite implementation and the public chapters, grader code, flags, fixtures, and expected results. Do not read a Chapter 7 target solution or private author repair history. The grader files are read-only requirements. Diagnostic tests you write for your own understanding do not replace or silently become retained requirements.
+Use your own Chapter 6 implementation and the public chapters, contracts, graders, and fixtures. You may consult the supplied C# reference for requirements and useful algorithms, adapting them to Lyric ownership rather than mechanically translating C# containers or cleanup. Private author repair history is not a construction input; public graders remain readable but not student-editable. The grader files are read-only requirements. Diagnostic tests you write for your own understanding do not replace or silently become retained requirements.
 
-The commands below record the original C# execution and its Python, Make, .NET, Node/Peggy, and native C toolchain prerequisites. At chapter entry, provide invocation for the accepted Lyric predecessor and migrate obsolete implicit-copy expectations while preserving the retained test purposes. These historical commands are not yet an executable Edition 2 recipe; no installation or download is implied.
+Implement this increment in Lyric, retaining Common declarations and the existing functional-module responsibilities. Run from the repository root with Python 3, the existing offline Node/Peggy setup, and a C compiler with exact-width types, `__has_builtin`, and all three checked-arithmetic builtins. Apple Clang 21 was verified in the historical C# execution; that is not a cross-platform guarantee. `CC` selects the compiler and optional flags. No command below installs tools or downloads packages.
 
-Required cumulative checks:
-
-```sh
-make test
-DOTNET=dotnet node tools/peg/test.mjs graders/ch03/cases.json
-```
-
-With an SDK outside PATH:
+Supply an absolute candidate executable path and repeat this block for candidate builds at `-O0` and `-O2`:
 
 ```sh
-make test DOTNET=/absolute/path/to/dotnet
-DOTNET=/absolute/path/to/dotnet node tools/peg/test.mjs graders/ch03/cases.json
+CANDIDATE=/absolute/path/to/candidate-executable
+python3 edition-2/graders/ch01/check_comparisons.py || exit 1
+for grader in ch01/grade.py ch02/tokens.py ch02/unicode.py \
+              ch03/recognition.py ch03/trees.py ch03/boundaries.py; do
+  python3 "edition-2/graders/$grader" -- "$CANDIDATE" || exit 1
+done
+python3 edition-2/graders/ch04/check.py --chapter=7 "$CANDIDATE" || exit 1
+python3 edition-2/graders/ch05/run.py "$CANDIDATE" || exit 1
+python3 edition-2/graders/ch06/run.py "$CANDIDATE" || exit 1
+python3 edition-2/graders/ch06/unsafe.py --chapter=7 "$CANDIDATE" || exit 1
+python3 edition-2/graders/ch07/run.py "$CANDIDATE" || exit 1
 ```
 
-The Make target builds Debug and Release before grading and runs all retained suites through Chapter 7. The separate PEG command must report all 143 cases; the smaller default run is not this required comparison. The Chapter 4 semantic suite continues to use `--chapter=6`, preserving its approved value-if transition.
+The six earlier compiler runners use `--`; the semantic, emission, control-flow and unsafe runners accept the compiler command directly, without that separator. Emission runners independently compile generated programs at both `-O0` and `-O2`. Retain the separate required PEG comparison using [Chapter 3's explicit candidate lexer command](chapter-03.md#exercises); never substitute the reference compiler. These commands are not a reported Chapter 7 candidate pass.
 
-To supply an independently built compiler directly to the newest grader:
+The semantic selector retains the Chapter 6 value-if transition. The unsafe selector now includes bounds/borrow checks; it does not execute invalid arithmetic as a success test. Preserve all earlier retained suites, not just the new array cases.
 
-```sh
-python3 graders/ch07/run.py dotnet compiler/bin/Debug/net10.0/Lyric.dll
-python3 graders/ch07/run.py dotnet compiler/bin/Release/net10.0/Lyric.dll
-```
-
-Replace `dotnet` with your selected SDK executable if needed. All 112 named Chapter 7 cases are retained; there are no Chapter 7-only cases. Successful emission requires exit 0, nonempty C, and empty stderr. Executables compile and run at both `-O0` and `-O2` with exact output bytes and exit status. Negative cases require their specified diagnostics, locations, and traces. A crash, timeout, or arbitrary nonzero exit is not an expected rejection. Each subprocess has the shared harness's 20-second limit. Generated C formatting and temporary identifier spelling are not grading requirements.
+All 112 named Chapter 7 cases are retained; there are no Chapter 7-only cases. Successful emission requires exit 0, nonempty C, and empty stderr. Executables compile and run at both `-O0` and `-O2` with exact output bytes and exit status. Negative cases require their specified diagnostics, locations, and traces. A crash, timeout, or arbitrary nonzero exit is not an expected rejection. Each subprocess has the shared harness's 20-second limit. Generated C formatting and temporary identifier spelling are not grading requirements.
 
 An optional supporting-toolchain diagnostic run is:
 
 ```sh
 CC='cc -fsanitize=address,undefined -fno-sanitize-recover=all' \
-  python3 graders/ch07/run.py dotnet compiler/bin/Debug/net10.0/Lyric.dll
+  python3 edition-2/graders/ch07/run.py "$CANDIDATE"
 ```
 
 Completion requires the cumulative checks, separate PEG comparison, and structural adherence. Read your declarations and principal execution paths as a new student: where is each authoritative fact, which values own allocations, when does ownership transfer, and which control edges release storage? Passing examples do not substitute for those answers. Human use remains a separate acceptance step.
 
 ## Take it for a Spin
 
-The following walkthrough is the original C# recipe. At chapter entry, adapt it to the Lyric candidate and use explicit `copy` for its independent-copy example:
+Use a disposable directory and an already-built native candidate. This emits C and runs a local program; it uses no network or credentials and does not install the compiler.
 
 ```sh
-make spin07
+CANDIDATE=/absolute/path/to/candidate-executable
+work=$(mktemp -d) || exit 1
+cat > "$work/main.ly" <<'LY'
+func main() -> i32 {
+    var numbers: [i32] = [3, 5];
+    let original_length = len(numbers);
+    numbers.push(8);
+    var independent = copy numbers;
+    independent.resize(5);
+    independent[0] = 13;
+    numbers.truncate(1);
+    assert original_length == 2u64;
+    assert len(numbers) == 1u64;
+    assert len(independent) == 5u64;
+    assert numbers[0] == 3;
+    assert independent[0] == 13;
+    assert independent[3] == 0;
+    return 0;
+}
+LY
+"$CANDIDATE" --emit-c "$work/main.ly" > "$work/main.c" || exit 1
+cc -std=c11 -O0 "$work/main.c" -o "$work/demo" || exit 1
+"$work/demo" || exit 1
+rm -r "$work"
 ```
 
-Or select the SDK explicitly:
-
-```sh
-make spin07 DOTNET=/absolute/path/to/dotnet
-```
-
-This builds Release first, prints the Lyric examples, emits C, invokes your installed `CC`, and runs disposable local executables. It requires the same tools as the exercises. There are no credentials, network requests, or service costs. Temporary Lyric sources, generated C, and executables are removed automatically.
-
-The first example grows an array from one through five and prints `Sum is 15`. It makes an explicit copy and passes only that copy to a reference helper, which changes its first element and pushes another element. You should see `Original unchanged` and `Copy changed`.
-
-The second example uses an element alias for the last time, grows the array, and acquires a fresh alias. It prints `Fresh reference works`. The third attempts to use the old alias after growth and must produce the exact `LYC326` rejection. The walkthrough treats that intended rejection as success, not as an executable to run.
-
-Read the printed programs. In a disposable copy, compare a helper that writes the selected element before growth with one that grows first and writes afterward. Explain why overlapping scalar references are allowed but a reference into moved backing is not. The automated walkthrough has been exercised; the human's own walkthrough and acceptance are still separate. This chapter does not authorize installation, publication, or advancement to another increment.
+Expected: no output and exit zero. The explicit copy owns independent backing;
+resizing and changing it do not change `numbers`. Default growth creates zero
+integer elements. For a bounds demonstration, replace the final return with
+`return numbers[2];`, repeat emission/compilation, and expect exit 1 with
+`LYR006: array index out of bounds` and a Lyric call trace. Do not run that negative
+case under `--unsafe`. Remove the disposable directory after inspecting failures.
+This migrated walkthrough has not yet been performed against the Chapter 7 candidate;
+human use and acceptance remain separate from automated graders.
