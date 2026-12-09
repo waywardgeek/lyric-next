@@ -170,3 +170,12 @@ book-print-test:
 .PHONY: book-epub
 book-epub:
 	$(BOOK_PYTHON) book/build-epub.py
+
+# Short user guide: 5 x 8 inch paperback interior (separate from the codebook).
+.PHONY: introducing-lyric introducing-lyric-epub
+introducing-lyric:
+	$(BOOK_PYTHON) introducing-lyric/build-print.py
+	$(BOOK_PYTHON) introducing-lyric/build-epub.py
+
+introducing-lyric-epub:
+	$(BOOK_PYTHON) introducing-lyric/build-epub.py

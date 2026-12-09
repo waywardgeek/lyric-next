@@ -1,0 +1,31 @@
+/* Page numbers are stamped by the builder; CSS does not print them. */
+@page { size: 5in 8in; margin: .55in .375in .6in .625in; }
+/* Physical interior parity: larger margin faces the binding. */
+@page:right { margin-left: .625in; margin-right: .375in; }
+@page:left { margin-left: .375in; margin-right: .625in; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 11pt/1.4 Georgia, serif; color: #111; }
+h1 { font-size: 21pt; break-before: page; }
+h2 { font-size: 15pt; margin-top: 1.3em; }
+h3 { font-size: 12pt; margin-top: 1.1em; }
+h1,h2,h3,h4 { break-after: avoid; }
+p { orphans: 3; widows: 3; }
+a { color: inherit; text-decoration: none; }
+pre,code { font-family: Menlo, monospace; font-size: 9pt; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 6pt; border-left: 1pt solid #aaa; }
+code { overflow-wrap: anywhere; }
+blockquote { margin: 12pt; font-style: italic; }
+.title { break-after: page; padding-top: 1in; text-align: center; }
+.title h1 { break-before: auto; }
+.title p { text-wrap: balance; font-size: 12pt; }
+#TOC { break-after: page; }
+#TOC::before { content: "Contents"; display: block; font-size: 18pt; font-weight: bold; margin-bottom: 12pt; }
+#TOC ul { padding-left: 14pt; }
+#TOC li { margin-bottom: 2pt; line-height: 1.3; }
+#TOC a { display: block; position: relative; padding-right: 26pt; }
+#TOC .toc-page { position: absolute; right: 0; bottom: 0; font-variant-numeric: tabular-nums; }
+.reference-entry { border-top: .5pt solid #bbb; padding-top: 5pt; }
+.reference-entry p { margin: 3pt 0; }
+hr { border: 0; border-top: .5pt solid #aaa; margin: 16pt 0; }
+/* Override Pandoc's browser-oriented body inset: @page owns print margins. */
+html, body { padding: 0; max-width: none; }

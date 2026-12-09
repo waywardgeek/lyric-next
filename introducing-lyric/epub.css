@@ -1,0 +1,5 @@
+/* Reflowable reference entries and code for small ebook screens. */
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+code { overflow-wrap: anywhere; }
+.reference-entry { border-top: 1px solid #aaa; margin-top: .8em; padding-top: .3em; }
+.reference-entry p { text-indent: 0; margin: .25em 0; }

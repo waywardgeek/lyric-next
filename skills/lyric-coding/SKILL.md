@@ -87,6 +87,15 @@ Permanence is not immutability or stable interior storage.
 
 **YAGNI — You Aren't Gonna Need It.** Implement current requirements, not imagined future ones. Do not add speculative features, frameworks, registries, configuration options, extension points, or general-purpose abstractions. Add a mechanism when a concrete requirement justifies it, not because it might become useful later.
 
+**Efficiency — Design for efficient ordinary execution.** Consider algorithmic
+complexity, allocation frequency, copying, and repeated work while choosing the
+implementation. Keep immutable lookup data outside frequently executed paths;
+borrow rather than copy when ownership permits. Prefer simple, efficient algorithms
+without speculative optimization or elaborate caching. Measure uncertain tradeoffs
+before claiming a performance improvement. Preserve correctness, ownership, and
+readability. This principle does not create new benchmark thresholds or acceptance
+gates without the project owner's agreement.
+
 Simplicity does not excuse missing parent relationships, incomplete destruction, duplicated facts, or violations of the hub-and-spoke structure. Those are requirements, not optional machinery.
 
 During development, explain consequential changes in the shared vocabulary and architecture to the human before committing to them. During execution, follow the agreed specification and raise consequential departures. Routine implementation within that agreement does not need per-function permission. Tests and working demonstrations do not excuse violations of the structural rules.

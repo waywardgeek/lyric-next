@@ -1,40 +1,56 @@
-# Lyric Cheat Sheet
+# Lyric: A Quick Tour
 
-A working reference for programmers fluent in other languages. Read it once before
-coding; return for syntax and idioms. This is not a condensed language specification.
-For uncommon cases, consult the [specification](../lyric-language-spec.md) and the
-assigned chapter. This sheet covers the maintained bootstrap compiler, not every
-form recognized by the PEG grammar or proposed in the specification. The one planned
-exception is floating-point FFI, explicitly labeled below. During book execution,
-implemented bootstrap features still arrive in the candidate at their assigned chapters.
+Lyric is a systems language built around one idea: **objects own each other, and
+the compiler manages destruction for you.** If you've used C++, Rust, or Swift,
+some of the surface will feel familiar — but the ownership model is different from
+all of them. This tour covers everything you need to start writing idiomatic
+Lyric. For exact rules and edge cases, there's a dry but complete
+[language specification](../lyric-language-spec.md).
 
-## Write idiomatic Lyric
+---
 
-- **Build relationships, not cleanup code.** Express owning parents and nonowning
-  connections with maintained relationships. Construct children with their owners;
-  use the relationship operations to attach and detach both ends consistently.
-- **Don't write a destructor for the object graph.** Generated teardown removes
-  memberships and destroys owned children and fields. Do not repeat that work in
-  `final`. Reserve `final` for genuine final actions such as closing an external
-  resource; it runs before generated teardown.
-- **Prefer ordinary objects and explicit ownership.** Use `value class` reference
-  counting when shared lifetime is actually needed, not as the default. Ordinary
-  ownership avoids unnecessary counting; counting also does not collect cycles.
-- **Reach collaborators through real relationships.** Don't replace them with
-  reconstructed IDs, global searches, or copied service references. Keep each
-  mutable fact authoritative in one place.
-- **Borrow by default; copy for independence.** Ordinary aggregate bindings and
-  parameters borrow storage. `copy` requests independent recursive aggregate storage.
-  A copied class handle still denotes the same object.
-- **Never inspect a destroyed object.** A saved handle is not a liveness check.
-  After cascading deletion, reread a surviving owner's live collection rather than
-  following a saved successor. Prefer iteration that does not destroy its traversal
-  state; use the chapter's deletion-safe worklist when mutation requires it.
-- **Write direct, readable code.** Use the shared Common vocabulary and functional
-  modules, not wrapper/service layers to reconnect duplicated state. Explain lifetime
-  decisions where they are not obvious.
+## Compile and Run
 
-## Syntax at a glance
+Build the compiler first, then compile and run Lyric programs:
+
+```sh
+make                         # build the lyric compiler (once)
+lyric hello.ly               # compile and run
+lyric hello.ly -o hello      # compile to a named executable
+```
+
+The `lyric` binary emits C, compiles it with `cc`, and produces a native
+executable. The default output strips the `.ly` extension (or is `a.out` for
+directory inputs). Build messages go to stderr; stdout is your program's output.
+
+Override tools when needed:
+
+```sh
+DOTNET=/path/to/dotnet make  # build with a specific .NET SDK
+CC=clang lyric hello.ly      # compile with a specific C compiler
+```
+
+### Flags
+
+| Flag | Effect |
+| --- | --- |
+| `--unsafe` | Remove arithmetic, conversion, and bounds checks (benchmark mode) |
+| `--soa` | Use struct-of-arrays class layout |
+| `--debug` | Enable debug call-stack tracking |
+| `-O0` … `-O3` | Set optimization level |
+| `-o OUTPUT` | Name the output executable |
+| `--c-source FILE` | Link additional C source |
+| `--c-library FILE` | Link additional C library |
+| `-I DIR` | Add C include path |
+| `-L DIR` / `-l NAME` | Add library search path / link library |
+
+Safe mode is the default. `--unsafe` removes dynamic checks but preserves
+typing, ownership, and static lifetime rules. Allocation-failure checks always
+remain. `--soa` selects layout independently.
+
+---
+
+## The 30-Second Version
 
 ```lyric
 package demo
@@ -57,63 +73,89 @@ func main() {
 }
 ```
 
-- Newlines terminate statements; semicolons may separate them. Comments use `//`.
-- Bindings: `let` fixes the binding; `var` permits reassignment. `const` declares a
-  compile-time constant. A fixed binding does not make borrowed contents immutable.
-- Types: `bool`, `u8/u16/u32/u64`, `i8/i16/i32/i64`, `usize`, `f32/f64`,
-  `[T]`, tuples `(T, U)`, named structs/classes/enums, and `ref T` / `const ref T`.
-- Use `[u8]` for strings/bytes; the tested bootstrap does not recognize `str`.
-  `usize` is `u64`. Entry point: `func main()` returning unit.
-- Conditions are `bool`; there is no integer truthiness. Function results use `->`.
-- Add `pub` for public declarations.
-- `if` can produce a value: `let sign = if negative { -1 } else { 1 }`.
-- Prefer explicit types at ambiguous literal or API boundaries: `0u64`, `1.0f32`.
-- Equality is `==`, assignment `=`, logical operators `!`, `&&`, `||`.
-  Casts are `value as T` and wrapping integer casts `value !as T`.
-- Integer overflow is checked in safe code; use `!+`, `!-`, `!*` for intentional
-  wrapping arithmetic. `!as` is not a floating-point bit reinterpretation.
-- `assert(condition)` takes one argument. `print` / `println` take bytes; use
-  interpolation for other types. No standalone C-style block statements.
+Newlines end statements (semicolons work too). `let` fixes a binding, `var` lets
+you reassign, and `const` is compile-time. Comments start with `//`. The entry
+point is `func main()`. If that much looks obvious, good — the interesting parts
+are ahead.
 
-## Storage, borrowing, and copying
+---
+
+## Types You'll Reach For
+
+| Type | What it is |
+| --- | --- |
+| `bool` | True or false — no integer truthiness |
+| `i8` … `i64`, `u8` … `u64` | Sized integers; `usize` is `u64` |
+| `f32`, `f64` | IEEE floats |
+| `[T]` | Growable array of `T` |
+| `(T, U)` | Tuple; access fields as `.0`, `.1`, etc. |
+| `struct`, `class`, `enum` | Named compound types |
+| `ref T`, `const ref T` | Aliases into existing storage |
+
+Strings are `[u8]` — byte arrays of UTF-8 text. There is no separate `str` type.
+Indexing a string indexes bytes, not characters. Single-quoted characters like
+`'A'` have type `u8`.
+
+Conditions must be `bool`. Equality is `==`, assignment `=`, logical operators are
+`!`, `&&`, `||`. Casts use `value as T`, or `value !as T` for wrapping integer
+conversions.
+
+Integer overflow is checked in safe code. When you *want* wrapping, Lyric gives
+you explicit operators: `!+`, `!-`, `!*`. Suffix your literals when types
+are ambiguous: `0u64`, `1.0f32`.
+
+`assert(condition)` takes exactly one argument. `print` and `println` take bytes;
+use interpolation (covered below) for other types. Add `pub` to make a
+declaration public. `if` can produce a value:
+`let sign = if negative { -1 } else { 1 }`.
+
+---
+
+## Borrowing and Copying: Who Owns What?
+
+This is the first place Lyric will surprise you. When you bind an aggregate (a
+struct, an array) to a new name, you get a **borrow** — a view into the same
+storage, not a copy.
 
 ```lyric
 var values: [i32] = [1, 2, 3]
-let view = values                  // borrows the same aggregate storage
-var saved = copy values            // independent aggregate storage
+let view = values                  // borrows the same storage
+var saved = copy values            // independent copy
 let first = ref values[0]          // writable alias to this slot
 first = 9
-let observed = const ref values[1] // read-only alias, not a snapshot
+let observed = const ref values[1] // read-only alias (not a snapshot)
 assert(observed == 2)
 ```
 
-| Intent | Write |
+The mental model:
+
+| When you want… | Write… |
 | --- | --- |
-| Use existing aggregate storage | `let view = source` |
-| Make an independent aggregate | `var saved = copy source` |
-| Alias a writable place | `let slot = ref source.field` |
-| Observe through a read-only alias | `let slot = const ref source.field` |
-| Pass an explicitly acquired reference | `f(ref place)` or `f(const ref place)` |
+| To use existing storage | `let view = source` |
+| An independent copy | `var saved = copy source` |
+| A writable alias | `let slot = ref source.field` |
+| A read-only alias | `let slot = const ref source.field` |
+| To pass a reference explicitly | `f(ref place)` or `f(const ref place)` |
 
-References are fixed-target aliases, not nullable pointers or rebindable handles.
-Writing an alias writes its target. `const ref` restricts access through that alias;
-it neither freezes other aliases nor saves a snapshot. Keep the selected storage
-alive and stable through its last use. Resizing/replacing a backing array or destroying
-its owner can invalidate interior references. Recreating an object at the same
-address does not revive them.
+References are **fixed-target aliases** — not nullable pointers, not rebindable
+handles. Writing through an alias writes the original. `const ref` restricts
+what *you* can do through that alias; it doesn't freeze anything else. The
+backing storage must stay alive and stable through your last use. Resizing an
+array or destroying an object can invalidate references into it. Recreating an
+object at the same address does not revive them.
 
-Ordinary aggregate parameters borrow; they do not acquire cleanup ownership.
-Explicit reference parameters require acquisition syntax at the call site. A fresh
-aggregate argument remains caller-owned through the call and result capture.
-Counted scalar holders retain their own references. Borrowing a container does not
-make the container's stored elements nonowning.
+Function parameters borrow aggregates by default. Explicit reference parameters
+require acquisition syntax at the call site. Fresh aggregate results own their
+storage. An eligible local owner may transfer on return without a `move`
+keyword — its old binding simply becomes unavailable. If you need to return
+owned storage from a borrowed parameter, use `return copy borrowed_value`.
+A fresh aggregate argument remains caller-owned through the call and result
+capture. Counted scalar holders retain their own references. Borrowing a
+container does not make the container's stored elements nonowning.
 
-Fresh aggregate results own storage. An eligible exact-type whole-local owner may
-transfer on return or global replacement without a `move` keyword. Its old binding
-becomes unavailable. Return `copy borrowed_value` when independent owning storage
-is required from a borrowed parameter or projected field/element.
+---
 
-## Arrays and bytes
+## Arrays and Byte Strings
 
 ```lyric
 var items: [i32] = []
@@ -125,16 +167,20 @@ assert(len(items) == 1)
 assert(capacity(items) >= 4)
 ```
 
-- Use `len(items)` and `capacity(items)`, not `items.len()`.
-- `resize` changes initialized length; `truncate` only shortens it.
-  `resize(0)` releases storage; `truncate(0)` keeps capacity.
-- An untyped empty array needs context. Use `[u8]` for byte buffers.
-- Ordinary byte-string literals produce fresh owned mutable arrays.
-  Named static constants have permanent read-only backing; borrow to read them,
-  use `copy` to obtain mutable independent storage.
-- Array/string `+` and general slice/window syntax are not available.
-- Byte arrays have equality and lexicographic ordering. Do not infer general
-  elementwise operators for every aggregate type.
+A few things to note:
+
+- Length and capacity are **free functions**: `len(items)`, `capacity(items)` —
+  not methods.
+- `resize` changes the initialized length (and may release storage at zero).
+  `truncate` only shortens and keeps its capacity.
+- An untyped empty `[]` needs a type annotation.
+- Byte arrays support equality and lexicographic ordering. Don't assume
+  elementwise operators for every aggregate.
+- Array/string `+` and general slice syntax aren't available.
+
+String literals produce fresh owned mutable byte arrays. Ordinary byte-string
+literals are mutable; named `const` strings have permanent read-only backing —
+borrow to read, `copy` to get a mutable version:
 
 ```lyric
 const LABEL: [u8] = "worker"
@@ -144,11 +190,14 @@ println(editable)
 println(f"count={len(items)}")
 ```
 
-Source text is UTF-8; runtime byte arrays may contain arbitrary bytes, including
-zero. Indexing a string indexes bytes, not Unicode characters. Single-quoted
-characters have `u8` type and must fit that range.
+Source text is UTF-8, but runtime byte arrays may contain arbitrary bytes,
+including zero.
 
-## Control flow and iteration
+---
+
+## Control Flow
+
+Loops and conditionals are straightforward:
 
 ```lyric
 var total = 0
@@ -156,7 +205,7 @@ for item in values {
     total += item
 }
 for ref item in values {
-    item += 1
+    item += 1              // writes back to the array
 }
 while total > 0 {
     total -= 1
@@ -164,12 +213,16 @@ while total > 0 {
 }
 ```
 
-A plain array `for` copies each element into an immutable binding; `for ref` aliases
-actual writable slots. There is no `for const ref`. Do not invalidate the iterable's
-backing storage while traversal still needs it. Use manual indexing when each
-iteration needs to reacquire storage after mutation.
+A plain `for` copies each element into an immutable binding. `for ref` aliases
+the actual slots, so you can mutate in place. (There's no `for const ref`.)
+Don't resize or replace the array's backing while you're iterating over it.
+Use manual indexing when each iteration needs to reacquire storage after
+mutation.
 
-Generators expand at compile time; they are not heap-allocated iterators:
+### Generators
+
+Generators look like functions that `yield`, but they expand at compile time —
+no heap allocation, no coroutine overhead:
 
 ```lyric
 func up_to(limit: i32) -> gen i32 {
@@ -185,14 +238,16 @@ for number in up_to(3) {
 }
 ```
 
-Generator arguments evaluate once, left to right. `break` exits the consumer loop;
-`continue` advances the producer. A generator `return` ends the producer, whereas
-`return` in the loop body returns from the caller.
+Arguments evaluate once. `break` exits the consumer loop; `continue` advances
+the producer. A `return` inside a generator ends production. A `return` in the
+loop body returns from the *calling* function.
 
-## Structs, methods, and tuples
+---
 
-Structs are aggregates. Ordinary reads borrow them; `copy` makes independent storage.
-A plain struct `self` is a mutable borrow, not a value receiver.
+## Structs, Methods, and Tuples
+
+Structs are value aggregates — borrowing and copying work the same as arrays.
+A struct method's `self` is a **mutable borrow**, not a value receiver:
 
 ```lyric
 struct Counter {
@@ -206,20 +261,25 @@ counter.increment()
 println(f"{(const ref counter).read()}")
 ```
 
-Use the receiver's declared acquisition mode: `object.method()`,
-`(ref object).method()`, or `(const ref object).method()`. Use a named explicit copy
-when a method should act on an independent aggregate. For field/index updates,
-prefer ordinary assignment; compound assignment is supported on writable local
-bindings and named writable aliases, not arbitrary projected places.
+Call methods with the receiver's declared acquisition mode:
+`object.method()`, `(ref object).method()`, or `(const ref object).method()`.
+When you need a method to work on independent storage, use a named explicit copy.
 
-Tuples use positional fields such as `pair.0`. Destructuring is deliberately copying,
-not a shortcut for creating borrowed aliases. Match bindings likewise copy payloads.
+For fields and indices, prefer ordinary assignment. Compound assignment works on
+writable local bindings and named writable aliases, but not on arbitrary
+projected places.
 
-## Classes and relationships
+Tuples use positional fields (`pair.0`). Destructuring and match bindings
+**copy** payloads — they don't create borrowed aliases.
 
-An ordinary class has explicit lifetime. An owning relationship gives its parent
-responsibility for destroying children; `refs` maintains a nonowning connection.
-A child may participate in several relationships without becoming several objects.
+---
+
+## Classes and Relationships
+
+This is Lyric's distinctive feature. Where most languages give you objects and
+leave lifetime to garbage collection or manual management, Lyric gives you
+**maintained relationships** that express ownership and connections directly in
+the type system.
 
 ```lyric
 alias std.relations as relations
@@ -232,40 +292,97 @@ class Item {
 relation relations.DoublyLinkedList<Group:items, Item:group> owns
 ```
 
-Class construction requires an explicit constructor, even if empty. Initialize
-class fields in that constructor; field initializer syntax is rejected by the tested
-bootstrap. Construct with `Item(group)`. The constructor establishes membership; generated
-teardown handles it. There is no handwritten destructor for `Group` or `Item`.
-Choose `refs` instead when the list must only detach, not own, its items.
+That `relation` declaration does a lot:
+- It gives every `Group` an `items` list and every `Item` a `group` back-reference.
+- The `owns` keyword means the Group is responsible for destroying its Items.
+- Generated teardown handles detachment and destruction automatically.
 
-Available relationship families include `OneToOne`, `LinkedList`, `TailLinked`,
-`DoublyLinkedList`, `ArrayList`, and `HashIndex`. See the
-[library map](../stdlib/README.md) for imports and operations. `ArrayList` is dense
-and may swap on removal; don't assume stable order or slot indices.
+**You don't write destructors for the object graph.** Generated teardown removes
+memberships, destroys owned children, and cleans up fields. Reserve `final`
+blocks for genuine external cleanup like closing file handles — `final` runs
+*before* generated teardown.
 
-`relation` is a bodyless binding of participants and policy. It does not supply
-method bodies or rename adapters. Separate method declarations and implementations
-must agree on signatures **and parameter names**.
+### Thinking in Relationships
 
-Use `value class` for counted shared lifetime only when needed; release its owning
-holders rather than explicitly destroying it. Use `create_only class` for genuinely
-permanent identities, not as a substitute for ordinary cleanup. Permanent does not
-mean immutable, nor does it stabilize an object's resizable fields.
+The key design question is: **who should own whom?** The rule of thumb: if
+destroying a "child" would mean its "parent" can't exist meaningfully, the
+ownership direction is probably reversed. The prerequisite should own the
+dependent.
 
-## Generics and core capabilities
+An object can have multiple owning parents. Destroying any one of them destroys
+the dependent (and generated cleanup detaches it from the others). A
+back-reference provides access — it doesn't reverse ownership.
+
+Use `refs` instead of `owns` when a relationship should just track connections
+without ownership. Destroying a nonowning target clears the memberships and
+reverse links automatically — but it doesn't keep the target alive.
+
+### Relationship Families
+
+Each family gives participants different navigation and storage characteristics:
+
+| Family | Parent operations | Child operations | Character |
+| --- | --- | --- | --- |
+| `OneToOne` | `insert`, `remove`, `get_child` | `get_parent` | Exactly one child slot |
+| `LinkedList` | `prepend`, `insert_after`, `remove`, `get_first`, `get_count`, `get_at` | `get_parent`, `get_next` | Singly linked, forward-only |
+| `TailLinked` | `prepend`, `append`, `insert_after`, `remove`, `get_first`, `get_last`, `get_count`, `get_at` | `get_parent`, `get_next` | Singly linked with tail access |
+| `DoublyLinkedList` | `append`, `prepend`, `insert_after`, `insert_before`, `remove`, `get_first`, `get_last`, `get_count`, `get_at` | `get_parent`, `get_previous`, `get_next` | Doubly linked, insert/remove anywhere |
+| `ArrayList` | `append`, `remove`, `get_length`, `get_at` | `get_parent`, `get_index` | Dense storage; may swap on removal |
+| `HashIndex<P, C, K>` | `try_insert`, `get`, `remove`, `get_length` | `get_parent` | Keyed lookup by value |
+
+All families import from `std.relations`. `ArrayList` indices are bookkeeping,
+not stable identities — removal swaps in the last element. `HashIndex` requires
+the child to implement `get_hash() -> u64` and `key_equals(key: K) -> bool`.
+
+After a potentially destructive call, don't trust saved handles — reacquire
+through a surviving owner's relationship. Postfix `!` can assert that a freshly
+read optional link is present, but it can't make an old invalidated handle
+valid. For deletion loops, fetch fresh pending membership after each
+destruction.
+
+### What About Arrays and Maps?
+
+Arrays of integers, byte buffers, and value data are fine. The red flag is
+**application-level collections of ordinary object handles** standing in for
+relationships. Those collections don't keep objects alive or clean up stale
+entries when a target is destroyed. When you need membership, pending work,
+indexed lookup, or a saved current-node slot — use a relationship.
+
+This isn't a ban on arrays, maps, or their use inside relationship
+implementations. Maintained array/hash storage must still uphold both ends,
+detachment, and ownership. A local collection isn't made safe merely by being
+short-lived: its targets must remain live throughout every use.
+
+### Object Flavors
+
+- **Ordinary classes** have explicit lifetime managed through ownership.
+- **`value class`** adds reference counting for genuinely shared lifetime.
+  Release its owning holders rather than explicitly destroying it. Don't use
+  it as the default — it can't collect cycles.
+- **`create_only class`** is for genuinely permanent identities. Permanent
+  doesn't mean immutable — it means the identity survives forever. It doesn't
+  stabilize an object's resizable fields.
+
+Class construction always requires an explicit constructor, even if it's empty.
+Initialize fields in the constructor — field initializer syntax isn't supported
+in the tested bootstrap. The `relation` declaration is a bodyless binding of
+participants and policy. It doesn't supply method bodies or rename adapters.
+Separate declarations and implementations must agree on signatures **and
+parameter names**. Participant slots require concrete classes; value structs
+work for key types like those used by `HashIndex`.
+
+---
+
+## Generics
 
 ```lyric
 func identity<T>(value: T) -> T { return value }
 let answer = identity<i32>(42)
 ```
 
-Functions and classes support type parameters. Use explicit arguments such as
-`Box<i32>` when inference is insufficient. `where T: Capability` selects supported
-operations; `matchtype` selects a compile-time branch. Prefer a constraint to assuming
-an arbitrary operator exists for every `T`.
-
-`typeof(expression)` names its checked type without evaluating the expression.
-For type-directed generic code, use `matchtype`, not a runtime type test:
+Functions and classes support type parameters. Use explicit arguments like
+`Box<i32>` when inference isn't enough. Constrain what `T` can do with
+`where T: Capability`. For compile-time type branching, use `matchtype`:
 
 ```lyric
 func category<T>(value: T) -> i32 {
@@ -273,47 +390,33 @@ func category<T>(value: T) -> i32 {
 }
 ```
 
-Core capabilities are `Equatable.equals`, `Comparable.less`, `Hashable.get_hash`, and
-`Numeric.zero/one/add/mul`. User types satisfy their required accessible signatures;
-there is no runtime dispatch or method injection. Floats support equality and
-numeric operations, not built-in hashing or ordering capabilities.
+`typeof(expression)` names the checked type without evaluating the expression.
+Use `matchtype` for type-directed logic, not runtime type tests.
 
-For a routine map:
+### Core Capabilities
 
-```lyric
-alias std.collections as collections
+| Capability | Required signatures | Notes |
+| --- | --- | --- |
+| `Equatable<T>` | `equals(self, other: T) -> bool` | |
+| `Comparable<T>` | `less(self, other: T) -> bool` | extends `Equatable` |
+| `Hashable<T>` | `get_hash(self) -> u64` | extends `Equatable`; equal values must have equal hashes |
+| `Numeric<T>` | `zero() -> T`, `one() -> T`, `add(self, other: T) -> T`, `mul(self, other: T) -> T` | |
 
-let counts = collections.Dict<[u8], i32>()
-counts.set("visits", 1)
-let entry = counts.get("visits")!
-entry.value = 2
-assert(counts.has("visits"))
-counts.remove("visits")
-counts.destroy()
-```
+User types satisfy these by providing the right accessible signatures — there's
+no runtime dispatch or method injection. Floats support equality and numeric
+operations, but not built-in hashing or ordering capabilities.
 
-`set` copies key/value storage and updates an existing entry in place. Keys are
-private and stable; values are writable. `get` returns a nullable entry handle; `!` unwraps a known-present result.
-Removing an entry destroys it: do not use saved entry handles afterward.
-Enumeration is unordered. Prefer an owning parent relationship over a detached
-local object's explicit `destroy` when that matches the application's model.
+---
 
-## Tagged values, errors, and matching
+## Standard Library Reference
 
-```lyric
-enum Choice { Empty; Number(value: i32) }
-let choice = Choice.Number(7)
-match choice {
-    Empty => { println("empty") }
-    Number(value) => { println(f"{value}") }
-}
-```
+Everything below is imported from the `std` package family. The root `std`
+declarations (`Result`, `Status`, `StatusCode`, `Sym`, capabilities) are
+available unqualified. Other modules need explicit imports.
 
-Use `match`, not `if let` or `let-else`. Tag tests use `is`; don't assume enum `==`.
-A union such as `i32 | bool` uses typed arms: `number: i32 => ...`.
-Use `_` for a wildcard and `pattern if condition => ...` for a guarded arm.
-Class handles may be nullable (`Widget?`); `T?` is not a general optional-value type.
-Use a tagged enum or `Result<T>` for value alternatives.
+### Error Handling: `Result<T>`, `Status`, `StatusCode`
+
+These are available without an import — they're part of the root `std` package.
 
 ```lyric
 func checked(flag: bool) -> Result<i32> {
@@ -327,13 +430,138 @@ match checked(true) {
 }
 ```
 
-Status queries require explicit `const ref`: `is_ok()`, `code()`, `message()`.
-`message()` returns an independent byte copy. `Status.ok()` represents success;
-an `Err` must carry a non-OK status. Use postfix `?` to propagate a compatible
-failure from a function returning `Result`. Handle recoverable errors; allocation
-integrity failures are fatal, not `Result` errors.
+**`Result<T>`** is an enum with `Ok(value: T)` and `Err(error: Status)` variants.
+Use postfix `?` to propagate a compatible failure from a function that returns
+`Result`.
 
-## Text, formatting, and symbols
+**`Status`** is a struct with two static factories and query methods:
+
+| Operation | Signature |
+| --- | --- |
+| Create success | `Status.ok() -> Status` |
+| Create failure | `Status.error(code: StatusCode, message: [u8]) -> Status` |
+| Check success | `(const ref status).is_ok() -> bool` |
+| Get code | `(const ref status).code() -> StatusCode` |
+| Get message | `(const ref status).message() -> [u8]` (independent copy) |
+
+An `Err` must carry a non-OK status. Handle recoverable errors explicitly —
+allocation integrity failures are fatal, not `Result` errors.
+
+**`StatusCode`** is a closed enum of recovery categories:
+`Ok`, `Cancelled`, `Unknown`, `InvalidArgument`, `OutOfRange`, `NotFound`,
+`AlreadyExists`, `PermissionDenied`, `Unauthenticated`, `ResourceExhausted`,
+`DeadlineExceeded`, `FailedPrecondition`, `Aborted`, `Unavailable`,
+`Unimplemented`, `Internal`, `DataLoss`.
+
+Messages describe failures for people — don't parse them to decide recovery.
+
+### Collections: `Dict<K, V>` — `import "std.collections"`
+
+```lyric
+alias std.collections as collections
+
+let counts = collections.Dict<[u8], i32>()
+counts.set("visits", 1)
+let entry = counts.get("visits")!
+entry.value = 2
+assert(counts.has("visits"))
+counts.remove("visits")
+counts.destroy()
+```
+
+| Operation | Signature | Notes |
+| --- | --- | --- |
+| Create | `Dict<K, V>()` | `K` must be `Hashable` |
+| Insert/update | `set(self, key: K, value: V)` | Copies key and value; updates existing |
+| Lookup | `get(self, key: K) -> DictEntry<K, V>?` | Nullable; `!` unwraps known-present |
+| Check presence | `has(self, key: K) -> bool` | |
+| Remove | `remove(self, key: K) -> bool` | Destroys the entry |
+| Count | `len(self) -> i32` | |
+| All keys | `keys(self) -> [K]` | Unordered; independent copy |
+
+Entry values are writable: `entry.value = new_value`. Entry keys are private
+and stable: `entry.get_key()` returns an independent copy. Removing or
+destroying an entry invalidates saved handles. Enumeration order is undefined.
+Prefer an owning parent relationship over a detached local `Dict` when it
+matches your model.
+
+### Symbols: `Sym` — `import "std.sym"`
+
+```lyric
+let name = std.sym.sym("identifier")
+let same = `identifier`             // backtick literal — same identity
+assert(name == same)
+let bytes = name.get_name()         // independent mutable copy
+```
+
+| Operation | Signature | Notes |
+| --- | --- | --- |
+| Intern | `std.sym.sym(text: [u8]) -> Sym` | Or use backtick literal |
+| Compare | `equals(self, other: Sym) -> bool` | Identity equality |
+| Get name | `get_name(self) -> [u8]` | Independent mutable copy |
+| Hash | `get_hash(self) -> u64` | For use in `HashIndex` |
+
+A `Sym` is a `create_only class` — a permanent interned identity. Equal spelling
+gives equal identity (not Unicode normalized). You don't destroy symbols.
+
+### File I/O: `File` — `import "std.io"`
+
+```lyric
+import "std.io"
+let file = std.io.open_file(ref "data.txt")?
+var buffer: [u8] = []
+buffer.resize(1024)
+let count = file.read(ref buffer)?
+```
+
+| Operation | Signature | Notes |
+| --- | --- | --- |
+| Open read-only | `std.io.open_file(path: const ref [u8]) -> Result<File>` | |
+| Create write-only | `std.io.create_file(path: const ref [u8]) -> Result<File>` | Never truncates existing |
+| Read | `file.read(bytes: ref [u8]) -> Result<u64>` | Fills buffer, returns count |
+| Write once | `file.write_once(bytes: const ref [u8]) -> Result<u64>` | One attempt, may be short |
+| Write all | `file.write_all(bytes: const ref [u8]) -> WriteProgress` | Loops until done or error |
+| Close | `file.close() -> Status` | Explicit close reports errors |
+
+`File` is a `value class` — copies share the descriptor. Finalization closes as
+a best-effort fallback; explicit `close()` lets you detect errors.
+`WriteProgress` has fields `written: u64` and `status: Status`.
+
+### Low-Level Write — `import "std.io"`
+
+```lyric
+std.io.write_once(1, ref "hello\n")?   // fd 1 = stdout
+```
+
+`std.io.write_once(fd: i32, bytes: const ref [u8]) -> Result<u64>` writes
+directly to a POSIX file descriptor. One attempt, no retry.
+
+### Directory Iteration — `import "std.io"`
+
+```lyric
+import "std.io"
+let dir = std.io.open_directory(ref ".")?
+while true {
+    match dir.next()? {
+        Entry(entry) => { println(entry.name) }
+        End => { break }
+    }
+}
+dir.close()
+```
+
+| Operation | Signature | Notes |
+| --- | --- | --- |
+| Open | `std.io.open_directory(path: const ref [u8]) -> Result<Directory>` | |
+| Step | `dir.next() -> Result<DirectoryStep>` | Returns `Entry(entry)` or `End` |
+| Close | `dir.close() -> Status` | |
+
+`DirectoryEntry` has fields `name: [u8]`, `is_directory: bool`, and
+`is_symlink: bool`. Copy a name if it must outlive advancing the iterator.
+Ordering is unspecified. Dot entries are skipped. Symlinks are not followed for
+classification.
+
+### Text Formatting — `import "std.format"`
 
 ```lyric
 println(f"count={len(items)}")
@@ -341,24 +569,54 @@ println(f"hex={42u32:08x}")
 println(f"value={1.25f64:.3f}")
 ```
 
-Interpolation formats fields left to right into one owned byte array. Common
-presentations: decimal integers, `x`/`X` hexadecimal, `b` binary, width/zero padding,
-float `f` fixed, `e` scientific, and `g` general. Default float output is shortest round-trip.
-Use `{{` and `}}` for literal braces. See the specification for the complete format
-grammar and numeric rounding rules rather than guessing combinations.
+Interpolated strings build an owned byte array. Fields format left to right.
 
-`to_string(value)` provides default formatting. `join_fields(pieces)` joins borrowed
-byte-array pieces into an owned result. No general-purpose `StringBuilder`, public
-numeric parser, or string concatenation operator is implied.
+| Presentation | Meaning |
+| --- | --- |
+| (default) | Decimal for integers; shortest round-trip for floats |
+| `x` / `X` | Hexadecimal (lower/upper) |
+| `b` | Binary |
+| `f` | Fixed-point float |
+| `e` | Scientific notation |
+| `g` | General float |
 
-For canonical exact-byte names, use `std.sym.sym(bytes)` or a backtick
-literal such as `` `identifier` ``. `Sym` is a permanent interned identity, not owned
-text to destroy. Equal spelling gives equal identity; spelling is not Unicode
-normalized. Use `.get_name()` when an independent mutable byte copy is needed.
+Width and zero-padding work: `{value:08x}` pads to 8 digits with zeros.
+Use `{{` and `}}` for literal braces. Consult the specification for the
+complete format grammar and rounding rules.
 
-## Modules, I/O, and native calls
+Other formatting tools:
 
-Imports are quoted and file-local:
+| Function | What it does |
+| --- | --- |
+| `to_string(value)` | Default formatting to `[u8]` |
+| `join_fields(pieces: const ref [[u8]])` | Join borrowed byte arrays into one owned result |
+
+There's no general-purpose `StringBuilder`, public numeric parser, or string
+concatenation operator.
+
+---
+
+## Enums, Unions, and Matching
+
+```lyric
+enum Choice { Empty; Number(value: i32) }
+let choice = Choice.Number(7)
+match choice {
+    Empty => { println("empty") }
+    Number(value) => { println(f"{value}") }
+}
+```
+
+Use `match` — not `if let` or `let-else`. Tag tests use `is`. Don't assume
+enum `==`. Unions like `i32 | bool` use typed arms: `number: i32 => ...`. Use
+`_` for a wildcard and `pattern if condition => ...` for guarded arms.
+
+Class handles can be nullable (`Widget?`), but `T?` isn't a general
+optional-value type. For value alternatives, use a tagged enum or `Result<T>`.
+
+---
+
+## Modules and Imports
 
 ```lyric
 import "std.io"
@@ -366,48 +624,65 @@ import "std.format"
 alias std.collections as collections
 ```
 
-Module loading, package privacy and name aliases are distinct. An alias does not
-import a module or grant access. Directory input loads its module's immediate `.ly`
-files; single-file input does not implicitly include neighboring files. Use explicit
-imports rather than guessing a name's package prefix.
+Imports are file-local and quoted. An `alias` doesn't import a module or grant
+access — it just shortens the name. Directory input loads its module's immediate
+`.ly` files; single-file input doesn't implicitly include neighbors. Use
+explicit imports rather than guessing package prefixes.
 
-`File` / directory wrappers expose recoverable operations through `Result`; consult
-the [standard library](../stdlib/README.md) for exact names. Let wrappers own native
-resource lifetime. Copy a directory entry name if it must survive advancing the
-iterator. For an existing file, check whether the chosen open operation truncates
-before writing; opening for write alone is not a promise of truncation.
+Module loading, package privacy, and name aliases are distinct. Public root-std
+declarations are available unqualified. Source modules retain their library
+role — a user's package spelling can't grant library identity.
 
-Foreign declarations belong at module scope and require `trusted`. Native pointers
-are not Lyric object relationships. Byte/array buffers cross the boundary through
-explicit `ref` or `const ref` acquisition, with backing storage alive through the
-whole call. Do not let later argument evaluation invalidate it. Look up the precise
-ABI and pointer rules before adding a declaration.
+---
 
-**Approved extension, not yet implemented:** admit `f32` as C `float` and `f64` as C
-`double` in fixed-arity parameters, returns, plain-data fields, and typed native
-pointees, under the existing trusted lifetime/lease rules. This does not add
-variadics, callbacks, or `long double` support.
+## Foreign Functions
 
-## Safe defaults and deliberate omissions
+Foreign declarations use module-scope `extern "C" func`; calling functions use
+`ffi func`. Native pointers aren't Lyric object relationships. Byte and array
+buffers cross the boundary through explicit `ref` or `const ref`, with backing
+storage alive through the entire call. Don't let later argument evaluation
+invalidate it. Look up precise ABI and pointer rules before adding a
+declaration.
 
-Use safe mode for ordinary development. `unsafe` removes ordinary dynamic checks,
-including **assertion evaluation and its side effects**; it does not waive typing,
-static lifetime rules, or mandatory allocation-integrity checks. Do not put required
-work inside an assertion or execute invalid unsafe input as a diagnostic test.
-Optimization level, safety mode and object layout are separate choices.
+`f32` maps to C `float` and `f64` to C `double` in fixed-arity parameters,
+returns, plain-data fields, and typed native pointees. This doesn't extend to
+variadics, callbacks, or `long double`.
 
-Do not assume closures/callable values, variadics, async/concurrency, general slices,
-fallible constructors, method generators, or ordered hash collections. Consult the
-chapter before relying on a feature seen only in a future-looking spec example.
+---
 
-## Look up the uncommon details
+## Safe Mode and What's Deliberately Missing
 
-- [Language specification](../lyric-language-spec.md): exact numeric conversion,
-  promotion and rounding, grammar, visibility, reference restrictions, ABI details.
-- [Standard library map](../stdlib/README.md): concrete imports, types and operations.
-- [Edition 2 construction chapters](../edition-2/book/README.md): implementation
-  algorithms, lifetime analysis, layouts and chapter-specific obligations.
-- [Compiler usage](../README.md): current invocation and build instructions; use the
-  assigned chapter's public grader commands rather than inventing flags.
-- [Historical smoke evidence](lyric-cheat-sheet-evidence.md): what the old example
-  program actually tested. This editorial revision is not a fresh execution receipt.
+Lyric defaults to safe mode with checked arithmetic, bounds checking, and
+assertion evaluation. `unsafe` removes those dynamic checks — including
+**assertion evaluation and its side effects**. It doesn't waive typing, static
+lifetime rules, or mandatory allocation-integrity checks. Don't put required
+work inside assertions.
+
+And here's what Lyric deliberately doesn't have:
+
+- Closures or callable values
+- Variadics
+- Async or concurrency primitives
+- General slice syntax
+- Fallible constructors
+- Method generators
+- Ordered hash collections
+
+These aren't oversights — they're boundaries. Consult the assigned chapter
+before relying on something from a future-looking spec example. No standalone
+C-style block statements.
+
+---
+
+## Where to Look Next
+
+- **[Language specification](../lyric-language-spec.md)** — exact numeric
+  conversion, promotion and rounding, grammar, visibility, reference
+  restrictions, ABI details.
+- **[Standard library source](../stdlib/README.md)** — the actual `.ly` files
+  for every type and operation above.
+- **[Construction chapters](../edition-2/book/README.md)** — implementation
+  algorithms, lifetime analysis, layouts, and chapter-specific obligations.
+- **[Compiler usage](../README.md)** — invocation and build instructions.
+- **[Cheat sheet evidence](lyric-cheat-sheet-evidence.md)** — what the example
+  program actually tested.

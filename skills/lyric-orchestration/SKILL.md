@@ -89,6 +89,35 @@ retained tests or new pass criteria merely because they were useful. A previousl
 accepted implementation is evidence, not authority to mandate incidental details.
 A different design satisfying the existing contract is not automatically a loss.
 
+## Execute a whole chapter, not parent-audited slices
+
+The normal execution cycle is: admit the agreed chapter, answer the builder's
+questions and resolve demonstrated blockers, then receive its **entire chapter
+solution** with the applicable current and retained results. The builder owns
+implementation, intermediate debugging and the choice of useful diagnostic probes.
+It need not obtain parent approval or an audit after each edit, build or probe.
+
+While the builder works, wait for questions, genuine blockers or whole-chapter
+submission. Do not repeatedly poll source changes and intermediate receipts,
+independently audit each slice, or ask for intermediate evidence packages, identity
+inventories, design checkpoints or remaining-work reports. Routine progress messages
+are not requests for intervention. Inspect intermediate source or evidence when
+needed to answer an actual question or diagnose a demonstrated obstacle, not as a
+continuous parallel review campaign. Healthy quiet work is not a reason to interrupt.
+
+At whole-chapter submission, inspect the completed implementation and required
+results under the existing completion contract. Keep the advisory code feedback
+below at that boundary, not as a sequence of mini-reviews. Do not add diagnostics,
+reruns, reviewers or acceptance gates to compensate for having waited. A real
+blocker may require a bounded pause and clarification; it does not change the
+normal submission unit from a chapter to individual implementation slices.
+
+Avoid process growth as well as requirement growth. Calling extra audits or reports
+“optional” or “nonblocking” does not remove their cost or justify imposing them.
+Keep Bill informed of consequential decisions and questions, not every internal
+build or test. Checkpoints preserve continuity; they are not additional deliverables
+for the builder to prepare at the parent's request.
+
 ## Help with demonstrated obstacles
 
 At chapter entry, align its public graders and applicable retained checks with the
@@ -114,6 +143,38 @@ builder rerun affected checks against the updated public inputs. Every accepted
 bootstrap fix belongs in `book/chapter-34.md`: problem, cause or uncertainty,
 correction, reason and actual verification. Proposals are not verified fixes.
 
+## Read the code and offer constructive feedback
+
+Personally read each chapter's changed handwritten implementation and the relevant
+surrounding declarations and integration paths. Do this at the chapter boundary,
+using the completed source snapshot where available, without interrupting healthy
+work. Grader receipts, design discussions and selected probes are not substitutes
+for reading the code. State what was actually inspected and any coverage limits;
+do not claim a complete review from a partial read or generated-table spot check.
+
+The purpose is to prevent accumulating major technical debt, not to establish
+another approval gate. Look for clear authoritative state, real parent relationships,
+complete lifetime handling, Common/spoke boundaries, idiomatic Lyric, readable
+teaching code, and avoidable allocation, copying or repeated work. Follow actual
+call paths and explain concrete consequences. Distinguish demonstrated defects,
+plausible risks and stylistic preferences; do not claim an unmeasured speedup or
+turn a possible improvement into a new requirement.
+
+Send the same coder one concise, constructive feedback set with source locations,
+reasons and useful strengths as well as concerns. Invite it to challenge the advice
+and choose proportionate improvements within the agreed scope. The coder retains
+implementation ownership; do not supply replacement patches, recruit a reviewer,
+require a rewrite, or start a re-review loop. Record useful deferred concerns in
+existing chapter notes so they are not silently lost or promoted into obligations.
+
+This review is advisory and nonblocking: do not withhold chapter completion or
+advancement for review approval, optional cleanup or perfection. Preserve passing
+evidence and do not automatically rerun a passing chapter. If reading reveals a
+concrete violation of an existing requirement or a consequential design issue,
+explain the evidence to Bill and seek direction under the existing authority
+boundaries rather than silently imposing a new gate. Report automated completion
+and code-reading coverage separately, and carry accepted lessons into the teaching.
+
 ## Honor completion and learn from it
 
 At the agreed chapter boundary, collect applicable current/retained results and
@@ -122,8 +183,30 @@ checks distinct. Feedback is advisory, not another gate. Correct demonstrated
 teaching gaps and the shared cheat sheet; do not redesign chapters in anticipation
 of imagined student problems.
 
+### Commit the completed chapter before admitting the next
+
+At each completed chapter boundary, create scoped local Git commits of the
+candidate implementation, teaching, public grader changes and relevant verification
+records before admitting or editing the next chapter. Coordinate with the same
+builder: it retains ownership of its candidate and commits that work; the
+orchestrator commits the teaching/grader work it owns. When these live in separate
+repositories, record both commit IDs together in the existing chapter record.
+
+Inspect the working tree and staged diff first. Stage explicit reviewed paths or
+hunks, preserve unrelated work, and exclude credentials, private agent state,
+caches and build products. Record the actual checks and remaining limits, including
+pending human walkthrough acceptance; a commit is not additional behavioral proof.
+Verify each commit and the remaining working-tree state before advancing. Local
+commits do not authorize pushing, publication, installation or restart.
+
+If chapter changes are already interleaved and no verified earlier snapshot is
+available, ask Bill how to package the existing work. Do not invent clean historical
+boundaries, silently reconstruct history, discard unfinished changes or label
+next-chapter work as a completed earlier chapter. An explicit prohibition on commits
+must be resolved with Bill before advancing past this boundary.
+
 Continue with the same builder within the authorized range once the agreed
-obligations are met. Routine reports are not requests to stop. At the assigned end,
+obligations and chapter commits are complete. Routine reports are not requests to stop. At the assigned end,
 hand back the candidate and evidence. Do not add reviewers, comparison campaigns,
 reruns or new tests after success without discussing them with Bill. The coder may
 consult C# throughout construction; this is not an extra comparison campaign or pass
