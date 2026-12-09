@@ -1764,14 +1764,14 @@ Lyric reference. Read-only and writable buffer permissions must remain explicit
 at the Lyric boundary. General casts, pointer arithmetic, integer/pointer
 conversions, and function pointers are not required by the initial interface.
 
-`ptr<T>` admits the eight fixed-width integer types, recursively C-compatible
+`ptr<T>` admits the eight fixed-width integer types, `f32`, `f64`, recursively C-compatible
 plain-data structs, and nominal opaque pointees. Struct-pointer eligibility is
 independent of declaration order and is checked even for unused ordinary fields.
 Native signatures using struct pointers expose the same generated struct definitions
 as by-value signatures; adapters do not duplicate their layouts. Pointer-bearing
 structs remain outside the plain-data subset. A pointer is a non-owning value:
 copies do not acquire native resources, and
-inert defaults are native null in every runtime layout. Integer and compatible
+inert defaults are native null in every runtime layout. Integer, floating, and compatible
 plain-data struct elements may be read as `p[i]` and written as `p[i] = value`
 only inside an `ffi` implementation body. Struct reads produce detached value
 copies; whole-struct writes copy the value into native storage. Inline field paths
@@ -1837,9 +1837,11 @@ signatures are included. Only native-facing declarations are public; runtime
 array descriptors and managed layouts are not exported by this interface.
 
 Foreign by-value struct interchange requires a compiler-checked C-compatible
-plain-data subset: supported fixed-width integers and recursively compatible
-structs with matching field order and target C layout. Floating-point fields may
-join that subset when their language execution support is implemented. Compatible
+plain-data subset: supported fixed-width integers, `f32`, `f64`, and recursively
+compatible structs with matching field order and target C layout. Fixed-arity
+parameters and results map `f32` to C `float` and `f64` to C `double`; the same
+representations apply to fields and typed pointees. Fixed prototypes do not apply
+C variadic promotions. Variadics, callbacks, and `long double` remain excluded. Compatible
 C declarations must preserve size, alignment, offsets, and calling convention;
 no marshaling is implied. This guarantee does not authorize arbitrary C copies
 of Lyric owning arrays, counted handles, or borrowed references. Empty structs,

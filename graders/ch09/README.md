@@ -439,3 +439,20 @@ public C ABI or a requirement on later optimization. Runtime expectations remain
 retained. Numeric success and final-hook counts alone do not prove leak freedom;
 the independent ownership interpreter and retained allocation/balance checks provide
 separate evidence, with their documented limits.
+
+
+### Discarded statement results (retained)
+
+`discarded_result.py` checks that unterminated final expressions in unit-valued
+branches still execute, without attempting an invalid IR widening. Semicolon-terminated
+calls take a different lowering path and did not expose the original defect. It runs emitted C at native
+O0/O2 and requires exit zero, exact stdout `called\ncalled\nafter\n`, and empty
+stderr. Run from the repository root with a compiler command:
+
+```sh
+python3 graders/ch09/discarded_result.py /path/to/dotnet compiler/bin/Release/net10.0/Lyric.dll
+```
+
+For Edition 2, use `edition-2/graders/ch09/discarded_result.py` and the accepted
+candidate command at chapter entry; this recipe is bootstrap evidence, not a
+candidate invocation claim.

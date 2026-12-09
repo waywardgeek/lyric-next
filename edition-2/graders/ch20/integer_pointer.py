@@ -30,7 +30,7 @@ def main():
         # These exclusions survive the later trusted memory-access slice.
         rejections = [
             ("boolean-pointee", "func reject(p:ptr<bool>) {}",
-             "LYC306", "fixed-width integer or opaque pointee"),
+             "LYC306", "fixed-width numeric, plain-data record, or opaque pointee"),
             ("cross-width", "func reject(p:ptr<i8>) -> ptr<i16> { return p; }",
              "LYC304", "Expected"),
             ("ordering", "func reject(a:ptr<i8>, b:ptr<i8>) -> bool { return a < b; }",

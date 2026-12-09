@@ -117,7 +117,7 @@ No new ownership mechanism is required for these scalars. Passing these tests is
 
 The approved Edition 2 floating-point extension maps f32 to C float and f64 to C double in fixed parameters and returns, plain-data fields, and typed pointees. Apply Chapter 20’s completed-layout admission, trusted pointer access, lifetime checks, and storage leases to these types. Floating admission changes the allowed scalar vocabulary, not who owns native storage. Variadics, callbacks, and long double remain outside the extension.
 
-This extension was approved separately from the original integer-only FFI milestone; the historical Chapter 21 results below do not verify it. The original bootstrap compiler’s floating-FFI follow-up remains necessary before relying on this facility during construction.
+This extension was approved separately from the original integer-only FFI milestone; the historical Chapter 21 results below do not verify it. The maintained bootstrap now implements it. The public `graders/ch21/foreign_float.py` check links a real C adapter and exercises both widths, mixed arguments, nested record results, signed zero, subnormal round trips, and typed pointer reads/writes at native `-O0` and `-O2`. This is local ABI evidence, not proof for every target or an Edition 2 reconstruction. Migrate its invocation and applicable fixtures at chapter entry.
 
 ## Enforce the advertised C target
 
@@ -131,7 +131,9 @@ The target grader must first compile and execute an ordinary generated program a
 
 ## Exercises
 
-The .NET commands and C# source-observer mechanics below are historical Edition 1 recipes. Adapt their invocation to the accepted Lyric predecessor at chapter entry while preserving the existing test purposes. No candidate invocation or floating-FFI verification is claimed here.
+The retained [`foreign_float.py`](../graders/ch21/foreign_float.py) check covers the floating native extension through real generated headers and C calls; its invocation and exact output contract are in the [grader guide](../graders/ch21/README.md). It exercises both widths, mixed arguments, nested records, signed zero, subnormals, typed native pointer loads/stores, and cleanup of discarded results at O0 and O2.
+
+The .NET commands and C# source-observer mechanics below are historical Edition 1 recipes. Adapt their invocation to the accepted Lyric predecessor at chapter entry while preserving the existing test purposes. No candidate invocation is claimed here; the separate bootstrap floating-FFI evidence above does not replace candidate verification.
 
 Start from the accepted Chapter 20 implementation. Keep the public graders outside your candidate tree; they may be read but not edited to obtain a pass. Implement the literal, arithmetic, conversion, storage, and target checks above through the existing Common declarations and responsible modules.
 

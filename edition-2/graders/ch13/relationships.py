@@ -581,13 +581,13 @@ NEGATIVE_CASES = [
 class Holder { items:([[Node?]], u32) }
 func main() {}
 """, "LYC304"),
-    # Struct-valued class fields are not admitted yet. This checks that existing
-    # boundary, not execution of the persistent-reference traversal through structs.
-    ("persistent-struct-field-unsupported", """class Node { func Node(self) {} }
+    # Admitted struct storage must still reject an unmanaged ordinary handle,
+    # including one nested through a tuple and struct.
+    ("persistent-ordinary-nested-struct", """class Node { func Node(self) {} }
 struct Payload { item:Node? }
 class Holder { items:(Payload, u32) }
 func main() {}
-""", "LYC306"),
+""", "LYC304"),
     ("persistent-unrelated-relationship-field", """class Other { func Other(self) {} }
 interface Link<parent P,child C> {
     class P { unrelated:Other? }

@@ -253,3 +253,20 @@ alternatives. This conservative policy may reject safe programs. The recursive
 fixture checks analysis of an uncalled helper, not runtime traversal or construction
 of a cyclic value. Each positive ordinary-object default control allocates one
 process-lived object; it is not object-reclamation or sanitizer evidence.
+
+## Class-stored aggregate bootstrap regression
+
+`class_struct_fields.py` protects struct-valued class storage: nested selection,
+explicit-copy independence, recursive array/counted payload cleanup, and preserved
+unmanaged-storage and definite-initialization refusals. It uses the tuple harness:
+exact stdout, empty stderr, exit zero at native `-O0` and `-O2`; refusals require
+the intended diagnostic and no emitted C. Run from the repository root:
+
+```sh
+python3 graders/ch10/class_struct_fields.py /path/to/dotnet /path/to/Lyric.dll
+```
+
+This is retained bootstrap repair coverage, not a new Chapter 2 student gate.
+Its counted-value and relationship cases require later capabilities; do not impose
+the complete script on a Chapter 10-only candidate. The contributed-field case
+checks required initialization refusal, not successful contributed-field execution.

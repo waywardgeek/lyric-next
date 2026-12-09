@@ -121,6 +121,8 @@ A `let ref` fixes its target, not the referent’s contents. Passing it to anoth
 
 Use ordered regions and explicit `If` and `While` nodes. `If` has Then and Else regions; only the selected one executes. A continuing branch ends in `Yield`, which supplies the enclosing `If` result. A branch that returns or transfers to a loop does not fabricate a result.
 
+A statement-valued branch yields unit even when its last expression produces a value. Evaluate that expression normally, then yield a unit node instead of widening the produced value to unit. Keep discarded owned results registered for ordinary region cleanup: transferring them into the unit result would lose their cleanup responsibility. A value-producing branch still yields its checked value. Native calls obey the same rule; ignoring an integer result neither suppresses the call nor causes an internal IR-widening exception.
+
 Short-circuit boolean operations lower to this same structure. Do not admit eager binary `&&` or `||` operations: equal result types would not preserve skipped effects. Else-if conditions belong inside the preceding else region, not before the outer condition.
 
 `While` has Condition and Body regions. The condition executes for every test. `Continue` targets a particular loop and repeats that loop's condition; `Break` exits its particular target. `Return` leaves the function, whereas `Yield` leaves a result-producing region.
@@ -225,6 +227,8 @@ Test the graders themselves with damaged graphs: replace Copy with a shared read
 The C grader checks generated-body markers, compiles and executes at O0 and O2, then checks stdout under its published text-decoding and newline-normalization rules, exit status, and expected failure diagnostics. Retained Chapter 8 layout and allocation-balance checks exercise the actual runtime. Sanitizers add concrete memory/undefined-behavior checks; they are not a performance measurement or universal safety proof.
 
 ## Exercises and completion
+
+Also run the retained [`discarded_result.py`](../graders/ch09/discarded_result.py) check using the command contract in the [grader guide](../graders/ch09/README.md). It requires statement-valued conditional branches to execute their final scalar expression and discard its result without a lowering failure, at O0 and O2.
 
 Start with your accepted Chapter 8 implementation, not a target Chapter 9 solution. If your snapshot predates the class-capacity doubling update, first bring it into conformance with current Chapter 8: class backing storage doubles within checked limits, ordinary array growth is unchanged, and only live slots are initialized. The retained allocation graders check that prerequisite too. Read the entire public grader guide and fixtures. You may inspect graders and write diagnostic tests, but do not edit grader logic or expected results to obtain a pass. Grading logic is Python, outside both C# and the planned Lyric implementation edition.
 

@@ -455,6 +455,15 @@ internal sealed partial class Compilation
                     {
                         SelectStorage(node.ChildAt(0), region, loop, receiver =>
                         {
+                            // Resolve a deferred class place before selecting a
+                            // nested aggregate member through its fixed address.
+                            if (receiver.Result == IrResult.Place)
+                            {
+                                IrNode address = Add(region, IrKind.AddressOf, node,
+                                    receiver.Type, IrResult.Address);
+                                Input(address, receiver);
+                                receiver = address;
+                            }
                             bool tuple = node.ChildAt(0).Fact!.Type.Kind == SemanticTypeKind.Tuple;
                             IrLiteral? selector = tuple
                                 ? new IrLiteral(new System.Numerics.BigInteger(int.Parse(Text(node),
@@ -2305,6 +2314,14 @@ internal sealed partial class Compilation
                     {
                         if (yields)
                         {
+                            // Statement regions discard the value, not evaluation
+                            // or ownership cleanup. Do not transfer a discarded
+                            // owner into the unit-valued region result.
+                            if (type == Analysis!.ScalarType(ScalarKind.Unit)
+                                && value.Type != type)
+                            {
+                                value = Unit(region, node);
+                            }
                             End(region, IrKind.Yield, node, value, type);
                         }
                     });

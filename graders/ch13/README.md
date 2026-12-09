@@ -248,3 +248,9 @@ puts an ordinary argument immediately after `self`, before the child, and still
 requires `LYC304`: the designated child must remain parameter one. Chapter 30
 execution cases exercise legal trailing placement arguments. The rejection count
 is unchanged; this is a contract migration, not a relaxed expected diagnostic.
+
+Struct-field bootstrap repair migration: `persistent-ordinary-nested-struct`
+(formerly `persistent-struct-field-unsupported`) now requires `LYC304`. Struct
+field types are admitted, but an unmanaged ordinary handle nested through a
+struct and tuple remains prohibited. This replaces the obsolete `LYC306`
+unsupported-type expectation; it does not permit the fixture.

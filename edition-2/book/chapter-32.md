@@ -56,6 +56,13 @@ storage and operations. Duplicating the hash algorithm is not our workaround.
 The parser already accepts this distinction; rejecting K as a third participant
 was a semantic implementation gap, not a need for new syntax.
 
+Resolve ordinary arguments using the normal value-type vocabulary, including
+named structs. A directly named struct key must be accepted just as the same
+struct substituted for a generic `K` is accepted. Apply the concrete-class
+restriction only to participant positions: admitting a struct key does not make
+that struct a parent or child. Structural method, layout, copying and borrow rules
+still apply; do not use a blanket struct prohibition as a substitute for them.
+
 Keep an ordered binding for every argument, including the endpoints. Canonical
 argument identities participate in instance matching and lifetime dependencies.
 Maintain the type's reverse dependency and the instance's owning list together,

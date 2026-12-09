@@ -140,7 +140,63 @@ func main() {
 """, b'false true 1 true\n'),
 ]
 
+# The generic collision case above already admits a struct substituted for K.
+# Spell that same type directly in the relation binding to exercise the separate
+# concrete-argument resolver. Constant hashes force full-key equality on lookup.
+DIRECT_STRUCT_CASE = """
+alias std.relations as relations
+struct CollisionKey {
+    value: i32
+    pub func get_hash(self) -> u64 { return 0 }
+    pub func equals(self, other: CollisionKey) -> bool {
+        return self.value == other.value
+    }
+}
+class Table { func Table(self) {} }
+class Entry {
+    key: CollisionKey
+    func Entry(self, table: Table, key: CollisionKey) {
+        self.key = copy key
+        let inserted = table.index.try_insert(self, key)
+        assert(inserted)
+    }
+    pub func get_hash(self) -> u64 { return self.key.get_hash() }
+    pub func key_equals(self, other: CollisionKey) -> bool {
+        return self.key.equals(other)
+    }
+}
+relation relations.HashIndex<Table:index, Entry:owner, CollisionKey> owns
+func main() {
+    let table = Table()
+    var i: i32 = 0
+    while i < 24 {
+        let entry = Entry(table, CollisionKey { value: i })
+        i = i + 1
+    }
+    var all_found = true
+    i = 0
+    while i < 24 {
+        let found = table.index.get(CollisionKey { value: i })
+        if found == null { all_found = false }
+        i = i + 1
+    }
+    let removed = table.index.get(CollisionKey { value: 7 })!
+    table.index.remove(removed)
+    removed.destroy()
+    let missing = table.index.get(CollisionKey { value: 7 })
+    let survivor = table.index.get(CollisionKey { value: 23 })
+    println(f"{all_found} {missing == null} {survivor != null} {table.index.get_length()}")
+    table.destroy()
+}
+"""
+CASES.append(("hash-index-direct-struct-key", DIRECT_STRUCT_CASE,
+              b"true true true 23\n"))
+
 NEGATIVE_CASES = [
+    # Ordinary type arguments may be structs; relationship participants may not.
+    ("hash-index-struct-participant", DIRECT_STRUCT_CASE.replace(
+        "Table:index, Entry:owner", "CollisionKey:index, Entry:owner"),
+     "LYC304"),
     ("hash-index-private-attach", CASES[0][1].replace("try_insert(self, key)", "attach(self)"), "LYC301"),
     ("hash-index-private-hash", CASES[0][1].replace("pub func get_hash(self)", "func get_hash(self)"), "LYC301"),
     ("hash-index-private-equality", CASES[0][1].replace("pub func key_equals(self,", "func key_equals(self,"), "LYC301"),

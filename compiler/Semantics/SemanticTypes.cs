@@ -42,7 +42,9 @@ internal static partial class SemanticTypes
             {
                 return false;
             }
-            if (IsInteger(current))
+            // Fixed C prototypes preserve float versus double; these are also
+            // plain-data leaves inside finite records and typed pointees.
+            if (IsInteger(current) || IsFloat(current))
             {
                 continue;
             }

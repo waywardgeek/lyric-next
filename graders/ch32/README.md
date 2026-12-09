@@ -13,9 +13,10 @@ public. Do not modify graders to accommodate an implementation defect.
   annotations, underdetermined patterns and malformed declarations.
 - `array_defaults.py`: empty relationship ordinary arrays and independent copying;
   unrelated class arrays still require initialization (`LYC328`).
-- `hash_index.py`: growth/removal, actual constant-hash collisions, byte keys,
-  duplicate refusal with complete cleanup, private implementation methods and
-  private unchecked attachment refusal.
+- `hash_index.py`: growth/removal, actual constant-hash collisions with both
+  generic-substituted and directly named struct keys, byte keys, duplicate refusal
+  with complete cleanup, private implementation methods, private unchecked
+  attachment refusal, and refusal of a struct in a class-participant position.
 - `dict.py`: entry identity, public value writes, independent key/value storage,
   copied key enumeration, constant-hash keys, normal finalizer effects, private
   key and private capability method refusals, unsupported float keys.

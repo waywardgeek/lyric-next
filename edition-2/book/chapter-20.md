@@ -70,8 +70,9 @@ can mean either error or EOF, and a copied pointer does not become a second owne
 - Start with fixed-width integers, compatible nonempty plain-data structs,
   supported typed pointers, and synchronous byte-buffer parameters. Do not export
   managed object handles or array descriptors as C values. Chapter 21 extends
-  this introductory boundary with the separately approved `f32`/C `float` and
-  `f64`/C `double` support. Variadics and callbacks remain outside scope.
+  this introductory boundary with `f32`/C `float` and `f64`/C `double`
+  support. The maintained bootstrap implements that extension; this chapter
+  still constructs the narrower introductory subset. Variadics and callbacks remain outside scope.
 - Native pointers can be transported without ownership. Dereferencing them is a
   trusted operation whose bounds, alignment, lifetime, and provenance are external
   obligations. They are not checked Lyric references.

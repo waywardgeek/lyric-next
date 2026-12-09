@@ -83,3 +83,29 @@ located LYC318 diagnostic. Their unsafe forms must emit successfully without
 conversion guards; they are never compiled or executed. Inventory identifiers
 are layout × guard-omission/optimization, and range/negative-unsigned/infinity/nan.
 These checks do not establish behavior for undefined unsafe inputs.
+
+
+### Fixed-prototype floating ABI (retained)
+
+Run the independent native-boundary check from the repository root:
+
+```sh
+python3 graders/ch21/foreign_float.py /path/to/dotnet compiler/bin/Release/net10.0/Lyric.dll
+```
+
+The supplied compiler must implement `--emit-c` and `--emit-c-header`; `cc` is
+required. The adapter includes the generated header and is compiled with strict
+warnings. Emitted runtime C is compiled normally at native `-O0` and `-O2`, without
+fast-math. Both executions require exit zero, exact stdout, and empty stderr.
+
+The fixture checks fixed `float`/`double` parameters and returns, mixed arguments,
+nested plain-data records, signed zero and minimum subnormal round trips, typed
+native-storage pointer reads/writes, ignored call side effects, and discarded
+counted-result cleanup. C size/precision assertions describe the supported local
+binary32/binary64 environment. This is not a cross-platform ABI or general
+lifetime proof. Existing pointer-admission and borrowed-buffer lease regressions
+remain applicable; this check does not introduce a new buffer-conversion API.
+
+For Edition 2, use `edition-2/graders/ch21/foreign_float.py` with the accepted
+candidate command at chapter entry. The bootstrap recipe is not a claim that
+candidate invocation migration or reconstruction has occurred.

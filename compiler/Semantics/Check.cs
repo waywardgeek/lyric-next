@@ -786,7 +786,7 @@ internal sealed partial class Compilation
                 }
                 if (!supported)
                 {
-                    Fail(declaration, "LYC306", "A foreign signature requires fixed-width integer, C-compatible plain-data struct, or opaque pointer parameters and result.");
+                    Fail(declaration, "LYC306", "A foreign signature requires fixed-width integer or floating-point, C-compatible plain-data struct, or opaque pointer parameters and result.");
                 }
             }
             // Membership accounting needs one unambiguous parent/child pair.
@@ -3628,7 +3628,13 @@ internal sealed partial class Compilation
                     label = Text(argument);
                     typeSyntax = argument.ChildAt(0);
                 }
-                SemanticType type = ReadType(typeSyntax, argumentScope ?? declarationScope);
+                // Ordinary template arguments include struct values, including
+                // concrete names as well as generic substitutions. Participant
+                // positions are separately restricted to nominal classes below.
+                SemanticType type = ReadType(
+                    typeSyntax,
+                    argumentScope ?? declarationScope,
+                    allowStructs: true);
                 types.Add(type);
                 if (!template.IsParticipantParameter(index))
                 {
@@ -3790,7 +3796,8 @@ internal sealed partial class Compilation
                                 {
                                     Unsupported(member);
                                 }
-                                SemanticType fieldType = ReadType(member.ChildAt(0), annotations);
+                                // Struct fields use the same canonical aggregate types as struct members.
+                                SemanticType fieldType = ReadType(member.ChildAt(0), annotations, allowStructs: true);
                                 if ((fieldType.Class is not null && fieldType.ArrayDepth > 0
                                         && !fieldType.IsParticipantHandleArray(instance)
                                         && !fieldType.Class.IsCreateOnlyClass())
@@ -5206,11 +5213,12 @@ internal sealed partial class Compilation
                     SemanticType? scalarPointee = pointee?.Type;
                     if (pointee?.Kind == SymbolKind.Type
                         && scalarPointee?.Kind == SemanticTypeKind.Scalar
-                        && SemanticTypes.IsInteger(scalarPointee))
+                        && (SemanticTypes.IsInteger(scalarPointee)
+                            || SemanticTypes.IsFloat(scalarPointee)))
                     {
                         return analysis.NativePointerType(scalarPointee);
                     }
-                    Fail(argument, "LYC306", "Native pointers require a fixed-width integer or opaque pointee.");
+                    Fail(argument, "LYC306", "Native pointers require a fixed-width numeric, plain-data record, or opaque pointee.");
                 }
                 SyntaxNode name = node.ChildAt(0);
                 SemanticSymbol? template = ResolveTypeDeclaration(name, scope);
@@ -5400,7 +5408,8 @@ internal sealed partial class Compilation
                         }
                         string fieldName = Text(member);
                         RefuseDuplicate(members, member, fieldName);
-                        SemanticType fieldType = ReadType(member.ChildAt(0), members);
+                        // Struct fields use the same canonical aggregate types as struct members.
+                        SemanticType fieldType = ReadType(member.ChildAt(0), members, allowStructs: true);
                         // Preserve the current representation admissions here.
                         // Persistent handle safety is checked after all relationship
                         // contributions exist, using their actual participant bindings.

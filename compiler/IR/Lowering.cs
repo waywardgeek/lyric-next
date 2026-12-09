@@ -219,10 +219,15 @@ internal sealed partial class Compilation
                     type: field.Type, origin: field.Declaration, symbol: field);
                 body.AddChild(place);
                 _ = new IrOperand(place, handle);
-                // Scalar counted fields own one handle; array fields own backing.
-                // Both releases are explicit IR so validation and emission agree.
+                // Aggregate fields own their contents just as local holders do.
+                // Keep recursive release explicit in IR, including counted members.
                 IrKind releaseKind = field.Type!.ArrayDepth > 0
-                    ? IrKind.FreeArray : IrKind.Unref;
+                    ? IrKind.FreeArray
+                    : field.Type.Kind == SemanticTypeKind.Tuple
+                        ? IrKind.DropTuple
+                        : field.Type.Declaration?.Kind == SymbolKind.Struct
+                            ? IrKind.DropStruct
+                            : IrKind.Unref;
                 IrNode release = new(function, releaseKind, origin: field.Declaration);
                 body.AddChild(release);
                 _ = new IrOperand(release, place);
