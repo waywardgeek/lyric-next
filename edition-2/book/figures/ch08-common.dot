@@ -6,5 +6,5 @@ edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
 "SemanticScope" [label="SemanticScope\n(existing)", fillcolor="#ffffff"];
 "SemanticType" [label="SemanticType\n(existing)", fillcolor="#ffffff"];
 "SemanticSymbol" -> "SemanticScope" [id="member-scope", color="#164f86", penwidth=2, style=solid, arrowhead=onormal, label="member scope", tooltip="SemanticSymbol.MemberScope -> SemanticScope; reverse SemanticScope.Class"];
-"SemanticType" -> "SemanticSymbol" [id="nominal", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=onormal, label="nominal\ndeclaration", tooltip="SemanticType.Declaration -> SemanticSymbol; reverse SemanticSymbol.NominalType"];
+"SemanticSymbol" -> "SemanticType" [id="nominal", color="#164f86", penwidth=2, style=solid, arrowhead=onormal, label="owns dependent\nnominal type", tooltip="SemanticSymbol.NominalType -> SemanticType; reverse SemanticType.Declaration"];
 }

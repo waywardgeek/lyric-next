@@ -587,3 +587,31 @@ Supervision also changed: answer actual builder questions and resolve demonstrat
 blockers, then receive the whole chapter. Intermediate diagnostics belong to the
 builder, not a parent-audited sequence of milestones. Avoiding new formal language
 requirements is insufficient if supervision itself creates an expanding process.
+
+### Chapter 8 entry: representation-sensitive allocator fixtures
+
+Before Chapter 8 admission, reconcile the inherited summary and diagrams with
+accepted stable-pointer AoS handles and reserved-zero u32 SoA indices. A class
+declaration strongly owns its dependent nominal type; generated teardown removes
+the dependent and its reverse memberships. Do not teach manual retirement through
+a weak declaration link. The exercise follows the agreed reference-assisted run,
+not the obsolete prohibition on consulting the supplied Chapter 8 implementation.
+
+The existing allocation fixture assumed index metadata in both representations.
+For 257 live single-field objects, AoS uses five 64-record chunks plus four chunk
+directory growths (capacities 1, 2, 4, 8): nine allocation calls, not nineteen.
+SoA reserves slot zero; its first real allocation requests two slots, so metadata
+and field buffers each grow through capacities 2 to 512: eighteen calls, not
+twenty. Preserve reuse and growth sensitivity; derive these expectations from
+the accepted allocator rather than substituting an observed number blindly.
+No compiler repair was required. The amended existing allocation preflight passed
+four reuse and four growth comparisons across AoS/SoA and O0/O2 against the
+approved bootstrap. Original and intermediate mismatches remain saved under
+`chapter-inputs/ch08-entry-preflight` in the pilot workspace.
+
+Entry execution initially supplied an unsupported `--` separator; all six attempts
+failed before invoking the compiler. The corrected command passed all six existing
+execution fixtures. Layout passed 204/204 executions, and ownership passed twelve
+balance comparisons. These are bootstrap/setup results, not candidate Chapter 8
+completion. Keep the failed invocation as setup evidence rather than counting it
+as a compiler defect. The final static-check entry run passed all 154 cases.

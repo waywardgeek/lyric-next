@@ -66,10 +66,12 @@ Temporary files are removed; `CC` and the prerequisites above apply.
 
 `allocation.py` also runs 257 simultaneously live one-scalar-field objects, without
 source-level array allocations, in both layouts at O0/O2. The generated program
-must exit 0, write no stdout, and report exactly `19\n` allocation calls for AoS
-or `20\n` for SoA on stderr. Ten metadata growths cover capacities 1 through 512.
-SoA adds ten field-buffer growths; AoS adds four directory growths and five
-64-record chunks. Stable check identifier: `class-doubling-growth` (retained).
+must exit 0, write no stdout, and report exactly `9\n` allocation calls for AoS
+or `18\n` for SoA on stderr. AoS allocates five 64-record chunks and grows its
+pointer directory through capacities 1, 2, 4, and 8; it has no index metadata.
+SoA reserves slot zero, so the first request is two slots. Its metadata and field
+buffers each grow through capacities 2 to 512, nine allocations apiece.
+Stable check identifier: `class-doubling-growth` (retained).
 This deliberately checks the documented bootstrap allocator policy, not private
 helper names, peak resident memory, demand paging, or benchmark performance.
 An intentional allocator-policy change requires updating this contract explicitly.
@@ -137,8 +139,8 @@ proof or a substitute for the required graders.
 value. A `let` object handle does not make its fields immutable. A still-needed
 field reference cannot cross allocation of its class, including allocation in a
 helper, constructor, or final hook. This conservative rule is identical for AoS
-and SoA, even though AoS chunks do not move. Object index handles survive growth;
-plain field assignment saves an index and resolves its destination after the RHS.
+and SoA, even though AoS chunks do not move. Object references survive growth (stable record pointers in AoS, indices in SoA);
+plain field assignment preserves object identity and resolves its destination after the RHS.
 Destruction invalidates owner-dependent field references. Rejections use LYC326.
 
 The checks retain last-use acceptance, fresh acquisition, unrelated-class growth,

@@ -92,9 +92,11 @@ def main():
                             ['-std=c11', optimization, str(cfile), '-o', str(executable)])
                 assert built.returncode == 0, built.stderr
                 result = run([str(executable)])
-                # Metadata grows at capacities 1..512 (10 calls). SoA adds
-                # 10 field growths. AoS adds 4 directory growths and 5 chunks.
-                expected = 20 if layout == 'soa' else 19
+                # SoA reserves slot zero: first request is two slots, so
+                # capacities 2..512 give nine metadata plus nine field growths.
+                # Pointer-based AoS has no index metadata: five 64-record
+                # chunks plus directory capacities 1, 2, 4, 8 give nine calls.
+                expected = 18 if layout == 'soa' else 9
                 assert (result.returncode, result.stdout, result.stderr) == (
                     0, b'', f'{expected}\n'.encode()), (layout, optimization, result)
                 print('PASS', layout, optimization, 'class growth calls', expected)

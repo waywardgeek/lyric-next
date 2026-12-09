@@ -6,5 +6,5 @@ Heavy solid arrows: strong ownership; deleting the parent destroys its children.
 
 - `SemanticSymbol.MemberScope` → `SemanticScope`: strong, one slot; reverse `SemanticScope.Class`.
 
-- **nominal**: `SemanticType.Declaration` → `SemanticSymbol`; weak.
-  Reverse: `NominalType`. The canonical nominal type has a reciprocal declaration dependency for classes and structs.
+- **nominal**: `SemanticSymbol.NominalType` → `SemanticType`; strong.
+  Reverse: `Declaration`. The declaration and analysis own the dependent nominal type. Destroying either prerequisite cascades to the type; generated teardown detaches surviving memberships. The dependent type does not destroy its declaration.
