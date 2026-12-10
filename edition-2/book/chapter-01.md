@@ -150,65 +150,63 @@ The walkthrough found a small distinction between machine correctness and human 
 
 ## Exercises
 
-The 82 retained behavioral cases are unchanged. The .NET commands below are the original C# recipe and await chapter-entry invocation migration; they do not select C# as this edition’s implementation language. The public grader accepts the candidate command after `--`. No new acceptance cases are added here.
-
-Implement this chapter in your assigned Lyric solution workspace. Use this teaching, the language specification, readable graders/Unicode fixtures, and the supplied C# reference under the reference-assisted agreement. Report consequential reference assistance. Unrelated private authoring history is not an input. You own candidate implementation changes; report suspected grader or bootstrap defects to the orchestrator rather than editing either or changing expected results.
+The 82 retained behavioral cases are unchanged. The public grader accepts the
+compiler command after `--`. The fresh implementation lives beside the book in
+`edition-2/src`; use the original C# reference where helpful, but reuse no retired
+candidate code. Cadence implements and reviews with Bill. Consequential uncertainty
+or bootstrap changes require discussion, not weakened expected results.
 
 ### 1. Build the source reader and command-line interface
 
-Create a Lyric executable with the architecture, relationships, scanner behavior, and diagnostics described above. Common declares the vocabulary; Model, Source, and Driver implement their responsibilities using directory modules, quoted imports and matching package names. The exact internal type names are not graded output, but the ownership and module rules are requirements.
+Create a Lyric executable with the architecture, relationships, scanner behavior, and diagnostics described above. Common declares the vocabulary; Source, Output, and Driver implement their responsibilities using directory modules, quoted imports and matching package names. The exact internal type names are not graded output, but the ownership and module rules are requirements.
 
 Support `--unicode-version` and `--inspect-source FILE` exactly as specified in the grader contract. Use actual decoding and property classification, not fixture-specific answers. Do not add tokenization, an AST, code generation, or a general testing framework to this chapter.
 
 ### 2. Run the retained graders
 
-#### Verified Lyric pilot invocation
+#### Fresh local implementation
 
-From the prepared pilot directory `/Users/bill/projects/lyric-selfhost-pilot`:
-
-```sh
-python3 inputs/graders/ch01/grade.py -- candidate/build/lyric
-python3 inputs/graders/ch01/check_comparisons.py
-```
-
-The candidate-owned `candidate/build.sh` built that native executable using the
-frozen bootstrap and a thin C adapter for OS arguments, files and output.
-Decoding, validation, coordinates, diagnostics and JSON remained in Lyric.
-The prepared inputs include Unicode 16 data at `inputs/unicode/16.0.0` and the
-shared `inputs/graders/README.md`; there is no chapter-specific README.
-These are actual pilot paths, not a promise that the workspace exists elsewhere.
-
-The pilot passed 82/82 cases and the comparison self-check in one native build.
-This is reference-assisted evidence, not human acceptance or two-configuration
-coverage. The historical recipe below still needs an agreed Lyric configuration
-mapping; the passing pilot was not rerun to settle that policy. An unresolved
-bootstrap lowering abort and the candidate's explicit unused-result binding are
-recorded in the original book's Chapter 34.
-
-#### Historical C# invocation recipe
-
-
-Prerequisites are a .NET 10 SDK supporting C# 14, Python 3.10 or newer, the public graders, and their adjacent `unicode/` data directory. The demonstrated environment is SDK 10.0.403 on macOS ARM64. The bootstrap requires no NuGet packages. Use an offline NuGet configuration with cleared package sources; an SDK-only build does not need a network feed.
-
-From your solution workspace, with the project at `compiler/Lyric.csproj`:
+From the repository root, select the approved existing bootstrap and runtime
+recorded in `edition-2/docs/ch01-implementation-review.md`:
 
 ```sh
-dotnet build compiler/Lyric.csproj --nologo --tl:off
-python3 "$GRADERS/ch01/grade.py" -- dotnet compiler/bin/Debug/net10.0/Lyric.dll
+export LYRIC_BOOTSTRAP=/absolute/path/to/approved/Lyric.dll
+export DOTNET=/absolute/path/to/dotnet
+OPT=0 sh edition-2/build.sh
+OPT=2 sh edition-2/build.sh
+python3 edition-2/graders/ch01/grade.py -- ./edition-2/build/O0/lyric
+python3 edition-2/graders/ch01/grade.py -- ./edition-2/build/O2/lyric
+python3 edition-2/graders/ch01/check_comparisons.py
 ```
 
-Set `GRADERS` to the absolute path of the supplied read-only graders directory before running the command. Replace `dotnet` with the installed host's absolute path if necessary. If your project/output path differs, supply the actual executable command after `--`; the grader appends operation arguments. The public grader README documents the complete invocation boundary.
+The script never rebuilds the bootstrap. It links the matching standard-library
+native file implementation using its generated header. O0 and O2 are native
+optimization settings; language safety remains enabled in both. Generated files
+stay under ignored `edition-2/build`. Both builds pass all 82 cases and the grader
+comparison self-check passes. Human walkthrough execution is not claimed.
 
-Repeat for Release:
+Both builds and both grader runs are required. Each grader must exit zero and
+report **82 passed; 0 failed**. All Chapter 1 cases are retained; no cases are
+chapter-only. Chapter 0 has no executable grader. Future chapters must keep passing
+these cases through the real inspection mode. Coverage includes output, locations,
+line endings, malformed encodings, forbidden-property boundaries, first-error
+ordering and invocation errors. Rejections require the intended diagnostic and
+status, not crashes or arbitrary failures. These are representative regressions,
+not exhaustive enumeration of every UTF-8 byte sequence.
 
-```sh
-dotnet build compiler/Lyric.csproj -c Release --nologo --tl:off
-python3 "$GRADERS/ch01/grade.py" -- dotnet compiler/bin/Release/net10.0/Lyric.dll
-```
+Common declares shared vocabulary; Source implements construction, loading and
+scanning; Output handles formatting; Driver orchestrates them. A pass-through Model
+module is unnecessary. Native code handles only OS boundaries, not UTF-8 or JSON.
 
-Both builds and both grader runs are required. Each grader run must exit zero and report **82 passed; 0 failed**. All Chapter 1 cases are retained; there are no chapter-only tests. Chapter 0 has no executable grader to replay. Future chapters must continue passing these cases through the real inspection mode.
-
-The cases cover accepted output, locations, line endings, malformed encodings, forbidden-property boundaries, source contexts, first-error ordering, and invocation errors. Expected rejection means the correct diagnostic and exit status, not a crash or arbitrary failure. These are representative regression checks, not exhaustive enumeration of every UTF-8 byte sequence.
+The loader reads 64-KiB chunks and pushes their bytes into source-owned storage.
+Bill accepted this bounded extra copying/append cost compared with File.ReadAllBytes.
+Generated-C inspection found descriptor borrowing in scanning/output and geometric
+array growth, not whole-array copies per byte read. Speed parity is unmeasured.
+Use immutable formatting fragments and a reused record buffer to avoid allocating
+fresh fragments per scalar. Keep source policy distinct from Unicode whitespace:
+ordinary spaces are allowed; BOM is forbidden even at byte zero. Follow the exact
+public schema and diagnostics rather than remembered examples. Failed attempts and
+corrections are recorded in `docs/ch01-implementation-review.md`.
 
 ### 3. Check the model, not just its output
 

@@ -8,24 +8,47 @@ The completed bounded absorption pass moved demonstrated later lessons and accep
 
 Already approved designs, including `f32`/`f64` foreign signatures, may be integrated at their appropriate teaching points. Approval is not an implementation or verification claim. Any other expansion requires Bill's agreement first. Do not introduce new student gates, preparatory proof campaigns, or mandatory infrastructure merely because one implementation used it.
 
-Preparation is not execution evidence. Graders remain the copied originals; migrate them at chapter entry to the agreed contracts. No candidate has been launched. Historical commands and results do not verify a new candidate.
+Preparation is not execution evidence. Graders remain the copied originals; migrate them at chapter entry to the agreed contracts. Fresh Chapter 1 execution is recorded below; historical commands and results do not verify it.
 
 The prior draft and review are preserved privately. They are reference material, not active requirements. Baseline restoration and the restarted bounded prose/diagram pass through Chapters 00–33 are complete. The detailed record is in `docs/absorption.md`. This is not a claim of exhaustive source coverage or execution readiness; grader migration, reconstruction, and Edition 2 human walkthrough acceptance remain unperformed.
 
 ## Execution agreement
 
-Use the project-local [skills](../skills/README.md): one persistent coder and candidate,
-with an orchestrator helping it succeed at the existing requirements. All agents run
-without agent sandboxes. The coder may read the supplied C# reference; prefer a bounded
-independent design attempt first, then adopt useful ideas, with early consultation
-welcome when helpful. This is reference-assisted construction of a maintainable,
-idiomatic self-hosted compiler, not proof of blind book execution. New requirements
-or gates need Bill's prior agreement.
+Cadence personally implements and orchestrates with Bill, using the project-local
+skills and the existing book and public graders. The fresh implementation lives
+in `edition-2/src`; no retired candidate or disposable experiment code is reused.
+This is reference-assisted construction, not blind reconstruction. Original C#
+is useful for algorithms and behavior, not a mandate to translate its containers.
 
-The skills are repository files, not automatically active host instructions. At
-launch, activate or supply the selected role and its dependencies, identify the C#
-reference and candidate directory, and establish the current chapter's invocation.
-This agreement does not claim an agent launch, grader migration or reconstruction.
+Bill authorized autonomous work through Chapter 3, stopping before Chapter 4.
+Consequential design questions and bootstrap/language changes require discussion.
+Each chapter includes applicable checks and a personal C# comparison of size,
+efficiency and readability before a scoped local commit and advancement. Passing
+tests alone does not establish a good model. No publication or installation follows.
+
+From the repository root, select the approved existing bootstrap and runtime
+recorded in `edition-2/docs/ch01-implementation-review.md`:
+
+```sh
+export LYRIC_BOOTSTRAP=/absolute/path/to/approved/Lyric.dll
+export DOTNET=/absolute/path/to/dotnet
+OPT=0 sh edition-2/build.sh
+OPT=2 sh edition-2/build.sh
+python3 edition-2/graders/ch01/grade.py -- ./edition-2/build/O0/lyric
+python3 edition-2/graders/ch01/grade.py -- ./edition-2/build/O2/lyric
+python3 edition-2/graders/ch01/check_comparisons.py
+```
+
+The script never rebuilds the bootstrap. It links the matching standard-library
+native file implementation using its generated header. O0 and O2 are native
+optimization settings; language safety remains enabled in both. Generated files
+stay under ignored `edition-2/build`. Both builds pass all 82 cases and the grader
+comparison self-check passes. Human walkthrough execution is not claimed.
+
+The skills are repository files, not automatically active host instructions.
+Original pilot results remain historical, not evidence for this fresh compiler.
+The Chapter 1 implementation review records inputs, failures, final results and
+the loading-cost difference accepted with Bill; measured speed parity is not claimed.
 
 ## Historical author evidence
 
