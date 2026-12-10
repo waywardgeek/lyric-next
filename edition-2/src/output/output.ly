@@ -30,9 +30,15 @@ func append_text(target: ref [u8], text: const ref [u8]) {
 }
 
 func append_json(target: ref [u8], text: [u8]) {
+    append_json_span(ref target, text, 0u64, len(text));
+}
+
+// Escape a validated source slice without allocating a separate spelling array.
+func append_json_span(target: ref [u8], text: [u8], start: u64, length: u64) {
     target.push(34u8);
-    var index = 0u64;
-    while index < len(text) {
+    var index = start;
+    let end = start + length;
+    while index < end {
         let byte = text[index];
         if byte == 34u8 || byte == 92u8 {
             target.push(92u8);

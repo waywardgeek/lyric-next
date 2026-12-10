@@ -16,6 +16,8 @@ class SourceFile {
     func load(self) -> bool
     // Validate without output first. Emission is permitted only after success.
     func scan(self, emit: bool) -> Diagnostic
+    // Unicode request data bypasses source bans; validate all lines before emit.
+    func inspect_unicode(self, emit: bool) -> bool
 }
 relation relations.LinkedList<Compilation:source_files, SourceFile:sources> owns
 
@@ -49,3 +51,5 @@ func append_position(target: ref [u8], offset: u64, line: u64, column: u64);
 func write_bytes(channel: u32, bytes: [u8]) -> bool;
 
 func append_scalar(target: ref [u8], scalar: u32);
+
+func append_json_span(target: ref [u8], text: [u8], start: u64, length: u64);

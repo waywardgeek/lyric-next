@@ -1,7 +1,9 @@
 package compiler;
 import "common";
 import "source";
-import "output";
+import "output"
+import "unicode"
+import "lexer";
 
 // Fixed diagnostic fragments are immutable borrowed storage.
 const coordinate_separator: [u8] = ":";
@@ -49,7 +51,9 @@ ffi func main() {
         }
         return;
     }
-    if count != 3u64 || !same_bytes(option, "--inspect-source") {
+    let unicode_mode = same_bytes(option, "--inspect-unicode");
+    let token_mode = same_bytes(option, "--inspect-tokens");
+    if count != 3u64 || (!same_bytes(option, "--inspect-source") && !unicode_mode && !token_mode) {
         let written = write_bytes(2u32, "Usage: Lyric --inspect-source FILE | --unicode-version\n");
         let status = host_status(2);
         return;
@@ -67,6 +71,20 @@ ffi func main() {
         let written = write_bytes(2u32, "error LYC004: Cannot read source file.\n");
         compilation.destroy();
         let status = host_status(1);
+        return;
+    }
+    if unicode_mode {
+        if !source.inspect_unicode(false) {
+            let written = write_bytes(2u32, "error LYC005: Invalid Unicode inspection data.\n");
+            compilation.destroy();
+            let status = host_status(1);
+            return;
+        }
+        let emitted = source.inspect_unicode(true);
+        compilation.destroy();
+        if !emitted {
+            let status = host_status(1);
+        }
         return;
     }
     // Validation must finish before the first output byte is published.
@@ -102,6 +120,34 @@ ffi func main() {
         let status = host_status(1);
         return;
     }
+    if token_mode {
+        let result = tokenize(source);
+        if result.code != 0u32 {
+            var message: [u8] = [];
+            append_json(ref message, path);
+            append_text(ref message, ref coordinate_separator);
+            append_number(ref message, result.position.line);
+            append_text(ref message, ref coordinate_separator);
+            append_number(ref message, result.position.column);
+            append_text(ref message, ref lexer_error_prefix);
+            append_number(ref message, result.code as u64);
+            append_text(ref message, ref lexer_error_separator);
+            append_text(ref message, ref result.message);
+            append_text(ref message, ref byte_prefix);
+            append_number(ref message, result.position.offset);
+            append_text(ref message, ref diagnostic_suffix);
+            let written = write_bytes(2u32, message);
+            compilation.destroy();
+            let status = host_status(1);
+            return;
+        }
+        let written = inspect_tokens(source);
+        compilation.destroy();
+        if !written {
+            let status = host_status(1);
+        }
+        return;
+    }
     let emitted = source.scan(true);
     let failed = emitted.code != 0u32;
     compilation.destroy();
@@ -109,3 +155,6 @@ ffi func main() {
         let status = host_status(1);
     }
 }
+
+const lexer_error_prefix: [u8] = ": error LYC";
+const lexer_error_separator: [u8] = ": ";

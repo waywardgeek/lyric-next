@@ -50,6 +50,17 @@ Original pilot results remain historical, not evidence for this fresh compiler.
 The Chapter 1 implementation review records inputs, failures, final results and
 the loading-cost difference accepted with Bill; measured speed parity is not claimed.
 
+## Fresh Chapter 2 execution
+
+Source, token and Unicode inspection are implemented. Both safe native builds pass
+58 token cases, 99,826 NFC vectors, 1,112,064 scalar classifications, seven malformed
+requests, and the retained 82 source cases. The comparison self-check also passes.
+Run `graders/ch02/tokens.py` and `graders/ch02/unicode.py` with `--` followed by the
+compiler path, as for the source grader. See
+[`docs/ch02-implementation-review.md`](docs/ch02-implementation-review.md) for the
+complete source/reference review, size differences, cost analysis and failures.
+No retired candidate code or grader changes were used in this increment.
+
 ## Historical author evidence
 
 Edition 2 does not duplicate Edition 1 author notes, reviews, or execution logs.

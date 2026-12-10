@@ -173,20 +173,28 @@ Report actual checks, assistance, and remaining limits. Human walkthrough accept
 
 ## Take it for a Spin
 
-The following historical C# walkthrough shows the expected observations. Its build and invocation commands need migration to the Lyric candidate at chapter entry.
-
-From the repository root, run:
+From `edition-2`, build with the approved bootstrap as documented in the README:
 
 ```sh
-make spin02
+OPT=0 bash build.sh
+printf '%s\n' 'let name = 123u16' '"\xFF"' 'f"value {name}"' > /tmp/lyric-ch02-sample.ly
+build/O0/lyric --inspect-tokens /tmp/lyric-ch02-sample.ly
 ```
 
-This builds Release automatically, then runs the [small walkthrough script](../tools/spin02.py).
-As in Chapter 1, you need Make, .NET 10, and Python 3.10+. If the SDK is not on
-PATH, use `make spin02 DOTNET=/absolute/path/to/dotnet`. No tools are installed.
-The demonstration uses disposable local files with no credentials, paid calls,
-network services, or persistent processes.
+Use a disposable path of your choosing rather than overwriting an existing file.
+Observe an integer token with suffix `u16`, a string value `[255]`, and separate
+interpolation text/expression markers around the identifier. In a second disposable
+file, try the decomposed identifier `e` followed by U+0301. It produces LYC101 at
+byte zero, line one, column one, suggesting the composed spelling. The successful
+sample is a lexical demonstration, not a complete compilable program. Remove your
+disposable files afterward. Human walkthrough use remains separate from automated
+checks; this migration of the instructions is not a claim that Bill ran them.
 
-For the full retained test suite in both Debug and Release, run `make test`.
+## Fresh implementation record
 
-Observe one integer token with suffix `u16`, a string value `[255]`, and separate interpolation text/expression markers around the identifier. The decomposed identifier produces LYC101 at byte zero, line one, column one, with the composed spelling suggested. The successful sample is a lexical demonstration, not a complete compilable program. Temporary files are removed automatically. Try this with your human collaborator before acceptance; the author's executed demonstration cannot replace that use.
+The fresh local Chapter 2 implementation passes both safe native builds' 58 token
+cases, 99,826 NFC vectors, 1,112,064 scalars, seven malformed requests, and retained
+82 source cases. The comparison self-check passes too. See
+[`ch02-implementation-review.md`](../docs/ch02-implementation-review.md) for commands,
+source review, size/cost comparison, and preserved failures. Earlier pilot evidence
+does not verify this fresh implementation. Measured speed parity is not claimed.
