@@ -9,3 +9,11 @@ func SyntaxNode.SyntaxNode(self, kind: SyntaxKind, span: Span,
     self.text_length = text_length;
     self.has_text = has_text;
 }
+
+// Only use this for wrappers that add no punctuation or keyword to the span.
+// The maintained relationship performs both sides of attachment and retention.
+func syntax_wrap_child(kind: SyntaxKind, child: SyntaxNode) -> SyntaxNode {
+    let node = SyntaxNode(kind, copy child.span, 0u64, 0u64, false);
+    node.children.append(child);
+    return node;
+}

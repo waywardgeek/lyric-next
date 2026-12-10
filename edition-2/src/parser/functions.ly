@@ -60,10 +60,8 @@ func parse_function(source: SourceFile, state: ref ParseState) -> Result<SyntaxN
             parse_fail(source, ref state);
             return Result<SyntaxNode>.Err(parse_error(ref state));
         }
-        let result = parse_wrapper(source, ref state, SyntaxKind.ResultType);
         let annotation = parse_type(source, ref state, true)?;
-        result.span = copy annotation.span;
-        result.children.append(annotation);
+        let result = syntax_wrap_child(SyntaxKind.ResultType, annotation);
         function.children.append(result);
     }
     if parse_at(source, ref state, ref DECL_WHERE) {
@@ -86,12 +84,9 @@ func parse_closure(source: SourceFile, state: ref ParseState) -> Result<SyntaxNo
     parse_expect(source, ref state, ref PARSE_OPEN_PAREN)?;
     let parameters = parse_wrapper(source, ref state, SyntaxKind.Parameters);
     while !parse_at(source, ref state, ref PARSE_CLOSE_PAREN) {
-        if !parse_identifier(source, ref state) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
-        }
-        let parameter = parse_leaf(parse_current(source, ref state), SyntaxKind.Parameter);
-        state.index = state.index + 1u64;
+        let parameter_token = parse_current(source, ref state);
+        parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
+        let parameter = parse_leaf(parameter_token, SyntaxKind.Parameter);
         parse_expect(source, ref state, ref PARSE_COLON)?;
         let parameter_type = parse_type(source, ref state, true)?;
         parameter.children.append(parameter_type);
@@ -105,9 +100,7 @@ func parse_closure(source: SourceFile, state: ref ParseState) -> Result<SyntaxNo
     parse_finish_span(source, ref state, parameters, start);
     parse_expect(source, ref state, ref TYPE_ARROW)?;
     let result_type = parse_type(source, ref state, true)?;
-    let result = parse_wrapper(source, ref state, SyntaxKind.ResultType);
-    result.span = copy result_type.span;
-    result.children.append(result_type);
+    let result = syntax_wrap_child(SyntaxKind.ResultType, result_type);
     let body = parse_block(source, ref state)?;
     closure.children.append(parameters);
     closure.children.append(result);

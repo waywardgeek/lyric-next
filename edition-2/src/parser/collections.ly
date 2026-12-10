@@ -52,12 +52,8 @@ func parse_record(source: SourceFile, state: ref ParseState) -> Result<SyntaxNod
     result.children.append(name);
     parse_skip_separators(source, ref state);
     while !parse_at(source, ref state, ref ST_CLOSE) {
-        if !parse_identifier(source, ref state) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
-        }
         let field_token = parse_current(source, ref state);
-        state.index = state.index + 1u64;
+        parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
         let field = parse_leaf(field_token, SyntaxKind.FieldValue);
         parse_expect(source, ref state, ref PARSE_COLON)?;
         let value = parse_expression(source, ref state, 1u64)?;

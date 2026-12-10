@@ -196,3 +196,15 @@ func parse_finish_span(source: SourceFile, state: ref ParseState,
     node.span.start = copy start;
     node.span.byte_length = end - start.offset;
 }
+
+// Require and consume one identifier. Refusal leaves the cursor unchanged and
+// records the caller's existing diagnostic; lookahead still uses the predicate.
+func parse_require_identifier(source: SourceFile, state: ref ParseState,
+    message: const ref [u8]) -> Result<unit> {
+    if !parse_identifier(source, ref state) {
+        parse_fail_message(source, ref state, ref message);
+        return Result<unit>.Err(parse_error(ref state));
+    }
+    state.index = state.index + 1u64;
+    return Result<unit>.Ok(());
+}

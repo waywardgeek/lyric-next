@@ -49,9 +49,7 @@ func parse_syntax(source: SourceFile, expression: bool) -> ParseResult {
     }
     if state.code == 0u32 && root != null {
         if expression {
-            let wrapper = SyntaxNode(SyntaxKind.Expression, copy root!.span,
-                0u64, 0u64, false);
-            wrapper.children.append(root!);
+            let wrapper = syntax_wrap_child(SyntaxKind.Expression, root!);
             source.syntax_root = wrapper;
         } else {
             source.syntax_root = root;

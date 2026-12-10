@@ -51,12 +51,8 @@ func parse_type_arguments(source: SourceFile, state: ref ParseState) -> Result<S
 
 func parse_named_type(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     let start = parse_position(source, ref state);
-    if !parse_identifier(source, ref state) {
-        parse_fail_message(source, ref state, ref EXPECT_IDENTIFIER);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
-    }
     let token = parse_current(source, ref state);
-    state.index = state.index + 1u64;
+    parse_require_identifier(source, ref state, ref EXPECT_IDENTIFIER)?;
     var result = parse_leaf(token, SyntaxKind.TypeName);
     while parse_at(source, ref state, ref PARSE_DOT) {
         var saved_member = parse_checkpoint(ref state);
@@ -233,12 +229,8 @@ const PARSE_IS: [u8] = "is";
 // untouched so the enclosing postfix loop can consume it on the test result.
 func parse_qualified_name(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     let start = parse_position(source, ref state);
-    if !parse_identifier(source, ref state) {
-        parse_fail(source, ref state);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
-    }
     let token = parse_current(source, ref state);
-    state.index = state.index + 1u64;
+    parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
     var result = parse_leaf(token, SyntaxKind.Name);
     while parse_at(source, ref state, ref PARSE_DOT) {
         var saved = parse_checkpoint(ref state);

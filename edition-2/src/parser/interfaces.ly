@@ -12,12 +12,8 @@ func parse_participants(source: SourceFile, state: ref ParseState) -> Result<Syn
     let result = parse_wrapper(source, ref state, SyntaxKind.TypeParameters);
     parse_expect(source, ref state, ref PARSE_LESS)?;
     while true {
-        if !parse_identifier(source, ref state) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
-        }
         let name = parse_current(source, ref state);
-        state.index = state.index + 1u64;
+        parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
         result.children.append(parse_leaf(name, SyntaxKind.TypeParameter));
         if !parse_take(source, ref state, ref PARSE_COMMA) {
             break;
@@ -32,19 +28,11 @@ func parse_participants(source: SourceFile, state: ref ParseState) -> Result<Syn
 
 func parse_interface_field(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     state.index = state.index + 1u64;
-    if !parse_identifier(source, ref state) {
-        parse_fail(source, ref state);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
-    }
     let participant = parse_current(source, ref state);
-    state.index = state.index + 1u64;
+    parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
     parse_expect(source, ref state, ref PARSE_DOT)?;
-    if !parse_identifier(source, ref state) {
-        parse_fail(source, ref state);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
-    }
     let name = parse_current(source, ref state);
-    state.index = state.index + 1u64;
+    parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
     let result = parse_leaf(name, SyntaxKind.InterfaceField);
     result.children.append(parse_leaf(participant, SyntaxKind.Name));
     parse_expect(source, ref state, ref PARSE_COLON)?;
@@ -66,12 +54,8 @@ func parse_cleanup_template(source: SourceFile, state: ref ParseState) -> Result
     }
     let marker = parse_current(source, ref state);
     state.index = state.index + 1u64;
-    if !parse_identifier(source, ref state) {
-        parse_fail(source, ref state);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
-    }
     let participant = parse_current(source, ref state);
-    state.index = state.index + 1u64;
+    parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
     let result = parse_leaf(participant, SyntaxKind.CleanupTemplate);
     result.children.append(parse_leaf(marker, SyntaxKind.RelationKind));
     let body = parse_block(source, ref state)?;

@@ -89,3 +89,14 @@ git show 6205fa92d7bf4ff41c538a6b7290fdb8afd81ccd:book/notes/ch32-development.md
 `docs/origin-manifest.json` records the initial 1,206-file copy, not the current
 trimmed tree. Public graders and their fixtures remain in Edition 2 for
 chapter-entry migration; historical receipts are not executable acceptance inputs.
+
+### Chapter 3 construction cleanup
+
+The four bounded follow-up upgrades consolidate required identifiers and
+single-child wrappers, avoid the discarded `for ref` parent allocation, and
+centralize statement spans. The implementation is now 2,498 lines in the same
+parser/model/inspection scope (previously 2,553; original C# 1,872). Both native
+optimizations pass all retained checks. Disposable full-span inspectors also
+preserve all spans across 76 inputs, with seven independently calculated statement
+spans checked. See [the comparison and verification record](docs/ch03-four-upgrades-review.md)
+for the bootstrap limitation, exact scope, commands and unmeasured costs.

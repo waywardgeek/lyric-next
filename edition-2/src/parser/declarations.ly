@@ -112,12 +112,8 @@ func parse_declaration(source: SourceFile, state: ref ParseState) -> Result<Synt
         return Result<SyntaxNode>.Ok(global);
     }
     parse_expect(source, ref state, ref DECL_TYPE)?;
-    if !parse_identifier(source, ref state) {
-        parse_fail(source, ref state);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
-    }
     let name = parse_current(source, ref state);
-    state.index = state.index + 1u64;
+    parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
     let declaration = parse_leaf(name, SyntaxKind.TypeAlias);
     if visibility != null {
         declaration.children.append(visibility!);
@@ -192,12 +188,8 @@ func parse_package(source: SourceFile, state: ref ParseState) -> Result<SyntaxNo
     }
     let result = parse_wrapper(source, ref state, kind);
     while true {
-        if !parse_identifier(source, ref state) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
-        }
         let name = parse_current(source, ref state);
-        state.index = state.index + 1u64;
+        parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
         result.children.append(parse_leaf(name, SyntaxKind.Name));
         if !parse_take(source, ref state, ref PARSE_DOT) {
             break;
@@ -205,12 +197,8 @@ func parse_package(source: SourceFile, state: ref ParseState) -> Result<SyntaxNo
     }
     if is_alias {
         parse_expect(source, ref state, ref DECL_AS)?;
-        if !parse_identifier(source, ref state) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
-        }
         let local_name = parse_current(source, ref state);
-        state.index = state.index + 1u64;
+        parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
         result.children.append(parse_leaf(local_name, SyntaxKind.Name));
     }
     return Result<SyntaxNode>.Ok(result);
@@ -225,19 +213,13 @@ func parse_global(source: SourceFile, state: ref ParseState) -> Result<SyntaxNod
     let keyword = parse_current(source, ref state);
     state.index = state.index + 1u64;
     let result = parse_leaf(keyword, SyntaxKind.Global);
-    if !parse_identifier(source, ref state) {
-        parse_fail(source, ref state);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
-    }
     let name = parse_current(source, ref state);
-    state.index = state.index + 1u64;
+    parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
     result.children.append(parse_leaf(name, SyntaxKind.Name));
     var annotated = false;
     if parse_take(source, ref state, ref PARSE_COLON) {
         let value_type = parse_type(source, ref state, true)?;
-        let annotation = parse_wrapper(source, ref state, SyntaxKind.Annotation);
-        annotation.children.append(value_type);
-        annotation.span = value_type.span;
+        let annotation = syntax_wrap_child(SyntaxKind.Annotation, value_type);
         result.children.append(annotation);
         annotated = true;
     }

@@ -11,23 +11,15 @@ const DECL_EXTENDS: [u8] = "extends";
 // An enum payload has named fields, unlike an ordinary tuple type. Keep this
 // distinction in the tree so later checking need not reconstruct source syntax.
 func parse_variant(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
-    if !parse_identifier(source, ref state) {
-        parse_fail(source, ref state);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
-    }
     let token = parse_current(source, ref state);
-    state.index = state.index + 1u64;
+    parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
     let variant = parse_leaf(token, SyntaxKind.Variant);
     let fields_start = parse_current(source, ref state).span.start;
     if parse_take(source, ref state, ref PARSE_OPEN_PAREN) {
         let fields = parse_wrapper(source, ref state, SyntaxKind.VariantFields);
         while !parse_at(source, ref state, ref PARSE_CLOSE_PAREN) {
-            if !parse_identifier(source, ref state) {
-                parse_fail(source, ref state);
-                return Result<SyntaxNode>.Err(parse_error(ref state));
-            }
             let field_token = parse_current(source, ref state);
-            state.index = state.index + 1u64;
+            parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
             let field = parse_leaf(field_token, SyntaxKind.VariantField);
             parse_expect(source, ref state, ref PARSE_COLON)?;
             let field_type = parse_type(source, ref state, true)?;
@@ -52,12 +44,8 @@ func parse_aggregate(source: SourceFile, state: ref ParseState,
     kind: SyntaxKind, is_enum: bool, is_interface: bool,
     modifier: SyntaxNode?) -> Result<SyntaxNode> {
     state.index = state.index + 1u64;
-    if !parse_identifier(source, ref state) {
-        parse_fail(source, ref state);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
-    }
     let name_token = parse_current(source, ref state);
-    state.index = state.index + 1u64;
+    parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
     let declaration = parse_leaf(name_token, kind);
     if modifier != null {
         declaration.children.append(modifier!);

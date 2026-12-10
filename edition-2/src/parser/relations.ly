@@ -22,12 +22,8 @@ func parse_binding_argument(source: SourceFile, state: ref ParseState) -> Result
         result = qualifier!;
     }
     if parse_take(source, ref state, ref PARSE_COLON) {
-        if !parse_identifier(source, ref state) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
-        }
         let alias = parse_current(source, ref state);
-        state.index = state.index + 1u64;
+        parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
         let binding = parse_leaf(alias, SyntaxKind.RoleBinding);
         binding.children.append(result);
         result = binding;

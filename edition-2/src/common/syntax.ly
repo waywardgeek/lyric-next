@@ -143,3 +143,8 @@ struct ParseResult {
 }
 func parse_syntax(source: SourceFile, expression: bool) -> ParseResult;
 ffi func inspect_syntax(source: SourceFile, expression: bool) -> bool;
+
+// Construct a textless single-child wrapper whose full span equals the child's.
+// The child must be unattached. Appending retains it once and establishes its
+// structural parent backlink; the returned counted node owns that membership.
+func syntax_wrap_child(kind: SyntaxKind, child: SyntaxNode) -> SyntaxNode;

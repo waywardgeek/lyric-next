@@ -168,6 +168,34 @@ The one special cursor state is contextual `>>`. The lexer correctly emits a shi
 
 Thus `Box<Box<i32>>` works without changing lexer output, and `a >> b` remains a shift. The PEG recognizer uses immutable token views for the same purpose. Neither implementation destructively rewrites the token list.
 
+### Consolidate repeated operations without hiding grammar
+
+Keep identifier lookahead separate from requiring and consuming an identifier.
+The fresh implementation uses `parse_require_identifier(..., message)?` for the
+latter, preserving each caller's diagnostic. Capture the current token before the
+call when its source anchor is needed. The approved bootstrap rejected the attempted
+`Result<Token>` helper with `LYC306: Unsupported semantic construct: VariantField`;
+`Result<unit>` supports the consuming operation without changing token ownership
+or adding a token wrapper. This is an observed limitation of that attempt, not a
+new language restriction. Lookahead alternatives still use the predicate and their
+explicit checkpoint rules.
+
+For textless single-child wrappers whose full span equals the child's, use one
+`syntax_wrap_child` operation. It constructs the parent, copies the child's span,
+and attaches the unattached child through the maintained relationship. Attachment
+retains the counted child once and establishes its parent link. Do not apply this
+helper to wrappers whose span includes additional delimiters or keywords. Parse
+the child with `?` before constructing the wrapper; construction itself is not
+fallible parsing and needs no temporary child array.
+
+Choose optional metadata before allocation: `for ref` selects the text-bearing
+`For` constructor instead of constructing a plain node and replacing it. The
+statement entry captures its start, delegates recognition, and finalizes the
+successful node's full span once. Separators remain the enclosing block's work.
+Keep independent block and `if` span finalization because those productions also
+occur outside statement dispatch. These small helpers express existing invariants;
+they do not introduce a parser framework or change the grammar.
+
 ## 4. Translate ordered choices deliberately
 
 A PEG's alternatives are ordered. They are not a suggestion to accept whichever interpretation later passes type checking. Follow the canonical grammar and its [review notes](../../grammar-review.md).

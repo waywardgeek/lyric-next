@@ -10,12 +10,8 @@ func parse_type_parameters(source: SourceFile, state: ref ParseState) -> Result<
     parse_expect(source, ref state, ref PARSE_LESS)?;
     let parameters = parse_wrapper(source, ref state, SyntaxKind.TypeParameters);
     while true {
-        if !parse_identifier(source, ref state) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
-        }
         let token = parse_current(source, ref state);
-        state.index = state.index + 1u64;
+        parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
         let parameter = parse_leaf(token, SyntaxKind.TypeParameter);
         if parse_take(source, ref state, ref PARSE_COLON) {
             let constraint = parse_qualified_name(source, ref state)?;

@@ -43,16 +43,13 @@ func parse_binding(source: SourceFile, state: ref ParseState) -> Result<SyntaxNo
     binding.children.append(pattern);
     if parse_take(source, ref state, ref PARSE_COLON) {
         let annotation = parse_type(source, ref state, true)?;
-        let wrapper = parse_wrapper(source, ref state, SyntaxKind.Annotation);
-        wrapper.children.append(annotation);
-        wrapper.span = annotation.span;
+        let wrapper = syntax_wrap_child(SyntaxKind.Annotation, annotation);
         binding.children.append(wrapper);
     }
     if parse_take(source, ref state, ref DECL_EQUAL) {
         let initializer = parse_expression(source, ref state, 1u64)?;
         binding.children.append(initializer);
     }
-    parse_finish_span(source, ref state, binding, keyword.span.start);
     return Result<SyntaxNode>.Ok(binding);
 }
 
@@ -119,8 +116,16 @@ func parse_if(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     return Result<SyntaxNode>.Ok(result);
 }
 
+// Finalize at the statement boundary, before the block consumes separators.
+// A failed body propagates without publishing a partial statement.
 func parse_statement(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     let start = parse_current(source, ref state).span.start;
+    let node = parse_statement_body(source, ref state)?;
+    parse_finish_span(source, ref state, node, start);
+    return Result<SyntaxNode>.Ok(node);
+}
+
+func parse_statement_body(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     // A brace statement prefers a block. A colon can reject that choice and
     // allow a dictionary expression, without mutating any preexisting tree.
     if parse_at(source, ref state, ref ST_OPEN) {
@@ -150,35 +155,31 @@ func parse_statement(source: SourceFile, state: ref ParseState) -> Result<Syntax
         let body = parse_block(source, ref state)?;
         loop.children.append(condition);
         loop.children.append(body);
-        parse_finish_span(source, ref state, loop, start);
         return Result<SyntaxNode>.Ok(loop);
     }
     if parse_take(source, ref state, ref ST_FOR) {
-        var loop = parse_wrapper(source, ref state, SyntaxKind.For);
-        if parse_at(source, ref state, ref TYPE_REF) {
-            loop = parse_leaf(parse_current(source, ref state), SyntaxKind.For);
-            state.index = state.index + 1u64;
-        }
+        let marker = parse_current(source, ref state);
+        let by_reference = parse_take(source, ref state, ref TYPE_REF);
+        // Choose the representation before construction: exactly one For node.
+        let loop = if by_reference {
+            parse_leaf(marker, SyntaxKind.For)
+        } else {
+            parse_wrapper(source, ref state, SyntaxKind.For)
+        };
         let pattern = parse_pattern(source, ref state)?;
         loop.children.append(pattern);
         if parse_take(source, ref state, ref PARSE_COMMA) {
-            if !parse_identifier(source, ref state) {
-                parse_fail(source, ref state);
-                return Result<SyntaxNode>.Err(parse_error(ref state));
-            }
-            loop.children.append(parse_leaf(parse_current(source, ref state),
+            let iteration_index_token = parse_current(source, ref state);
+            parse_require_identifier(source, ref state, ref PARSE_UNEXPECTED_MESSAGE)?;
+            loop.children.append(parse_leaf(iteration_index_token,
                 SyntaxKind.IterationIndex));
-            state.index = state.index + 1u64;
         }
         parse_expect(source, ref state, ref ST_IN)?;
         let value = parse_expression_context(source, ref state, 1u64, true)?;
-        let iterable = parse_wrapper(source, ref state, SyntaxKind.Iterable);
-        iterable.children.append(value);
-        iterable.span = value.span;
+        let iterable = syntax_wrap_child(SyntaxKind.Iterable, value);
         let body = parse_block(source, ref state)?;
         loop.children.append(iterable);
         loop.children.append(body);
-        parse_finish_span(source, ref state, loop, start);
         return Result<SyntaxNode>.Ok(loop);
     }
     if (parse_at(source, ref state, ref ST_RETURN)
@@ -197,18 +198,15 @@ func parse_statement(source: SourceFile, state: ref ParseState) -> Result<Syntax
             let value = parse_expression(source, ref state, 1u64)?;
             result.children.append(value);
         }
-        parse_finish_span(source, ref state, result, start);
         return Result<SyntaxNode>.Ok(result);
     }
     let token = parse_current(source, ref state);
     if parse_take(source, ref state, ref ST_BREAK) {
         let result = parse_wrapper(source, ref state, SyntaxKind.Break);
-        parse_finish_span(source, ref state, result, start);
         return Result<SyntaxNode>.Ok(result);
     }
     if parse_take(source, ref state, ref ST_CONTINUE) {
         let result = parse_wrapper(source, ref state, SyntaxKind.Continue);
-        parse_finish_span(source, ref state, result, start);
         return Result<SyntaxNode>.Ok(result);
     }
     let expression = parse_expression(source, ref state, 1u64)?;
@@ -220,14 +218,11 @@ func parse_statement(source: SourceFile, state: ref ParseState) -> Result<Syntax
             let assignment = parse_leaf(operator_token, SyntaxKind.Assignment);
             assignment.children.append(expression);
             assignment.children.append(value);
-            parse_finish_span(source, ref state, assignment, start);
             return Result<SyntaxNode>.Ok(assignment);
         }
         index = index + 1u64;
     }
-    let statement = parse_wrapper(source, ref state, SyntaxKind.ExpressionStatement);
-    statement.children.append(expression);
-    statement.span = expression.span;
+    let statement = syntax_wrap_child(SyntaxKind.ExpressionStatement, expression);
     return Result<SyntaxNode>.Ok(statement);
 }
 
