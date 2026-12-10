@@ -8,10 +8,10 @@ edge [fontname="Helvetica", fontsize=13, arrowsize=1.05];
 "SemanticSymbol" [label="SemanticSymbol\n(existing)", fillcolor="#ffffff"];
 "SyntaxNode" [label="SyntaxNode\n(existing)", fillcolor="#ffffff"];
 "SemanticType" [label="SemanticType\n(existing)", fillcolor="#ffffff"];
-"IrFunction" -> "SemanticSymbol" [id="ir-declaration", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=onormal, label="source\ndeclaration", tooltip="IrFunction.Declaration -> SemanticSymbol; reverse SemanticSymbol.IrBody"];
-"IrFunction" -> "SemanticSymbol" [id="ir-destruction", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=onormal, label="destruction\nclass", tooltip="IrFunction.DestructionClass -> SemanticSymbol; reverse SemanticSymbol.IrDestruction"];
+"SemanticSymbol" -> "IrFunction" [id="ir-declaration", color="#005b96", penwidth=2.0, style=solid, arrowhead=normal, label="owns dependent body"];
+"SemanticSymbol" -> "IrFunction" [id="ir-destruction", color="#005b96", penwidth=2.0, style=solid, arrowhead=normal, label="owns destruction IR"];
 "IrNode" -> "SyntaxNode" [id="origin", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=onormal, label="source origin", tooltip="IrNode.Origin -> SyntaxNode; reverse SyntaxNode.IrOrigins"];
-"IrNode" -> "SemanticSymbol" [id="selected", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=onormal, label="selected\ndeclaration", tooltip="IrNode.Symbol -> SemanticSymbol; reverse SemanticSymbol.IrSymbols"];
+"SemanticSymbol" -> "IrNode" [id="selected", color="#005b96", penwidth=2.0, style=solid, arrowhead=normal, label="owns selected nodes"];
 "IrNode" -> "IrLiteral" [id="literal", color="#687682", penwidth=1.2, style=dotted, arrowhead=onormal, label="", tooltip="IrNode.Literal -> IrLiteral"];
-"SemanticType" -> "IrNode" [id="canonical-ir", color="#a74b00", penwidth=1.2, style=dashed, arrowhead=normal, label="typed IR nodes", tooltip="SemanticType.IrNodes -> IrNode; reverse IrNode.Type"];
+"SemanticType" -> "IrNode" [id="canonical-ir", color="#005b96", penwidth=2.0, style=solid, arrowhead=normal, label="owns typed nodes"];
 }

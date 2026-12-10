@@ -7,6 +7,11 @@ implementation source, use generated symbol spellings, or invoke a reference com
 
 From the repository root, with Python 3 and a built compiler:
 
+The scripts accept a compiler command directly, without a `--` separator. For the
+native candidate, use `python3 edition-2/graders/ch09/ir.py /path/to/candidate`
+and likewise for `c_emission.py`, `ownership.py`, and `discarded_result.py`.
+The following is the historical .NET bootstrap form:
+
 ```sh
 python3 graders/ch09/ir.py /path/to/dotnet compiler/bin/Debug/net10.0/Lyric.dll
 ```
@@ -53,7 +58,8 @@ is the selected semantic declaration, not the display name or a parameter signat
 Calls select functions by symbolId, never by display name: different classes may
 have identically named methods. These output IDs do not add a compiler name table.
 
-Since Chapter 13, mandatory ownership simplification can infer an observing
+Later-stage context, not a Chapter 9 optimization requirement: since Chapter 13,
+mandatory ownership simplification can infer an observing
 receiver contract for a counted method. It removes receiver ownership only when
 uses do not escape, and keeps ordinary caller holders live across the call with
 cleanup immediately afterward. Destructor self already has valid storage through
@@ -127,15 +133,17 @@ arrays, and rejects leaks, double releases and replacement without prior release
 Self-checks must reject a shared read substituted for Copy and removed cleanup.
 This is independent IR evidence, not evidence about the C allocator.
 
-Array Local, NewArray, Copy, Call and If results represent owning holders. Local
-starts empty except a parameter, which receives ownership from its caller. Copy
-recursively duplicates the source's live contents into independent storage.
-Move takes one holder operand, empties it, and produces a transfer value; its
-designated consumer is Store, Call, NewArray, ArrayPush, Return or Yield. NewArray consumes
-its element operands in order (array elements are transferred). Store takes the
-destination address and transferred value, after a FreeArray of old storage.
-FreeArray releases recursively and empties its holder; empty is harmless.
-ArrayLength observes its one operand without consuming it.
+Owning array locals start empty. NewArray, explicit Copy, array-valued Call and
+computed If results produce owners; ordinary array parameters and selected-storage
+reads borrow instead. Borrowed parameters do not receive caller ownership or own
+its cleanup. Copy recursively duplicates live contents into independent storage.
+Move empties an owning holder and produces an actual transfer value, for example
+for an owning Store, an array element, Return or Yield. Ordinary aggregate call
+arguments borrow; caller-owned temporaries remain live through result capture.
+Replacement acquires the incoming value before freeing old storage and storing the
+replacement, including when source and destination alias. FreeArray recursively
+releases an owner and empties it; empty is harmless. ArrayLength observes its
+operand without consuming it.
 
 Ordinary region exits transfer their yielded result before releasing region-owned holders
 in reverse declaration order. Return additionally releases enclosing region holders.
@@ -296,7 +304,8 @@ before decrementing; an empty holder is harmless and zero calls the generated
 class destruction body. The body calls the hook, releases fields, then reclaims.
 `Ref` is not a storage borrow; `Borrow` remains the non-owning address operation.
 
-Value parameters consume transferred holders. Constructor and final-hook `self`
+Counted scalar value parameters consume transferred holders; ordinary aggregate
+parameters borrow. Constructor and final-hook `self`
 are borrowed handles; ordinary methods consume receiver holders. Named field
 receivers snapshot a handle without retaining, while computed receivers keep
 their ordinary temporary ownership. This prevents field access in a final hook
@@ -354,7 +363,8 @@ array or counted scalar. Move additionally requires an owning holder definition,
 not Borrow, selected storage, a non-owning Load, or another Move. Constructor/final
 self and generated destruction parameters are borrowed, not owning locals. Each
 transfer has exactly one ownership-consuming use: Store/Push value, array element,
-ordinary value argument, Return, or Yield. Conversely, every ownership-consuming
+owning value argument (such as a counted scalar), Return, or Yield. Conversely,
+every ownership-consuming
 operand for an array or counted scalar must receive an explicit Move. Cleanup may
 intervene between the Move and its consumer; adjacency is not required. These local checks do not prove the
 holder is live or that ownership is balanced on every path. Releasing old storage

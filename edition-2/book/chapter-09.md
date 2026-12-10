@@ -12,7 +12,7 @@
 - **IrFunction:** Owns every node in one function arena, even detached drafts. Its body link selects the root region; its source declaration or destruction-class link identifies what it implements.
 - **IrNode:** One typed operation or structured region. The function owns it; ordered child links describe execution, operands provide inputs, and semantic/source links preserve checked meaning.
 - **IrOperand:** One ordered input use, owned by the consuming node. It points non-owningly to its defining node, which keeps a reverse list of uses.
-- **SemanticType:** An existing analysis-owned canonical identity. Typed nodes maintain a non-owning link to it, and it maintains its reverse IR users.
+- **SemanticType:** An existing analysis-owned canonical identity that strongly owns its dependent typed IR nodes. Each node retains the reverse type link; the function arena remains an additional owner.
 - **IrLiteral:** An immutable value-like integer, boolean or byte payload. Byte data is copied at construction; a literal is not a runtime array owner.
 
 The two views separate execution ownership from checked meaning. Typed IR nodes depend on the canonical identities already owned by their semantic analysis; each type maintains its reverse IR users. Nominal identities depend on their declarations as introduced in Chapter 8. Changing semantic inputs retires the derived IR.

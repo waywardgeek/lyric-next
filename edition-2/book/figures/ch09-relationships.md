@@ -15,11 +15,11 @@ Heavy solid arrows: strong ownership; deleting the parent destroys its children.
 
 ## IR retains checked meaning
 
-- `IrFunction.Declaration` → `SemanticSymbol`: weak, one slot; reverse `SemanticSymbol.IrBody`.
-- `IrFunction.DestructionClass` → `SemanticSymbol`: weak, one slot; reverse `SemanticSymbol.IrDestruction`.
+- `SemanticSymbol.IrBody` strongly owns the dependent `IrFunction`; reverse `IrFunction.Declaration`.
+- `SemanticSymbol.IrDestruction` strongly owns the dependent `IrFunction`; reverse `IrFunction.DestructionClass`.
 - `IrNode.Origin` → `SyntaxNode`: weak, one slot; reverse `SyntaxNode.IrOrigins`.
-- `IrNode.Symbol` → `SemanticSymbol`: weak, one slot; reverse `SemanticSymbol.IrSymbols`.
+- `SemanticSymbol.IrSymbols` strongly owns dependent `IrNode` objects; reverse `IrNode.Symbol`.
 - `IrNode.Literal` → `IrLiteral`: data, one slot.
 
-- **canonical-ir**: `SemanticType.IrNodes` → `IrNode`; weak.
-  Reverse: `Type`. Predecessors: ir-type, typed-ir. Every IR type now registers on its canonical identity; graph teardown precedes semantic retirement.
+- `SemanticType.IrNodes` strongly owns dependent typed `IrNode` objects; reverse `IrNode.Type`, alongside function arena ownership.
+  Destroying a required canonical type removes its dependent nodes through generated relationship teardown. Explicitly destroying the IR also detaches these memberships; no caller-maintained retirement order substitutes for the dependency.
