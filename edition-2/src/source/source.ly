@@ -14,6 +14,7 @@ func Compilation.Compilation(self) {}
 func SourceFile.SourceFile(self, parent: Compilation, path: string) {
     self.path = copy path;
     self.bytes = [];
+    self.syntax_root = null;
     parent.source_files.prepend(self);
 }
 

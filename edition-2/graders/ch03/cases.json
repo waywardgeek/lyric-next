@@ -916,5 +916,10 @@
     "id": "retired-abstract-relation",
     "accept": false,
     "source": "interface I { relation Single P:a C:b }"
+  },
+  {
+    "id": "create-only-class",
+    "source": "create_only class Ticket {}",
+    "accept": true
   }
 ]

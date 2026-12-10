@@ -4,6 +4,8 @@ import "source";
 import "output"
 import "unicode"
 import "lexer";
+import "syntax";
+import "parser";
 
 // Fixed diagnostic fragments are immutable borrowed storage.
 const coordinate_separator: [u8] = ":";
@@ -53,7 +55,11 @@ ffi func main() {
     }
     let unicode_mode = same_bytes(option, "--inspect-unicode");
     let token_mode = same_bytes(option, "--inspect-tokens");
-    if count != 3u64 || (!same_bytes(option, "--inspect-source") && !unicode_mode && !token_mode) {
+    let inspect_expression = same_bytes(option, "--inspect-expression");
+    let expression_mode = inspect_expression || same_bytes(option, "--parse-expression");
+    let inspect_file = same_bytes(option, "--inspect-syntax");
+    let parser_mode = expression_mode || inspect_file || same_bytes(option, "--parse");
+    if count != 3u64 || (!same_bytes(option, "--inspect-source") && !unicode_mode && !token_mode && !parser_mode) {
         let written = write_bytes(2u32, "Usage: Lyric --inspect-source FILE | --unicode-version\n");
         let status = host_status(2);
         return;
@@ -120,7 +126,7 @@ ffi func main() {
         let status = host_status(1);
         return;
     }
-    if token_mode {
+    if token_mode || parser_mode {
         let result = tokenize(source);
         if result.code != 0u32 {
             var message: [u8] = [];
@@ -139,6 +145,37 @@ ffi func main() {
             let written = write_bytes(2u32, message);
             compilation.destroy();
             let status = host_status(1);
+            return;
+        }
+        if parser_mode {
+            let parsed = parse_syntax(source, expression_mode);
+            if parsed.code != 0u32 {
+                var message: [u8] = [];
+                append_json(ref message, path);
+                append_text(ref message, ref coordinate_separator);
+                append_number(ref message, parsed.position.line);
+                append_text(ref message, ref coordinate_separator);
+                append_number(ref message, parsed.position.column);
+                append_text(ref message, ref lexer_error_prefix);
+                append_number(ref message, parsed.code as u64);
+                append_text(ref message, ref lexer_error_separator);
+                append_text(ref message, ref parsed.message);
+                append_text(ref message, ref byte_prefix);
+                append_number(ref message, parsed.position.offset);
+                append_text(ref message, ref diagnostic_suffix);
+                let written = write_bytes(2u32, message);
+                compilation.destroy();
+                let status = host_status(1);
+                return;
+            }
+            var emitted = true;
+            if inspect_expression || inspect_file {
+                emitted = inspect_syntax(source, true);
+            }
+            compilation.destroy();
+            if !emitted {
+                let status = host_status(1);
+            }
             return;
         }
         let written = inspect_tokens(source);

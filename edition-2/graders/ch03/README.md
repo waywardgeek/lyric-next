@@ -12,9 +12,12 @@ python3 edition-2/graders/ch03/boundaries.py -- /absolute/path/to/candidate
 
 Run these and all retained Chapter 1–2 checks against both native `-O0` and `-O2` builds. This replaces the historical C# Debug/Release invocation, not its behavioral obligations. Each driver appends its inspection flag and a temporary UTF-8 filename. Temporary files are removed automatically; no network or installation is required.
 
-The separate PEG comparison command, pinned offline dependency selection, and complete cumulative commands are in [Chapter 3](../../book/chapter-03.md). Use the candidate lexer and explicit 164-case chapter corpus, not the smaller development default. Current source uses `relation`; serialized inspection kind `impl` remains stable. Retired relationship declaration forms remain negative fixtures.
+The separate PEG comparison command, pinned offline dependency selection, and complete cumulative commands are in [Chapter 3](../../book/chapter-03.md). Use the candidate lexer and explicit 165-case chapter corpus, not the smaller development default. Current source uses `relation`; serialized inspection kind `impl` remains stable. Retired relationship declaration forms remain negative fixtures.
 
 See [the complete tree-shape contract](tree-shapes.md) for anchors and child order.
+
+The 74 tree cases include the Symbol/String child shape and `create_only` class
+modifier. Existing match-only and bodyless-relationship negative cases are retained.
 
 Chapter 10 intentionally extends the earlier grammar to one-element tuple
 expressions, types, and binding patterns. The former single-tuple rejection
@@ -55,9 +58,9 @@ never counts as a successful rejection.
 
 All checks are **retained**; there are no chapter-only checks.
 
-- `trees.py`: 72 explicitly authored expected trees. Stable IDs are the case names.
+- `trees.py`: 74 explicitly authored expected trees. Stable IDs are the case names.
   Covers grouping, generic priority, declarations, patterns, and endpoint roles.
-- `cases.json` through `recognition.py`: 164 authored accept/reject cases with
+- `cases.json` through `recognition.py`: 165 authored accept/reject cases with
   stable `id` fields. These require the right exit/stream behavior, valid tree
   schema for success, and correctly located diagnostic codes for rejection.
   They are representative grammar-family coverage, not proof of all combinations.

@@ -2,15 +2,15 @@
 
 <!-- common-diagram:start -->
 
-![Syntax ownership is not tree nesting.](figures/ch03-common.svg)
+![Counted syntax ownership and structural navigation.](figures/ch03-common.svg)
 
-![Speculative membership and deferred cleanup. Text relationships and class descriptions follow.](figures/ch03-speculation.svg)
+![Detached counted drafts and value-only rollback checkpoints. Text relationships and class descriptions follow.](figures/ch03-speculation.svg)
 
 **New data structures.**
 
-- **SyntaxNode:** One parsed construct. Its source owns its lifetime; ordered parent/child links describe syntax without owning neighboring nodes.
-- **ParseAttempt:** A temporary source-owned object for one speculative parse. Nonowning created-node membership records what that attempt may reject; active and nesting links identify its enclosing attempt.
-- **SyntaxFailure:** Value-like diagnostic information for a failed parse, not a requirement for language exceptions. A value-like checkpoint preserves cursor and recoverable diagnostic state; the attempt relationships preserve node membership.
+- **SyntaxNode:** One parsed construct, represented by a counted value class. Ordered child memberships retain once; parent and sibling backlinks are structural and add no counts.
+- **ParseCheckpoint:** Value-only cursor and diagnostic state for a speculative parse. Detached drafts remain in counted locals; there is no attempt object or allocation ledger.
+- **SyntaxFailure:** Value-like diagnostic information, not a requirement for exceptions. Checkpoints restore recoverable failures while resource failures remain sticky.
 
 [Text relationships and source fields](figures/ch03-relationships.md).
 
@@ -52,7 +52,7 @@ Turn Chapter 2's tokens into a syntax tree for the complete current grammar. Par
 
 The implementation is a hand-written recursive-descent parser guided by the canonical [PEG grammar](../../lyric-grammar.peg). Use precedence climbing for binary expressions and restorable cursor checkpoints for ordered alternatives. Peggy supplies a separate recognizer for comparison, not the implementation under test.
 
-The tree is shared compiler vocabulary declared in Common. Its nodes are identity-bearing objects with complete backlinks, not value-like records. The source owns every node, including unfinished nodes; tree edges describe structure without creating another destruction cascade.
+The tree is shared compiler vocabulary declared in Common. Its nodes are identity-bearing counted value classes, not independently copied records. The source retains the accepted root; parser locals retain unfinished drafts. Maintained child memberships retain children, while structural backlinks do not retain parents. Nodes store coordinates, not source handles; the caller keeps the source alive for inspection.
 
 Read the [tree-shape contract](../graders/ch03/tree-shapes.md) and [grader contract](../graders/ch03/README.md) alongside this chapter. They specify the public output and child meanings. They are readable requirements, not an existing solution.
 
@@ -88,33 +88,53 @@ We initially considered a calculator-sized parser. A full syntax boundary is mor
 
 ### Authoritative storage and relationships
 
-Retain `Compilation` and `SourceFile` from the earlier chapters. The source remains the authoritative home of its bytes. Add a source-owned collection of syntax nodes and a closed `SyntaxKind` enumeration.
+Retain `Compilation` and `SourceFile`; the source remains the authoritative home
+of its bytes. Declare `SyntaxNode` as a counted value class with a closed
+`SyntaxKind`, full span, and optional spelling interval. Anchors are byte offsets
+and lengths, not copied spelling or hidden token references. Literal spelling
+includes its original escapes and suffix, not the decoded token payload.
 
-Each `SyntaxNode` stores:
+Syntax nodes are a useful fence-sitter: they have identity and structure, but
+counted lifetime makes speculative drafts much simpler. Parser locals retain their
+drafts directly. `SourceFile.syntax_root` is a nullable counted field retaining the
+accepted root. There is no source-owned node arena or allocation ledger.
 
-- Its kind.
-- A source backlink.
-- An optional spelling anchor: byte offset and length in that source.
-- A syntactic-parent backlink.
-- An ordered child collection.
+An ordered `DoublyLinkedList` `refs` relationship connects nodes to children.
+**Each child membership retains the child once. Structural parent backlinks do
+not retain parents.** First/last and sibling links add no counts either. A node's
+last release removes its child memberships, releasing descendants with no other
+holders. A child retained elsewhere survives detachment with its parent link
+cleared. Do not explicitly destroy counted nodes.
 
-A structural node has no spelling anchor. An operator, name, or literal node anchors the exact original spelling. This is not a copied spelling string or a token index used as a hidden reference. Tokens are temporary parsing inputs; the parser converts the chosen token's position to a source span when constructing the node. Literal anchors retain escapes and suffixes. They are not the lexer's decoded literal values.
-
-There are two enduring syntax relationships. The source **strongly owns** every node and the node points back. Parent/child syntax edges are **weak structural relationships**, maintained at both ends. Here weak means that removing or destroying a tree parent does not destroy its child nodes; the source still owns them. It does not mean `WeakReference<T>`.
-
-Why use a source-owned collection instead of recursively owned trees? A parser constructs unfinished subtrees and abandons speculative alternatives. One collection gives every node an owner immediately, even before it has a tree parent. It also makes cleanup iterative. Do not replace the source backlink with a service bag or a global lookup.
+Nodes carry coordinates, not source or token holders. Parser and inspection
+operations receive the live source explicitly. A node alone does not retain the
+source bytes: consumers must keep that source alive and pair trees with their
+original source. This avoids a source/root retaining cycle. Clear the root before
+re-tokenizing; normal source cleanup releases its root field.
 
 ### Relationship operations
 
-Declare the enum, persistent fields, constructors, traversal operations, and relationship-changing operations in Common. Put their implementations in a syntax/model module. Parser and later semantic modules depend on this shared vocabulary, not one another's private helpers.
+Declare shared vocabulary in Common and implement operations in the syntax module.
+Use the maintained relationship's operations, never direct structural-link writes.
+Attach detached drafts in source order; do not form cycles. All drafts in a parse
+use that parse's source coordinate space. This internal construction contract is
+not a general cross-source tree editing API. The child relationship supports
+parent/next/previous navigation and direct removal without suffix arrays.
 
-Construction registers a node with its live source through the source's add operation. Adding a child checks both nodes are alive, belong to the same source, and that the child has no parent. Reject self-attachment and cycles by walking the prospective parent's ancestor chain. Validate before mutation; then update the child collection and backlink together. Child-edge removal checks the actual relationship and clears both ends. Source membership has a stricter lifetime contract: register during construction and remove only during destruction. A live node cannot be detached from its source or transferred to another source, even if it has no tree parent. Its byte anchors belong to its original source; moving membership would silently change their meaning.
+A local or persistent counted holder needs no fabricated reverse relationship.
+For later semantic objects, decide reverse navigation case by case: does the node
+need to reach that holder? Keep the syntactic parent backlink because tree
+navigation uses it. Other counted fields retain normally; naming a field `parent`
+does not give it the non-retaining semantics of a maintained structural backlink.
 
-Expose read-only child count and traversal, not a publicly mutable list. A nonowning doubly linked child relationship preserves sibling order directly, including middle-child removal; do not save a suffix array of handles to reconstruct that order. Give the source a nonowning one-to-one accepted-root relationship and a read-only accessor. Read that link and serialize only after parsing succeeds and phase cleanup finishes. Collection position is not node identity; an empty source still has a `file` root.
-
-Destroying a node removes its parent edge, detaches its nonowning child edges, and removes its source membership through complete relationship operations. Use Lyric’s generated relationship cleanup; a user finalizer must not duplicate it. Validate operations on live nodes before mutation so refusal leaves the graph unchanged. A destroyed Lyric node is no longer available: do not inspect a destroyed flag, reinsert it, or destroy it again. Destroying the source clears its nodes before its tokens and bytes. Drain the surviving owning relationships by fetching each next live member afresh, never retaining a successor across destruction. Linked source ownership needs no source-index recovery or ordering workaround, and weak tree edges avoid recursive subtree destruction. Re-lexing also clears any previous syntax first.
-
-Temporary local references do not need model backlinks. A future semantic object that **retains** a node reference does introduce a persistent relationship and must maintain its reverse end. The two existing backlinks do not exempt later modules from this rule.
+Tree inspection must be iterative for long operator chains. The approved bootstrap
+releases counted children synchronously: a last release enters destruction, whose
+child-membership releases can enter further destructors. Generated cleanup is
+therefore native-recursive even though inspection is iterative. The existing
+4,000-term boundary case passes with this implementation, including cleanup, but
+does not prove stack-independent destruction or unlimited depth. Accept this
+runtime limitation for the counted-node increment rather than adding a parser
+teardown graph. Iterative counted cleanup would be a separate runtime improvement.
 
 ### Closed kinds, explicit shapes
 
@@ -136,19 +156,20 @@ Thus `Box<Box<i32>>` works without changing lexer output, and `a >> b` remains a
 
 A PEG's alternatives are ordered. They are not a suggestion to accept whichever interpretation later passes type checking. Follow the canonical grammar and its [review notes](../../grammar-review.md).
 
-Represent a speculative parse with a source-owned `ParseAttempt`, not a source node count or an array of saved handles. A value-like checkpoint stores the cursor index, second-half flag, and recoverable diagnostic. The source has a nonowning active-attempt link; outer/inner links form the active nesting chain. Each attempt has a nonowning `created` relationship to its new nodes. Initialize each node, register source ownership, then register membership in the active attempt. Ownership and speculative membership are different facts; omitting the latter would defeat rollback.
+A value checkpoint stores the cursor index, second-half flag, and recoverable
+diagnostic. A failed alternative restores those values; resource exhaustion stays
+sticky. Counted draft locals release normally on failure. Nested alternatives need
+no `ParseAttempt` objects, created-node memberships, pending-destruction queue, or
+phase cleanup. Successful results are attached to their containing draft tree,
+and the completed file root is published only after the parse succeeds.
 
-Finish every attempt explicitly. An inner success transfers its created memberships into the enclosing attempt, so an outer failure can still reject those nodes. Outermost success removes created memberships without destroying nodes. Rejection transfers created nodes to the source's nonowning pending-destruction relationship and restores the checkpoint. Keep a resource-limit diagnostic sticky; never turn exhaustion into another grammar alternative. Every finish restores the enclosing active attempt and removes the completed nesting link.
-
-Neither commit nor rejection destroys nodes or attempts during recursive parsing. Keep completed attempts source-owned until phase cleanup too. This separation is necessary because a recursive call that may destroy a `SyntaxNode` invalidates saved handles of that class under Lyric's conservative lifetime rules, even when the intended victims are only newly created nodes.
-
-The outer parser entry finishes its root attempt on both outcomes. On success it publishes the root through the source-root relationship before cleanup. After recursion returns and no attempt remains active, drain pending nodes, then completed attempts. Fetch each member afresh through the surviving source and destroy it; generated teardown removes every membership. Do not save a successor across destruction. Afterward, reacquire the accepted root through its maintained source link, not a pre-drain local handle. Serialize that accepted tree, never the entire source-owned collection.
-
-Deferred cleanup retains rejected nodes until phase end, and nested commits transfer memberships proportional to the nodes they commit. These are real costs, not a measured speedup. The benefit is a direct relationship model without indices standing in for identity, stale snapshots, or weakened lifetime checking.
+Rollback restores recognition state, not structural mutations. Draft lifetime and
+grammar choice are separate responsibilities. The cost is ordinary counted holder
+bookkeeping; no speed parity with the C# arena is claimed without measurement.
 
 Apply this rule to optional and repeated sequences too, not just alternatives named “generic.” In a named type, optional type arguments must roll back as a whole: `x as T < y` is a comparison whose left operand is a cast, not a malformed required type application. Conversely, `x as T<U>` keeps the completed generic type. For repeated `"." Ident` segments, consume neither token unless both match. Thus `x as T.0` leaves `.0` for tuple-member parsing, while `x as pkg.T` retains the qualified type. The same distinction applies to the variant name in `x is T.0` versus `x is pkg.T`. A two-token lookahead suffices for this short repeated unit; nested optional type arguments use the full checkpoint.
 
-Speculative helpers must not perform lasting edits to nodes that predate their checkpoint. In particular, parse a proposed generic suffix and its required lookahead before attaching the existing base expression to a new generic node. Commit that alternative before attaching the preexisting base. Rejection can then queue only its new nodes without reconstructing earlier tree edits; no token copies or general transaction framework are needed.
+Speculative helpers must not perform lasting edits to nodes that predate their checkpoint. In particular, parse a proposed generic suffix and its required lookahead before attaching the existing base expression to a new generic node. Commit that alternative before attaching the preexisting base. Rejection then releases only its drafts without reconstructing earlier tree edits; no token copies or general transaction framework are needed.
 
 The generic suffix is tried before comparison parsing and must be followed by `(` or `.`. Consequently `a < b > (c)` is generic syntax, while `a < b >> c` falls back to comparison and shift syntax after the attempted suffix fails. Restore the half-token state as well as the index. A later unknown type name does not reopen that syntactic choice.
 
@@ -181,25 +202,25 @@ Patterns have their own shapes: wildcard, literals, negative integer patterns, t
 
 For blocks, parse a statement, then its separator run. Newlines alone do not discard a value. A semicolon anywhere in that run does: retain a `discard-result` marker anchored at its first semicolon, even when a newline came first. Leading separators do not manufacture a statement. Do not implement block parsing as an indiscriminate separator skip that loses this fact.
 
-Statements include local bindings and their permitted cleanup `else`, assignments, expressions, returns, yields, blocks, loops, breaks, and continues. A return followed by a newline has no operand. Global bindings are a different production and must not inherit local-only cleanup syntax. The parser represents `break` without deciding whether a surrounding loop exists; that is later semantic work.
+Statements include local bindings, assignments, expressions, returns, yields, blocks, loops, breaks, and continues. Pattern selection uses `match`, not binding cleanup `else`. A return followed by a newline has no operand. Global bindings are a different production and have their own annotation and initializer rules. The parser represents `break` without deciding whether a surrounding loop exists; that is later semantic work.
 
-At file level dispatch imports, aliases, globals, functions, structs, classes, enums, interfaces, relations, and implementations according to the PEG. Preserve declaration-only functions, visibility and other modifiers, constraints, fields, variants, adapters, abstract relations, concrete relations, and both sides of field/method/relation bindings. Require separators where the grammar does. Require end of input after the selected root; accepting only a valid prefix is not a successful parse.
+At file level dispatch imports, packages, aliases, globals, functions, structs, classes, enums, interfaces, and relationship bindings according to the PEG. Preserve declaration-only functions, visibility and other modifiers, constraints, fields, variants, interface field and cleanup templates, and relationship participant aliases and ownership qualifiers. Require separators where the grammar does. Require end of input after the selected root; accepting only a valid prefix is not a successful parse.
 
-A bodyless relationship binding uses `relation ImplementationType(...) name`, not `impl`. The old endpoint-style `relation` declaration is no longer a supported form. This is the accepted keyword correction recorded in the crossover: preserve the binding tree and parse its participant arguments here; Chapters 12–13 supply callable-selection and ownership semantics. Do not add a body, adapter, or a second implementation mechanism.
+A bodyless relationship binding uses the accepted `relation R<P:p,C:c> refs` form, not `impl` or the retired endpoint-style declaration. Preserve its qualified implementation name, type arguments, participant aliases, and optional `owns`/`refs` qualifier. Chapter 30 supplies the relationship semantics. Do not add a binding body, adapter, or a second implementation mechanism. The earlier `ImplementationType(...) name` wording in this chapter was inconsistent with the canonical grammar, reference parser, and relationship chapter; execution review corrected the prose rather than replacing the already-correct fixtures.
 
 Teach the accepted later syntax here rather than parse obsolete forms and replace them later. Use `match` for pattern selection; `if let` and `let-else` are rejected forms, as established by Chapter 15’s match-only revision. A class declaration permits `create_only` as an alternative to `value`, not a second combinable modifier. Preserve that modifier in the declaration; Chapter 33 supplies its semantic policy.
 
-A backtick expression is a `Symbol` node with one String child created through the existing source-owned node factory from the same token. That child carries the lexer’s decoded byte-array argument. Backticks are raw: backslash followed by `n` stays those two bytes, without quoted-string escape decoding. Chapter 33 resolves the symbol operation and implements interning; recognizing this tree does not implement those semantics.
+A backtick expression is a counted `Symbol` node with one String child created from the same token. The maintained child membership retains the String once. Both nodes preserve the source-token span; the lexer’s decoded byte-array payload remains on the token for later constant construction. Backticks are raw: backslash followed by `n` stays those two bytes, without quoted-string escape decoding. Chapter 33 resolves the symbol operation and implements interning; recognizing this tree does not implement those semantics.
 
 At chapter entry, migrate the existing grammar/tree fixtures for these already accepted syntax revisions. Preserve their original recognition and shape purposes; this relocation adds no separate acceptance suite.
 
 ## 7. Fail cleanly and print deep trees safely
 
-Use located `LYC201` syntax diagnostics in Chapter 1's format. A failed parse clears the unfinished node collection and emits no tree. Do not write success output as each subtree becomes available.
+Use located `LYC201` syntax diagnostics in Chapter 1's format. A failed parse releases its counted drafts, leaves no accepted root, and emits no tree. Do not write success output as each subtree becomes available.
 
 Bound active recursive parsing calls. The reference uses a budget of 128 guarded calls and reports `LYC203: Parser nesting limit exceeded.` Resource exhaustion is not evidence that the language forbids the input. Guard recursive type, expression, prefix, pattern, conditional, and block paths; a guard on parentheses alone leaves other overflow paths open.
 
-A long left-associated expression creates a deep tree without equally deep parser recursion. Serialize iteratively through the maintained child, sibling, and parent links: open a node, descend to its first child, then close and ascend until a next sibling is available or the root is finished. No destruction occurs during serialization, and no array of node-reference frames is needed. Do not use recursive serialization or destruction after making the parser iterative enough to accept that tree. If the chosen JSON writer has an independent nesting limit, configure it to accommodate these accepted trees too. The original C# implementation needed an explicit `JsonWriterOptions.MaxDepth`; that API is not a Lyric dependency. The 4,000-term boundary check verifies the complete serialized tree, not just successful parsing. Parser recursion guards, iterative traversal, and serializer configuration address separate limits; none promises unlimited inputs.
+A long left-associated expression creates a deep tree without equally deep parser recursion. Serialize iteratively through the maintained child, sibling, and parent links: open a node, descend to its first child, then close and ascend until a next sibling is available or the root is finished. No destruction occurs during serialization, and no array of node-reference frames is needed. Do not use recursive serialization after making the parser iterative enough to accept that tree. Counted destruction is generated by the bootstrap and remains recursive, with the tested depth and limitation described above; do not duplicate it with manual parser teardown. If the chosen JSON writer has an independent nesting limit, configure it to accommodate these accepted trees too. The original C# implementation needed an explicit `JsonWriterOptions.MaxDepth`; that API is not a Lyric dependency. The 4,000-term boundary check verifies the complete serialized tree, not just successful parsing. Parser recursion guards, iterative traversal, and serializer configuration address separate limits; none promises unlimited inputs.
 
 ## 8. Inspect and verify real components
 
@@ -220,7 +241,7 @@ One fixture taught a useful lesson: `f<A><B>()` was incorrectly expected to pass
 
 Starting with your accepted Chapter 2 implementation:
 
-1. Declare and implement the shared syntax model, complete relationship operations, root/traversal access, and iterative cleanup. Document the identity/value distinction and the weak tree edges.
+1. Declare and implement the counted syntax model, ordered child relationship, direct root holder, and iterative traversal. Document one retain per child membership, non-retaining parent backlinks, draft cleanup, and the live-source requirement.
 2. Implement the full current PEG syntax using the algorithms above and the exact public shape inventory. Preserve source anchors, contextual closing angles, ordered alternatives, separators, and all role information.
 3. Add both inspection modes and the diagnostic/resource behavior. Review failure paths as carefully as successful trees.
 4. Run all retained Chapter 1–3 graders with the candidate built at native `-O0` and `-O2`, replacing the historical C# Debug/Release configurations. No Chapter 3 tests are chapter-only. The [grader contract](../graders/ch03/README.md) supplies comparison rules, timeouts, and stable identifiers. You may read the supplied C# reference under the reference-assisted execution agreement; record useful assistance without mechanically porting its storage or cleanup. Do not change valid fixture expectations or substitute the reference executable for the candidate.
@@ -243,7 +264,7 @@ export LYRIC_LEXER_COMMAND="$(python3 -c 'import json,sys; print(json.dumps([sys
 node edition-2/tools/peg/test.mjs edition-2/graders/ch03/cases.json
 ```
 
-For supplied chapter-input snapshots, use their corresponding grader, grammar, adapter, and dependency paths. No reference lexer is selected implicitly. Keep the explicit chapter corpus argument: the smaller development default is not the required 164-case comparison. The current workload checks 185 grammar rules, adapter negative controls, and all 164 authored expectations. Validate that workload, not merely `node --version` or a zero exit. Ask the orchestrator about unavailable supplied dependencies rather than installing packages or changing host configuration.
+For supplied chapter-input snapshots, use their corresponding grader, grammar, adapter, and dependency paths. No reference lexer is selected implicitly. Keep the explicit chapter corpus argument: the smaller development default is not the required 165-case comparison. The current workload checks 185 grammar rules, adapter negative controls, and all 165 authored expectations. Validate that workload, not merely `node --version` or a zero exit. Ask the orchestrator about unavailable supplied dependencies rather than installing packages or changing host configuration.
 
 Passing means satisfying authored expectations, not merely making the PEG and handwritten parsers agree. Resource-limit cases intentionally are not PEG language-rejection fixtures. Historical `make test`, .NET, and `make release` commands describe the C# implementation, not this candidate's build.
 

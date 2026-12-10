@@ -1,28 +1,32 @@
-# Chapter 3 — diagram relationships
+# Chapter 3: counted syntax lifetime and navigation
 
-Heavy solid arrows: strong ownership; deleting the parent destroys its children. Thin dashed arrows: non-owning links; deleting the holder does not destroy the target. Gray dotted arrows: stored value data. Purple dashed arrows: dependencies retired when their declaration is destroyed. Open arrowhead: one slot, possibly absent; filled arrowhead: potentially many. Back-references are maintained but not drawn twice.
+`SyntaxNode` is a counted value class. Parser locals retain drafts directly;
+`SourceFile.syntax_root` directly retains the accepted root. The source is not an
+arena owning every node. Failed alternatives release their draft holders normally.
 
-## Syntax ownership is not tree nesting
+An ordered `DoublyLinkedList` `refs` relationship supplies syntax children,
+parent, and sibling navigation. Each child membership retains the child exactly
+once. **The structural parent backlink does not retain the parent or contribute
+to its reference count.** Sibling and first/last links add no counts either.
+Removal clears structural links before releasing the membership's reference.
+A child retained elsewhere survives that removal with no syntactic parent.
 
-- `SourceFile.SyntaxNodes` → `SyntaxNode`: strong, many; reverse `SyntaxNode.Source`.
-- `SyntaxNode.Children` → `SyntaxNode`: weak, many; reverse `SyntaxNode.Parent`.
-- `SyntaxFailure.Diagnostic` → `Diagnostic`: data, one slot.
+Last release of a node releases its child memberships. Application code does not
+explicitly destroy counted nodes. Existing long-chain boundaries must exercise
+cleanup as well as parsing and iterative serialization; compilation alone does
+not prove deep-tree runtime tolerance.
 
-## Speculative parsing and deferred destruction
+Nodes store source coordinates, not retained source/token references. Parsing and
+inspection receive a live source explicitly. A node alone does not keep its source
+bytes alive. Clear the accepted root before re-tokenizing; source cleanup releases
+its root field. All nodes constructed by a parse use that source's coordinates.
 
-The source is the sole strong owner of nodes and attempts. The second figure
-shows temporary state, not additional ownership. Each relationship is drawn
-once across the two figures; reverse links are not duplicate arrows.
+Other holders can use direct counted fields without fabricated reverse links.
+Choose additional backlinks only when navigation needs them. An ordinary counted
+field called `parent` is not automatically non-retaining; the maintained
+relationship gives structural links their special semantics.
 
-- `SourceFile.attempts` → `ParseAttempt`: strong, many; reverse `ParseAttempt.source`.
-- `SourceFile.active_attempt` → `ParseAttempt`: weak, one optional slot; reverse `ParseAttempt.active_source`.
-- `ParseAttempt.inner` → `ParseAttempt`: weak, one optional slot; reverse `ParseAttempt.outer`. This is the active nesting chain.
-- `ParseAttempt.created` → `SyntaxNode`: weak, many; reverse `SyntaxNode.attempt`.
-- `SourceFile.pending_syntax` → `SyntaxNode`: weak, many; reverse `SyntaxNode.pending_source`.
-- `SourceFile.root` → `SyntaxNode`: weak, one optional slot; reverse `SyntaxNode.root_source`.
-
-Inner commit transfers created memberships outward. Rejection transfers them to
-pending destruction. Neither destroys objects during recursion. At phase end,
-the source drains pending nodes and then completed attempts through fresh live
-lookups. Generated destruction clears both ends of every membership. Read the
-accepted root afresh afterward; a saved handle does not retain a node.
+A speculation checkpoint contains token position, the half-consumed `>>` flag,
+and recoverable diagnostics. Resource exhaustion stays sticky. Build drafts
+without modifying a preexisting accepted tree until the alternative succeeds.
+No attempt object, allocation count, rejected-node flag, or pending queue is needed.

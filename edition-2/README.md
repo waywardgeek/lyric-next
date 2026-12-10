@@ -61,6 +61,17 @@ compiler path, as for the source grader. See
 complete source/reference review, size differences, cost analysis and failures.
 No retired candidate code or grader changes were used in this increment.
 
+## Fresh Chapter 3 execution
+
+Both safe native builds pass recognition 165/165, trees 74/74 and boundaries 7/7,
+plus the retained source, token and Unicode suites. The comparison self-check and
+independent PEG comparison against all 165 chapter fixtures pass. Counted syntax
+nodes use value-only rollback checkpoints and iterative inspection. Generated
+counted cleanup is recursive: the 4,000-term fixture passes, not an unlimited-depth
+claim. See [`docs/ch03-implementation-review.md`](docs/ch03-implementation-review.md)
+for source comparison and verification limits. The human walkthrough is unperformed;
+this authorized execution stops before Chapter 4.
+
 ## Historical author evidence
 
 Edition 2 does not duplicate Edition 1 author notes, reviews, or execution logs.

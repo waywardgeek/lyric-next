@@ -1,11 +1,13 @@
 # Chapter 3 syntax-tree shapes
 
 This is the shared parser/semantic-pass boundary, not a semantic type model.
-`SyntaxKind` and the relationship declarations belong in Common. Nodes are regular
-identity objects, not value-like objects. A source strongly owns all nodes; each
-node points back to that source. Ordered parent/child edges are weak and maintained
-at both ends. Destruction removes both ends of every relationship. Semantic passes
-may traverse this tree but must model backlinks for any new persistent relations.
+`SyntaxKind` and the relationship declarations belong in Common. Nodes are counted
+value-class objects. Local holders retain speculative drafts, each maintained
+child membership retains its child once, and structural parent/sibling links add
+no counts. The source retains the accepted root. Nodes store source coordinates,
+not retaining source backlinks; inspection keeps source bytes alive while resolving
+those coordinates. Checkpoints restore grammar state; abandoned drafts release
+normally. Later semantic relationships need their own explicit lifetime design.
 
 Every inspection node has `kind`, `text`, and ordered `children`. The names below
 are the kebab-case spellings of the closed enum. Unless stated otherwise, text is
@@ -22,8 +24,11 @@ not additional grammar syntax. Optional wrappers are omitted, not null children.
 - `name`: name or `self` anchor; no children.
 - `member`: member name or decimal tuple-selector anchor; receiver/path child.
   Qualified names are nested `member` nodes rooted in `name`.
-- `integer`, `float`, `string`, `byte`, `symbol`: complete literal spelling anchor;
+- `integer`, `float`, `string`, `byte`: complete literal spelling anchor;
   no children. Suffixes remain in numeric spelling; numeric conversion is later.
+- `symbol`: complete literal spelling anchor and one `string` child with the same
+  anchor. The child supports later constant construction; inspection preserves
+  source spelling rather than serializing decoded bytes.
 - `literal`: `true`, `false`, or `null` anchor; no children.
 - `unit`: no anchor or children. This differs from a call with no arguments.
 - `string-text`: original f-string segment anchor; no children.

@@ -11,6 +11,8 @@ class Compilation {
 class SourceFile {
     path: string
     bytes: [u8]
+    // Direct counted holder; drafts are not retained in a source-wide arena.
+    syntax_root: SyntaxNode?
     func SourceFile(self, parent: Compilation, path: string)
     // Load once before scanning; false means open/read/close failed.
     func load(self) -> bool

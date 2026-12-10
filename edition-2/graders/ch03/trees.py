@@ -21,6 +21,13 @@ def cases():
     binary = lambda op, a, b: n('binary', op, a, b)
     call = lambda f, *args: n('call', None, f, *args)
     expression = lambda tree: n('expression', None, tree)
+    # Symbols preserve their spelling on the outer node and on the String child
+    # consumed by later constant construction; a leaf-only symbol is insufficient.
+    yield ('symbol-child', True, '`ready`',
+        expression(n('symbol', '`ready`', n('string', '`ready`'))))
+    # create_only is a contextual class modifier, not a different declaration kind.
+    yield ('create-only-class', False, 'create_only class Ticket {}',
+        n('file', None, n('class', 'Ticket', n('modifier', 'create_only'))))
     # Chapter 10 admits one-element tuples without changing grouping.
     yield ('single-tuple', True, '(1,)', expression(n('tuple', None, integer('1'))))
     yield ('single-tuple-type', True, 'x as (i32,)',
