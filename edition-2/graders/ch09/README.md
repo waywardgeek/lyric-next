@@ -404,8 +404,15 @@ exits require Yield unless control transfers elsewhere. Loop bodies may fall thr
 Unreachable suffixes still receive structure/type checks, but not execution-order checks.
 The iterative walk and queued completions do not recurse through nested regions.
 
-The execution pass separately tracks pending Move results. A consuming operand
-removes its pending transfer. Return must leave none; Yield cannot abandon a
+The execution pass separately tracks pending Move results. Consumption follows
+an operand's ownership role, not an incomplete opcode whitelist. Owning array
+construction elements and owning region Yield operands consume explicit Move
+results, as do owning stores, pushes, returns and counted-scalar call arguments.
+Ordinary aggregate call arguments borrow; primitive scalar elements and Boolean loop
+condition yields do not consume ownership transfers. No additional opcode is
+needed to express these rules. A consuming operand removes its pending transfer.
+For an owning Yield, consume its result before checking the region's remaining
+pending transfers. Return must leave none; Yield cannot abandon a
 transfer created within that region, although inherited transfers may remain
 pending for a later enclosing-region consumer. Continuing branches merge pending
 obligations; terminated branches do not. Loop conditions, backedges, break and
