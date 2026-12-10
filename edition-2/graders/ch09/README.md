@@ -149,9 +149,11 @@ Ordinary region exits transfer their yielded result before releasing region-owne
 in reverse declaration order. Return additionally releases enclosing region holders.
 A conditional result becomes owned by its enclosing region only after the
 selected branch yields. This preserves early returns from inside a branch.
-Ordinary array reads create Copy operations; ordinary value call arguments transfer
-to parameters. Output builtins borrow evaluated values; their argument owners remain
-in the enclosing region for explicit cleanup. Reference arguments forward addresses.
+Ordinary array reads borrow selected storage; explicit Copy produces an independent
+owner. Ordinary aggregate call arguments borrow, while counted scalar value
+arguments transfer an acquired holder. Output builtins borrow evaluated values.
+Caller-owned aggregate temporaries remain in the enclosing region through result
+capture and explicit cleanup. Reference arguments forward selected addresses.
 No optimization removes empty-holder cleanup yet.
 
 A true while condition keeps its holders through the selected body. Explicit cleanup
@@ -353,8 +355,10 @@ class's value handle and returns unit. ReclaimObject receives receiver storage a
 is permitted only inside the matching generated destruction function.
 
 Call validation uses the selected function's actual parameter scope: exact arity,
-result type, argument types, and fixed addresses for reference parameters versus
-values for ordinary parameters. Constructor body calls return unit; the separately
+result type and argument types. Explicit reference parameters receive selected
+addresses; ordinary aggregate parameters borrow storage; ordinary scalar parameters
+receive values, with acquired holder transfer for counted scalars. Constructor body
+calls return unit; the separately
 allocated object handle remains the source construction expression's result.
 
 Ownership operation types are checked separately: Copy and FreeArray require
@@ -364,8 +368,8 @@ not Borrow, selected storage, a non-owning Load, or another Move. Constructor/fi
 self and generated destruction parameters are borrowed, not owning locals. Each
 transfer has exactly one ownership-consuming use: Store/Push value, array element,
 owning value argument (such as a counted scalar), Return, or Yield. Conversely,
-every ownership-consuming
-operand for an array or counted scalar must receive an explicit Move. Cleanup may
+every ownership-consuming operand for an array or counted scalar must receive an
+explicit Move. Cleanup may
 intervene between the Move and its consumer; adjacency is not required. These local checks do not prove the
 holder is live or that ownership is balanced on every path. Releasing old storage
 through a reference during replacement is legal, so a borrowed address is not by

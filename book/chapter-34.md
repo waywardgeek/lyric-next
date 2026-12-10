@@ -644,3 +644,8 @@ Approved frozen bootstrap setup checks (not candidate conformance):
 - `discarded_result.py`: exit 0, empty stderr; saved stdout and exact command in `/Users/bill/projects/lyric-selfhost-pilot/chapter-inputs/ch09-entry-preflight-original/discarded_result.json` and companion streams.
 
 The first setup wrapper used a nonexistent assignment key and stopped before invoking any compiler; corrected invocation verified the admitted DLL hash first. Several prose-edit guards refused stale anchors. One multi-step script saved its first prose change before a later assertion failed; direct readback corrected the initial no-write claim. No compiler repair, candidate edit, additional test gate or Edition 1 change was made. Human walkthrough remains unperformed and nonblocking for execution.
+
+
+### Chapter 9 admission clarification: stale guide summaries
+
+The same coder identified residual copy-on-read/value-argument-transfer wording in the admitted grader guide after entry. The governing chapter and corrected ownership section already require ordinary aggregate borrowing and explicit copying. Cadence confirmed that contract in answer to question 2; implementation continues without a pause, new gate or rerun. The working guide now consistently distinguishes ordinary aggregate borrows, explicit reference addresses, scalar values, and counted-scalar holder transfers. The frozen `ch09` generation and its 427-entry manifest remain unchanged beneath active work. This corrects teaching contradictions, not executable grader behavior. Lesson: reconciling one ownership paragraph is insufficient if a later summary reintroduces the obsolete rule.
