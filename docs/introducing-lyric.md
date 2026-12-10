@@ -301,21 +301,32 @@ library owner.
 
 ## What makes Lyric different from Rust
 
-Rust solves the lifetime problem with a borrow checker: a static analysis that
-proves memory safety at compile time through ownership, borrowing, and lifetime
-annotations. It works, and it produces fast, safe programs.
+Rust combines ownership, borrowing, and static lifetime checking to prevent unsafe
+memory access. Its borrowing discipline generally permits either shared access
+or exclusive mutable access to a borrowed location.
 
-Lyric takes a different path. Instead of proving safety through reference
-restrictions, it generates the correct cleanup code from declared relationships.
-You don't fight the borrow checker because there isn't one to fight. You declare
-who owns whom, and the compiler writes the code you would have written — but
-correctly.
+Lyric also performs **static lifetime checking**. It does not replace that
+checking with generated cleanup, and it is incorrect to say that Lyric has no
+borrow checker. The difference is the data model and the rules the checker enforces.
 
-The tradeoff: Rust's borrow checker gives you a static proof. Lyric's
-relationships give you generated correctness within a trust boundary. In
-practice, Lyric code looks more like the program you're thinking about and less
-like a negotiation with a type system. Whether that tradeoff appeals to you
-depends on what you value.
+In Lyric, declared relationships maintain both ends of object connections and
+generate the corresponding detach and destruction code. Objects can have multiple
+owning parents. Ordinary object handles do not retain their targets, and a saved
+handle is not proof that its target is still alive. The lifetime checker tracks
+effects such as object destruction and storage relocation, rejecting later uses
+of handles or borrows that may have been invalidated.
+
+Lyric does not impose Rust's general exclusive-mutable-borrow discipline. Aliasing
+and mutation are permitted where the language's initialization, permission, and
+lifetime rules allow them. But the checker can still reject code when it cannot
+establish that a saved reference survives an operation. Generated relationships
+are not an exemption from those rules.
+
+The two mechanisms complement each other: relationships describe the object graph
+and generate its cleanup; static analysis checks the validity of uses across
+operations that can change object or storage lifetimes. The intended benefit is
+that the program's real relationships carry much of the lifetime structure—not
+that lifetime checking disappears.
 
 ---
 
