@@ -313,9 +313,16 @@ An object can have multiple owning parents. Destroying any one of them destroys
 the dependent (and generated cleanup detaches it from the others). A
 back-reference provides access — it doesn't reverse ownership.
 
-Use `refs` instead of `owns` when a relationship should just track connections
-without ownership. Destroying a nonowning target clears the memberships and
-reverse links automatically — but it doesn't keep the target alive.
+`owns` accepts ordinary children only: destroying an owning parent destroys
+its children. For ordinary children, `refs` is nonowning; destruction clears
+memberships and reverse links without the membership keeping the child alive.
+For counted value-class children, each `refs` membership instead retains **one**
+reference and releases it on removal. Other holders may keep that child alive.
+
+**Structural parent back-pointers do not contribute to reference counts and do
+not retain parents.** Parent, first/last, and previous/next links represent the
+membership; they are not additional counted holders. A counted child membership
+contributes one reference in total, not one per structural link.
 
 ### Relationship Families
 
@@ -441,6 +448,49 @@ participants and policy. It doesn't supply method bodies or rename adapters.
 Separate declarations and implementations must agree on signatures **and
 parameter names**. Participant slots require concrete classes; value structs
 work for key types like those used by `HashIndex`.
+
+### Choosing Value Classes: Syntax Nodes as a Fence-Sitter
+
+Use ordinary classes when explicit destruction dependencies govern lifetime:
+destroying a prerequisite must destroy its dependents. Use a `value class` when
+an object should survive while any holder needs it and be reclaimed when its last
+counted reference is released. Some types are fence-sitters; choose according to
+use rather than forcing complicated lifetime machinery onto them.
+
+A value-class reference can be embedded directly in a holder's field, or held in
+a local or counted-element container. It retains the object, not a deep copy.
+No maintained relationship is required merely to keep it alive, and no backlink
+to every holder is required. A matrix normally need not find its holders. For a
+syntax node, ask case by case: **does this node need to navigate back to this
+holder?** Value-class lifetime does not itself require immutability, eliminate
+identity, or forbid useful relationships.
+
+During speculative parsing, locals can hold value-class draft nodes directly.
+Failed alternatives release their drafts through normal counted cleanup;
+successful alternatives attach their results to the containing tree. This can
+avoid an arena of abandoned drafts, explicit rollback deletion, and deferred
+cleanup machinery. Counting has a bookkeeping cost, but simpler lifetime
+management may be worth it; actual speed requires measurement.
+
+A direct counted field can hold the accepted root. An ordered `refs` relationship
+can retain counted children and provide their structural parent backlinks. Keep
+that useful parent navigation; parser locals and other holders can still store
+node references directly. Other relationships are case-by-case, according to
+navigation and membership needs, not mandatory reverse links to every holder.
+
+When the root's count reaches zero, generated cleanup removes its child
+memberships, releasing those references before freeing the root. Children whose
+counts reach zero are reclaimed in turn. A child retained elsewhere survives,
+with its removed parent link cleared. **The structural parent backlink adds no
+reference to the parent's count**, so this tree relationship creates no retaining
+cycle. An ordinary counted field merely named `parent` retains normally; it is
+not a managed backlink. Use the maintained relationship for that navigation,
+not an invented untracked weak field.
+
+Other retaining links still need care: reference counting does not reclaim
+retaining cycles. Source-byte spans also require valid source storage while used;
+do not accidentally introduce a source/root retaining cycle to provide access.
+Choose lifetime and navigation separately, connection by connection.
 
 ---
 
