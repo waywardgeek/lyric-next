@@ -3,6 +3,10 @@ import "common";
 
 // Value state for one parse. The source passed to each operation owns the token
 // stream. Draft syntax nodes are counted locals, never an allocation ledger here.
+// Node-producing parser operations return Result<SyntaxNode>. Ordinary callers
+// propagate with ?. ParseState owns diagnostic position/message and sticky LYC203;
+// propagated Status values carry only the corresponding recovery category.
+// Only recovery boundaries inspect errors; depth wrappers balance before returning.
 struct ParseState {
     index: u64,
     half_close: bool,

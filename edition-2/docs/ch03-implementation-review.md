@@ -1,5 +1,10 @@
 # Chapter 3 implementation review
 
+This is the initial Chapter 3 snapshot at `19b7663`. The subsequent
+[`Result/? refactor and measured audit`](ch03-result-propagation-review.md)
+supersede its current-source counts and manual-propagation conclusions while
+preserving this original evidence.
+
 ## Scope and provenance
 
 Fresh personal, reference-assisted construction in `edition-2/src`; no code reused

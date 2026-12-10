@@ -10,10 +10,10 @@ const DECL_EXTENDS: [u8] = "extends";
 
 // An enum payload has named fields, unlike an ordinary tuple type. Keep this
 // distinction in the tree so later checking need not reconstruct source syntax.
-func parse_variant(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
+func parse_variant(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     if !parse_identifier(source, ref state) {
         parse_fail(source, ref state);
-        return null;
+        return Result<SyntaxNode>.Err(parse_error(ref state));
     }
     let token = parse_current(source, ref state);
     state.index = state.index + 1u64;
@@ -24,44 +24,37 @@ func parse_variant(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
         while !parse_at(source, ref state, ref PARSE_CLOSE_PAREN) {
             if !parse_identifier(source, ref state) {
                 parse_fail(source, ref state);
-                return null;
+                return Result<SyntaxNode>.Err(parse_error(ref state));
             }
             let field_token = parse_current(source, ref state);
             state.index = state.index + 1u64;
             let field = parse_leaf(field_token, SyntaxKind.VariantField);
-            if !parse_expect(source, ref state, ref PARSE_COLON) {
-                return null;
-            }
-            let field_type = parse_type(source, ref state, true);
-            if field_type == null {
-                return null;
-            }
-            field.children.append(field_type!);
+            parse_expect(source, ref state, ref PARSE_COLON)?;
+            let field_type = parse_type(source, ref state, true)?;
+            field.children.append(field_type);
             parse_finish_span(source, ref state, field, field_token.span.start);
             fields.children.append(field);
             if !parse_take(source, ref state, ref PARSE_COMMA) {
                 break;
             }
         }
-        if !parse_expect(source, ref state, ref PARSE_CLOSE_PAREN) {
-            return null;
-        }
+        parse_expect(source, ref state, ref PARSE_CLOSE_PAREN)?;
         parse_finish_span(source, ref state, fields, fields_start);
         variant.children.append(fields);
     }
     parse_finish_span(source, ref state, variant, token.span.start);
-    return variant;
+    return Result<SyntaxNode>.Ok(variant);
 }
 
 // The declaration draft owns only completed members. Failure releases the draft
 // and its counted memberships; no published source root is changed.
 func parse_aggregate(source: SourceFile, state: ref ParseState,
     kind: SyntaxKind, is_enum: bool, is_interface: bool,
-    modifier: SyntaxNode?) -> SyntaxNode? {
+    modifier: SyntaxNode?) -> Result<SyntaxNode> {
     state.index = state.index + 1u64;
     if !parse_identifier(source, ref state) {
         parse_fail(source, ref state);
-        return null;
+        return Result<SyntaxNode>.Err(parse_error(ref state));
     }
     let name_token = parse_current(source, ref state);
     state.index = state.index + 1u64;
@@ -72,12 +65,9 @@ func parse_aggregate(source: SourceFile, state: ref ParseState,
     if parse_at(source, ref state, ref PARSE_LESS) {
         var generics: SyntaxNode? = null;
         if is_interface {
-            generics = parse_participants(source, ref state);
+            generics = parse_participants(source, ref state)?;
         } else {
-            generics = parse_type_parameters(source, ref state);
-        }
-        if generics == null {
-            return null;
+            generics = parse_type_parameters(source, ref state)?;
         }
         declaration.children.append(generics!);
     }
@@ -85,11 +75,8 @@ func parse_aggregate(source: SourceFile, state: ref ParseState,
     if is_interface && parse_take(source, ref state, ref DECL_EXTENDS) {
         let bases = parse_wrapper(source, ref state, SyntaxKind.Extends);
         while true {
-            let base = parse_requirement(source, ref state);
-            if base == null {
-                return null;
-            }
-            bases.children.append(base!);
+            let base = parse_requirement(source, ref state)?;
+            bases.children.append(base);
             if !parse_take(source, ref state, ref PARSE_COMMA) {
                 break;
             }
@@ -98,15 +85,10 @@ func parse_aggregate(source: SourceFile, state: ref ParseState,
         declaration.children.append(bases);
     }
     if parse_at(source, ref state, ref DECL_WHERE) {
-        let requirements = parse_where(source, ref state);
-        if requirements == null {
-            return null;
-        }
-        declaration.children.append(requirements!);
+        let requirements = parse_where(source, ref state)?;
+        declaration.children.append(requirements);
     }
-    if !parse_expect(source, ref state, ref ST_OPEN) {
-        return null;
-    }
+    parse_expect(source, ref state, ref ST_OPEN)?;
     parse_skip_separators(source, ref state);
     while !parse_at(source, ref state, ref ST_CLOSE) {
         let member_start = parse_current(source, ref state).span.start;
@@ -119,43 +101,32 @@ func parse_aggregate(source: SourceFile, state: ref ParseState,
         }
         var member: SyntaxNode? = null;
         if is_enum {
-            member = parse_variant(source, ref state);
+            member = parse_variant(source, ref state)?;
         } else if is_interface && parse_at(source, ref state, ref INTERFACE_FIELD) {
-            member = parse_interface_field(source, ref state);
+            member = parse_interface_field(source, ref state)?;
         } else if is_interface && parse_at(source, ref state, ref INTERFACE_DESTRUCTOR) {
-            member = parse_cleanup_template(source, ref state);
+            member = parse_cleanup_template(source, ref state)?;
         } else if parse_function_ahead(source, ref state) {
             if is_interface && !parse_at(source, ref state, ref FUN_WORD) {
                 parse_fail(source, ref state);
-                return null;
+                return Result<SyntaxNode>.Err(parse_error(ref state));
             }
-            member = parse_function(source, ref state);
+            member = parse_function(source, ref state)?;
         } else if !is_interface && parse_identifier(source, ref state) {
             let field_token = parse_current(source, ref state);
             state.index = state.index + 1u64;
             let field = parse_leaf(field_token, SyntaxKind.Field);
-            if !parse_expect(source, ref state, ref PARSE_COLON) {
-                return null;
-            }
-            let field_type = parse_type(source, ref state, true);
-            if field_type == null {
-                return null;
-            }
-            field.children.append(field_type!);
+            parse_expect(source, ref state, ref PARSE_COLON)?;
+            let field_type = parse_type(source, ref state, true)?;
+            field.children.append(field_type);
             if parse_take(source, ref state, ref DECL_EQUAL) {
-                let initializer = parse_expression(source, ref state, 1u64);
-                if initializer == null {
-                    return null;
-                }
-                field.children.append(initializer!);
+                let initializer = parse_expression(source, ref state, 1u64)?;
+                field.children.append(initializer);
             }
             member = field;
         } else {
             parse_fail(source, ref state);
-            return null;
-        }
-        if member == null {
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
         if visibility != null {
             member!.children.append(visibility!);
@@ -171,8 +142,6 @@ func parse_aggregate(source: SourceFile, state: ref ParseState,
             }
         }
     }
-    if !parse_expect(source, ref state, ref ST_CLOSE) {
-        return null;
-    }
-    return declaration;
+    parse_expect(source, ref state, ref ST_CLOSE)?;
+    return Result<SyntaxNode>.Ok(declaration);
 }

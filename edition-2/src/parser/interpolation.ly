@@ -4,7 +4,7 @@ import "common";
 // Delimiters are lexer categories, not raw spellings: escaped braces are text,
 // and nested strings are consumed recursively by the ordinary expression parser.
 func parse_interpolated_string(source: SourceFile,
-    state: ref ParseState) -> SyntaxNode? {
+    state: ref ParseState) -> Result<SyntaxNode> {
     let start = parse_current(source, ref state);
     state.index = state.index + 1u64;
     let result = parse_wrapper(source, ref state, SyntaxKind.InterpolatedString);
@@ -19,10 +19,7 @@ func parse_interpolated_string(source: SourceFile,
             }
             TokenKind.InterpStart => {
                 state.index = state.index + 1u64;
-                let expression = parse_expression(source, ref state, 1u64);
-                if expression == null {
-                    return null;
-                }
+                let expression = parse_expression(source, ref state, 1u64)?;
                 let close = parse_current(source, ref state);
                 match close.kind {
                     TokenKind.InterpEnd => {
@@ -30,7 +27,7 @@ func parse_interpolated_string(source: SourceFile,
                     }
                     _ => {
                         parse_fail(source, ref state);
-                        return null;
+                        return Result<SyntaxNode>.Err(parse_error(ref state));
                     }
                 }
                 let interpolation = parse_wrapper(source, ref state,
@@ -38,20 +35,20 @@ func parse_interpolated_string(source: SourceFile,
                 interpolation.span.start = segment.span.start;
                 interpolation.span.byte_length = (close.span.start.offset
                     + close.span.byte_length - segment.span.start.offset);
-                interpolation.children.append(expression!);
+                interpolation.children.append(expression);
                 result.children.append(interpolation);
             }
             TokenKind.StringEnd => {
                 state.index = state.index + 1u64;
                 result.span.byte_length = (segment.span.start.offset
                     + segment.span.byte_length - start.span.start.offset);
-                return result;
+                return Result<SyntaxNode>.Ok(result);
             }
             _ => {
                 parse_fail(source, ref state);
-                return null;
+                return Result<SyntaxNode>.Err(parse_error(ref state));
             }
         }
     }
-    return null;
+    return Result<SyntaxNode>.Err(parse_error(ref state));
 }

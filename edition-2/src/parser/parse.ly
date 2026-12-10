@@ -20,9 +20,19 @@ func parse_syntax(source: SourceFile, expression: bool) -> ParseResult {
     while parse_take(source, ref state, ref PARSE_NEWLINE) {
     }
     if expression {
-        root = parse_expression(source, ref state, 1u64);
+        match parse_expression(source, ref state, 1u64) {
+            Ok(node) => {
+                root = node;
+            }
+            Err(status) => {}
+        }
     } else {
-        root = parse_file(source, ref state);
+        match parse_file(source, ref state) {
+            Ok(node) => {
+                root = node;
+            }
+            Err(status) => {}
+        }
     }
     while parse_take(source, ref state, ref PARSE_NEWLINE) {
     }

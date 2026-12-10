@@ -72,6 +72,10 @@ claim. See [`docs/ch03-implementation-review.md`](docs/ch03-implementation-revie
 for source comparison and verification limits. The human walkthrough is unperformed;
 this authorized execution stops before Chapter 4.
 
+See the follow-up [`Result/? audit`](docs/ch03-result-propagation-review.md) for
+the verified error-propagation refactor: 293 fewer lines and unchanged current
+chapter/retained checks, with explicit depth-bookkeeping lessons.
+
 ## Historical author evidence
 
 Edition 2 does not duplicate Edition 1 author notes, reviews, or execution logs.

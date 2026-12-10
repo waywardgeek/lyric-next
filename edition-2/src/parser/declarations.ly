@@ -34,7 +34,7 @@ func parse_separators(source: SourceFile, state: ref ParseState,
 
 // A declaration owns only completed detached drafts. No failed alternative
 // changes an already accepted declaration or publishes a source root.
-func parse_declaration(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
+func parse_declaration(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     var visibility: SyntaxNode? = null;
     if (parse_at(source, ref state, ref DECL_PUB)
         || parse_at(source, ref state, ref DECL_PRIVATE)) {
@@ -45,55 +45,52 @@ func parse_declaration(source: SourceFile, state: ref ParseState) -> SyntaxNode?
     if (parse_at(source, ref state, ref FUN_WORD)
         || parse_at(source, ref state, ref FUN_SAFE)
         || parse_at(source, ref state, ref FUN_FINAL)) {
-        let function = parse_function(source, ref state);
-        if function != null && visibility != null {
-            function!.children.append(visibility!);
+        let function = parse_function(source, ref state)?;
+        if visibility != null {
+            function.children.append(visibility!);
         }
-        return function;
+        return Result<SyntaxNode>.Ok(function);
     }
     if parse_at(source, ref state, ref RELATION_WORD) {
         if visibility != null {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
         return parse_relation(source, ref state);
     }
     var aggregate: SyntaxNode? = null;
     var aggregate_selected = true;
     if parse_at(source, ref state, ref DECL_STRUCT) {
-        aggregate = parse_aggregate(source, ref state, SyntaxKind.Struct, false, false, null);
+        aggregate = parse_aggregate(source, ref state, SyntaxKind.Struct, false, false, null)?;
     } else if parse_at(source, ref state, ref DECL_CLASS) {
-        aggregate = parse_aggregate(source, ref state, SyntaxKind.Class, false, false, null);
+        aggregate = parse_aggregate(source, ref state, SyntaxKind.Class, false, false, null)?;
     } else if parse_at(source, ref state, ref DECL_ENUM) {
-        aggregate = parse_aggregate(source, ref state, SyntaxKind.Enum, true, false, null);
+        aggregate = parse_aggregate(source, ref state, SyntaxKind.Enum, true, false, null)?;
     } else if parse_at(source, ref state, ref DECL_INTERFACE) {
-        aggregate = parse_aggregate(source, ref state, SyntaxKind.Interface, false, true, null);
+        aggregate = parse_aggregate(source, ref state, SyntaxKind.Interface, false, true, null)?;
     } else if (parse_at(source, ref state, ref DECL_VALUE)
         || parse_at(source, ref state, ref DECL_CREATE_ONLY)) {
         let marker = parse_current(source, ref state);
         state.index = state.index + 1u64;
         if !parse_at(source, ref state, ref DECL_CLASS) {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
         let modifier = parse_leaf(marker, SyntaxKind.Modifier);
-        aggregate = parse_aggregate(source, ref state, SyntaxKind.Class, false, false, modifier);
+        aggregate = parse_aggregate(source, ref state, SyntaxKind.Class, false, false, modifier)?;
     } else {
         aggregate_selected = false;
     }
     if aggregate_selected {
-        if aggregate == null {
-            return null;
-        }
         if visibility != null {
             aggregate!.children.append(visibility!);
         }
-        return aggregate;
+        return Result<SyntaxNode>.Ok(aggregate!);
     }
     if parse_at(source, ref state, ref DECL_IMPORT) {
         if visibility != null {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
         return parse_import(source, ref state);
     }
@@ -101,29 +98,23 @@ func parse_declaration(source: SourceFile, state: ref ParseState) -> SyntaxNode?
         || parse_at(source, ref state, ref DECL_ALIAS)) {
         if visibility != null {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
         return parse_package(source, ref state);
     }
     if (parse_at(source, ref state, ref ST_LET)
         || parse_at(source, ref state, ref ST_VAR)
         || parse_at(source, ref state, ref DECL_CONST)) {
-        let global = parse_global(source, ref state);
-        if global == null {
-            return null;
-        }
+        let global = parse_global(source, ref state)?;
         if visibility != null {
-            global!.children.append(visibility!);
+            global.children.append(visibility!);
         }
-        return global;
+        return Result<SyntaxNode>.Ok(global);
     }
-    if !parse_take(source, ref state, ref DECL_TYPE) {
-        parse_fail(source, ref state);
-        return null;
-    }
+    parse_expect(source, ref state, ref DECL_TYPE)?;
     if !parse_identifier(source, ref state) {
         parse_fail(source, ref state);
-        return null;
+        return Result<SyntaxNode>.Err(parse_error(ref state));
     }
     let name = parse_current(source, ref state);
     state.index = state.index + 1u64;
@@ -131,34 +122,25 @@ func parse_declaration(source: SourceFile, state: ref ParseState) -> SyntaxNode?
     if visibility != null {
         declaration.children.append(visibility!);
     }
-    if !parse_take(source, ref state, ref DECL_EQUAL) {
-        parse_fail(source, ref state);
-        return null;
-    }
-    let target = parse_type(source, ref state, true);
-    if target == null {
-        return null;
-    }
-    declaration.children.append(target!);
-    return declaration;
+    parse_expect(source, ref state, ref DECL_EQUAL)?;
+    let target = parse_type(source, ref state, true)?;
+    declaration.children.append(target);
+    return Result<SyntaxNode>.Ok(declaration);
 }
 
-func parse_file(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
+func parse_file(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     let root = parse_wrapper(source, ref state, SyntaxKind.File);
     parse_skip_separators(source, ref state);
     while state.code == 0u32 && !parse_is_end(source, ref state) {
         // Capture before dispatch so visibility and class modifiers are included.
         let declaration_start = parse_current(source, ref state).span.start;
-        let declaration = parse_declaration(source, ref state);
-        if declaration == null {
-            return null;
-        }
-        parse_finish_span(source, ref state, declaration!, declaration_start);
-        root.children.append(declaration!);
+        let declaration = parse_declaration(source, ref state)?;
+        parse_finish_span(source, ref state, declaration, declaration_start);
+        root.children.append(declaration);
         let separated = parse_separators(source, ref state, root);
         if !separated && !parse_is_end(source, ref state) {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
     }
     // A file covers all bytes, including leading and trailing trivia.
@@ -166,7 +148,7 @@ func parse_file(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
     root.span.start.line = 1u64;
     root.span.start.column = 1u64;
     root.span.byte_length = len(source.bytes);
-    return root;
+    return Result<SyntaxNode>.Ok(root);
 }
 
 const DECL_IMPORT: [u8] = "import";
@@ -175,14 +157,14 @@ const DECL_ALIAS: [u8] = "alias";
 const DECL_AS: [u8] = "as";
 
 // Keep quoted source spelling; module resolution belongs to a later stage.
-func parse_import(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
+func parse_import(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     state.index = state.index + 1u64;
     let path = parse_current(source, ref state);
     match path.kind {
         TokenKind.String => { }
         _ => {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
     }
     let offset = path.span.start.offset;
@@ -191,17 +173,17 @@ func parse_import(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
             && source.bytes[offset + 1u64] == 34u8
             && source.bytes[offset + 2u64] == 34u8) {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
     }
     state.index = state.index + 1u64;
     let result = parse_wrapper(source, ref state, SyntaxKind.Import);
     result.children.append(parse_leaf(path, SyntaxKind.String));
-    return result;
+    return Result<SyntaxNode>.Ok(result);
 }
 
 // Paths retain flat ordered names, not nested expression-member nodes.
-func parse_package(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
+func parse_package(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     let is_alias = parse_at(source, ref state, ref DECL_ALIAS);
     state.index = state.index + 1u64;
     var kind = SyntaxKind.Package;
@@ -212,7 +194,7 @@ func parse_package(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
     while true {
         if !parse_identifier(source, ref state) {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
         let name = parse_current(source, ref state);
         state.index = state.index + 1u64;
@@ -222,60 +204,51 @@ func parse_package(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
         }
     }
     if is_alias {
-        if !parse_take(source, ref state, ref DECL_AS) {
-            parse_fail(source, ref state);
-            return null;
-        }
+        parse_expect(source, ref state, ref DECL_AS)?;
         if !parse_identifier(source, ref state) {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
         let local_name = parse_current(source, ref state);
         state.index = state.index + 1u64;
         result.children.append(parse_leaf(local_name, SyntaxKind.Name));
     }
-    return result;
+    return Result<SyntaxNode>.Ok(result);
 }
 
 const DECL_CONST: [u8] = "const";
 
 // Globals name one storage location rather than a destructuring pattern.
 // A type or initializer is required, and a constant always has an initializer.
-func parse_global(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
+func parse_global(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     let constant = parse_at(source, ref state, ref DECL_CONST);
     let keyword = parse_current(source, ref state);
     state.index = state.index + 1u64;
     let result = parse_leaf(keyword, SyntaxKind.Global);
     if !parse_identifier(source, ref state) {
         parse_fail(source, ref state);
-        return null;
+        return Result<SyntaxNode>.Err(parse_error(ref state));
     }
     let name = parse_current(source, ref state);
     state.index = state.index + 1u64;
     result.children.append(parse_leaf(name, SyntaxKind.Name));
     var annotated = false;
     if parse_take(source, ref state, ref PARSE_COLON) {
-        let value_type = parse_type(source, ref state, true);
-        if value_type == null {
-            return null;
-        }
+        let value_type = parse_type(source, ref state, true)?;
         let annotation = parse_wrapper(source, ref state, SyntaxKind.Annotation);
-        annotation.children.append(value_type!);
-        annotation.span = value_type!.span;
+        annotation.children.append(value_type);
+        annotation.span = value_type.span;
         result.children.append(annotation);
         annotated = true;
     }
     if parse_take(source, ref state, ref DECL_EQUAL) {
-        let value = parse_expression(source, ref state, 1u64);
-        if value == null {
-            return null;
-        }
-        result.children.append(value!);
+        let value = parse_expression(source, ref state, 1u64)?;
+        result.children.append(value);
     } else {
         if constant || !annotated {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
     }
-    return result;
+    return Result<SyntaxNode>.Ok(result);
 }

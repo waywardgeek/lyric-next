@@ -34,14 +34,14 @@ func parse_leaf(token: Token, kind: SyntaxKind) -> SyntaxNode {
 
 // Primary alternatives build detached counted drafts. Rejected speculative
 // alternatives restore the cursor before the next grammar choice.
-func parse_primary(source: SourceFile, state: ref ParseState, header: bool) -> SyntaxNode? {
+func parse_primary(source: SourceFile, state: ref ParseState, header: bool) -> Result<SyntaxNode> {
     if !header && parse_at(source, ref state, ref ST_OPEN) {
         return parse_dictionary(source, ref state);
     }
     if parse_at(source, ref state, ref FUN_SELF) {
         let self_token = parse_current(source, ref state);
         state.index = state.index + 1u64;
-        return parse_leaf(self_token, SyntaxKind.Name);
+        return Result<SyntaxNode>.Ok(parse_leaf(self_token, SyntaxKind.Name));
     }
     if parse_at(source, ref state, ref ST_IF) {
         return parse_if(source, ref state);
@@ -58,82 +58,70 @@ func parse_primary(source: SourceFile, state: ref ParseState, header: bool) -> S
     }
     if parse_at(source, ref state, ref PARSE_OPEN_PAREN) {
         let checkpoint = parse_checkpoint(ref state);
-        let closure = parse_closure(source, ref state);
-        if closure != null {
-            return closure;
-        }
-        parse_restore(ref state, ref checkpoint);
-        if state.code != 0u32 {
-            return null;
+        match parse_closure(source, ref state) {
+            Ok(node) => {
+                return Result<SyntaxNode>.Ok(node);
+            }
+            Err(status) => {
+                if state.code == 203u32 {
+                    return Result<SyntaxNode>.Err(status);
+                }
+                parse_restore(ref state, ref checkpoint);
+            }
         }
     }
     if parse_take(source, ref state, ref PARSE_OPEN_PAREN) {
         if parse_take(source, ref state, ref PARSE_CLOSE_PAREN) {
             let unit_node = parse_wrapper(source, ref state, SyntaxKind.Unit);
             parse_finish_span(source, ref state, unit_node, token.span.start);
-            return unit_node;
+            return Result<SyntaxNode>.Ok(unit_node);
         }
-        let inner = parse_expression(source, ref state, 1u64);
-        if inner == null {
-            return null;
-        }
+        let inner = parse_expression(source, ref state, 1u64)?;
         if parse_take(source, ref state, ref PARSE_COMMA) {
             let tuple = parse_wrapper(source, ref state, SyntaxKind.Tuple);
-            tuple.children.append(inner!);
+            tuple.children.append(inner);
             while !parse_at(source, ref state, ref PARSE_CLOSE_PAREN) {
-                let element = parse_expression(source, ref state, 1u64);
-                if element == null {
-                    return null;
-                }
-                tuple.children.append(element!);
+                let element = parse_expression(source, ref state, 1u64)?;
+                tuple.children.append(element);
                 if !parse_take(source, ref state, ref PARSE_COMMA) {
                     break;
                 }
             }
-            if !parse_take(source, ref state, ref PARSE_CLOSE_PAREN) {
-                parse_fail(source, ref state);
-                return null;
-            }
+            parse_expect(source, ref state, ref PARSE_CLOSE_PAREN)?;
             parse_finish_span(source, ref state, tuple, token.span.start);
-            return tuple;
+            return Result<SyntaxNode>.Ok(tuple);
         }
-        if !parse_take(source, ref state, ref PARSE_CLOSE_PAREN) {
-            parse_fail(source, ref state);
-            return null;
-        }
+        parse_expect(source, ref state, ref PARSE_CLOSE_PAREN)?;
         let group = parse_wrapper(source, ref state, SyntaxKind.Group);
-        group.children.append(inner!);
+        group.children.append(inner);
         parse_finish_span(source, ref state, group, token.span.start);
-        return group;
+        return Result<SyntaxNode>.Ok(group);
     }
     if parse_take(source, ref state, ref PARSE_OPEN_BRACKET) {
         let array = parse_wrapper(source, ref state, SyntaxKind.Array);
         while !parse_at(source, ref state, ref PARSE_CLOSE_BRACKET) {
-            let element = parse_expression(source, ref state, 1u64);
-            if element == null {
-                return null;
-            }
-            array.children.append(element!);
+            let element = parse_expression(source, ref state, 1u64)?;
+            array.children.append(element);
             if !parse_take(source, ref state, ref PARSE_COMMA) {
                 break;
             }
         }
-        if !parse_take(source, ref state, ref PARSE_CLOSE_BRACKET) {
-            parse_fail(source, ref state);
-            return null;
-        }
+        parse_expect(source, ref state, ref PARSE_CLOSE_BRACKET)?;
         parse_finish_span(source, ref state, array, token.span.start);
-        return array;
+        return Result<SyntaxNode>.Ok(array);
     }
     if !header && parse_identifier(source, ref state) {
         let checkpoint = parse_checkpoint(ref state);
-        let record = parse_record(source, ref state);
-        if record != null {
-            return record;
-        }
-        parse_restore(ref state, ref checkpoint);
-        if state.code != 0u32 {
-            return null;
+        match parse_record(source, ref state) {
+            Ok(node) => {
+                return Result<SyntaxNode>.Ok(node);
+            }
+            Err(status) => {
+                if state.code == 203u32 {
+                    return Result<SyntaxNode>.Err(status);
+                }
+                parse_restore(ref state, ref checkpoint);
+            }
         }
     }
     var kind = SyntaxKind.Literal;
@@ -172,7 +160,7 @@ func parse_primary(source: SourceFile, state: ref ParseState, header: bool) -> S
     }
     if !accepted || state.half_close {
         parse_fail_message(source, ref state, ref EXPECT_EXPRESSION);
-        return null;
+        return Result<SyntaxNode>.Err(parse_error(ref state));
     }
     state.index = state.index + 1u64;
     let node = parse_leaf(token, kind);
@@ -183,28 +171,26 @@ func parse_primary(source: SourceFile, state: ref ParseState, header: bool) -> S
         }
         _ => {}
     }
-    return node;
+    return Result<SyntaxNode>.Ok(node);
 }
 
-func parse_prefix(source: SourceFile, state: ref ParseState, header: bool) -> SyntaxNode? {
+func parse_prefix(source: SourceFile, state: ref ParseState, header: bool) -> Result<SyntaxNode> {
     var index = 0u64;
     while index < len(PARSE_PREFIXES) {
         if parse_at(source, ref state, ref PARSE_PREFIXES[index]) {
             if !parse_enter(source, ref state) {
-                return null;
+                return Result<SyntaxNode>.Err(parse_error(ref state));
             }
             let operation = parse_current(source, ref state);
             state.index = state.index + 1u64;
-            let operand = parse_prefix(source, ref state, header);
+            let operand_result = parse_prefix(source, ref state, header);
             state.depth = state.depth - 1u64;
-            if operand == null {
-                return null;
-            }
+            let operand = operand_result?;
             let node = parse_leaf(operation, SyntaxKind.Unary);
-            node.children.append(operand!);
-            node.span.byte_length = (operand!.span.start.offset
-                + operand!.span.byte_length - node.span.start.offset);
-            return node;
+            node.children.append(operand);
+            node.span.byte_length = (operand.span.start.offset
+                + operand.span.byte_length - node.span.start.offset);
+            return Result<SyntaxNode>.Ok(node);
         }
         index = index + 1u64;
     }
@@ -215,37 +201,40 @@ func parse_prefix(source: SourceFile, state: ref ParseState, header: bool) -> Sy
 // associative. Each successful iteration replaces a counted local holder;
 // the new node's membership already retains the previous left subtree.
 func parse_expression(source: SourceFile, state: ref ParseState,
-    minimum: u64) -> SyntaxNode? {
+    minimum: u64) -> Result<SyntaxNode> {
     return parse_expression_context(source, ref state, minimum, false);
 }
 
 // Header parsing leaves a following brace for the control-flow body.
+// The wrapper owns the depth balance. The fold may propagate with ? freely.
 func parse_expression_context(source: SourceFile, state: ref ParseState,
-    minimum: u64, header: bool) -> SyntaxNode? {
+    minimum: u64, header: bool) -> Result<SyntaxNode> {
     if !parse_enter(source, ref state) {
-        return null;
+        return Result<SyntaxNode>.Err(parse_error(ref state));
     }
-    var left = parse_prefix(source, ref state, header);
-    while left != null && state.code == 0u32 {
+    let result = parse_expression_body(source, ref state, minimum, header);
+    state.depth = state.depth - 1u64;
+    return result;
+}
+
+func parse_expression_body(source: SourceFile, state: ref ParseState,
+    minimum: u64, header: bool) -> Result<SyntaxNode> {
+    var left = parse_prefix(source, ref state, header)?;
+    while state.code == 0u32 {
         let precedence = parse_precedence(source, ref state);
         if precedence < minimum {
             break;
         }
         let operation = parse_current(source, ref state);
         state.index = state.index + 1u64;
-        let right = parse_expression_context(source, ref state, precedence + 1u64, header);
-        if right == null {
-            left = null;
-            break;
-        }
+        let right = parse_expression_context(source, ref state, precedence + 1u64, header)?;
         let node = parse_leaf(operation, SyntaxKind.Binary);
-        node.span.start = copy left!.span.start;
-        node.span.byte_length = (right!.span.start.offset
-            + right!.span.byte_length - node.span.start.offset);
-        node.children.append(left!);
-        node.children.append(right!);
+        node.span.start = copy left.span.start;
+        node.span.byte_length = (right.span.start.offset
+            + right.span.byte_length - node.span.start.offset);
+        node.children.append(left);
+        node.children.append(right);
         left = node;
     }
-    state.depth = state.depth - 1u64;
-    return left;
+    return Result<SyntaxNode>.Ok(left);
 }

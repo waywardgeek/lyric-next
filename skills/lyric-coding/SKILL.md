@@ -63,6 +63,26 @@ Declare a type's value-like role explicitly. Choose representation according to 
 ## 8. Map the rules to Lyric
 
 Read the complete current `docs/lyric-cheat-sheet.md` before writing Lyric code.
+
+**Complete, retained cheat-sheet text is a prerequisite for writing Lyric.** At
+entry to substantial Lyric work, immediately after every `micro_handoff`, after
+relevant sheet revisions, and whenever the full current text is no longer in
+context, perform this sequence before any Lyric edits:
+
+1. Read the complete current sheet. Check line ranges and truncation notices;
+   follow every continuation through EOF. A summary, search excerpt or checkpoint
+   saying it was previously read is not sufficient.
+2. Before any unrelated tool batch, call `keep_tool_results` for the read and
+   verify its successful result. If reading requires multiple batches, retain
+   each batch before reading the next. A requested call without observed success
+   does not establish retention.
+3. Write Lyric only after the complete read and successful retention of every
+   batch are established. If retention fails or the text is subsequently removed,
+   repeat the sequence. Do not claim full-text availability from memory alone.
+4. Every handoff clears this prerequisite, even if the sheet was retained before
+   it. Record the need to reload in the checkpoint; that record never substitutes
+   for reading and retaining the actual text after the handoff.
+
 Preserve Common vocabulary and functional module responsibilities using Lyric's
 modules/packages, bodyless declarations and matching implementations. Signatures,
 parameter names, visibility and acquisition modes must agree. Do not recreate C#

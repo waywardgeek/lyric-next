@@ -148,6 +148,22 @@ Run the real lexer first. On lexical failure return its diagnostic unchanged. Ot
 
 Provide small operations to inspect token kind/spelling, consume a complete token, require a spelling, require an identifier, and skip separators. Never advance past the end token. The token's byte offset, line, and scalar column provide syntax-error locations.
 
+Return `Result<SyntaxNode>` from node-producing parser operations. Ordinary callers
+use `?`, for example `let operand = parse_type(source, ref state, true)?`, instead
+of repeating nullable-result checks. `parse_expect` returns `Result<unit>` for
+required punctuation. Optional syntax remains optional: generic lookahead uses
+`Result<SyntaxNode?>` to distinguish absence from failure.
+
+Keep detailed diagnostics in `ParseState`; propagated statuses carry only the
+recovery category. Explicitly match results where a rejected alternative must
+restore its checkpoint, and never swallow resource exhaustion. Depth-owning
+wrappers capture the inner result, decrement depth, then return or unwrap it.
+Do not use `?` before a mandatory decrement. An early conversion made that mistake
+in block parsing: 140 shallow dictionary statements falsely hit the nesting limit
+because each rejected block attempt leaked one increment. Capturing the result
+before decrementing corrected it. Counted draft cleanup does not restore algorithm
+state automatically.
+
 The one special cursor state is contextual `>>`. The lexer correctly emits a shift token. When closing a type argument list, consuming the first `>` leaves the cursor at that token with the second-half flag set. Consuming the second close clears the flag and advances. Ordinary operations must not consume that half as a whole token. Do not split `>=`. An error at the pending second half is located one byte and one scalar column after the original token start.
 
 Thus `Box<Box<i32>>` works without changing lexer output, and `a >> b` remains a shift. The PEG recognizer uses immutable token views for the same purpose. Neither implementation destructively rewrites the token list.
@@ -233,7 +249,7 @@ Success is exit zero, empty stderr, and one JSON tree. Every node has `kind`, `t
 
 Testing has three independent concerns. Authored accepted/rejected fixtures check recognition. Exact expected trees check associations and retained information. Direct lifecycle checks inspect ownership/refusal/cleanup; output tests alone cannot prove those relationships. Peggy recognizes the same source cases through the existing lexer, so it is independent syntax evidence, not an independent lexer or a semantic checker.
 
-During development, 66 exact trees, 143 recognition cases, and seven boundary cases passed in both configurations alongside all retained earlier checks. A disposable right-associative mutant failed the associativity test. A mutant dropping semicolon markers failed two tests. Supplementary direct model probes passed 22 lifecycle checks and 11 source-membership checks. Code review exposed optional/repeated-sequence rollback errors and a source-transfer hole; the construction rules above and regression cases incorporate their corrections. These are bounded observations, not a proof of every production combination.
+Historical development of the earlier model reported passes for 66 exact trees, 143 recognition cases, and seven boundary cases in both configurations alongside its retained earlier checks. A disposable right-associative mutant failed the associativity test. A mutant dropping semicolon markers failed two tests. Supplementary direct model probes passed 22 lifecycle checks and 11 source-membership checks. Code review exposed optional/repeated-sequence rollback errors and a source-transfer hole; the construction rules above and regression cases incorporate their corrections. Those historical model probes do not verify this fresh counted implementation. Its current execution and propagation-refactor evidence are recorded in `docs/ch03-implementation-review.md` and `docs/ch03-result-propagation-review.md`; no result proves every production combination.
 
 One fixture taught a useful lesson: `f<A><B>()` was incorrectly expected to pass, but the first generic suffix lacks its required following `(` or `.`. The corrected suite rejects that spelling and accepts `f<A>()<B>()`. Resolve disagreements against the grammar, not by voting between parsers.
 

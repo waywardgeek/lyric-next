@@ -8,44 +8,35 @@ const PATTERN_MINUS: [u8] = "-";
 
 // Pattern recursion shares the parser's resource guard. No pattern draft is
 // attached to an existing tree until the complete alternative has succeeded.
-func parse_pattern(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
+func parse_pattern(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     if !parse_enter(source, ref state) {
-        return null;
+        return Result<SyntaxNode>.Err(parse_error(ref state));
     }
     let start = parse_current(source, ref state).span.start;
     let result = parse_pattern_inner(source, ref state);
-    if result != null {
-        parse_finish_span(source, ref state, result!, start);
-    }
     state.depth = state.depth - 1u64;
-    return result;
+    let node = result?;
+    parse_finish_span(source, ref state, node, start);
+    return Result<SyntaxNode>.Ok(node);
 }
 
-func parse_pattern_inner(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
+func parse_pattern_inner(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     let token = parse_current(source, ref state);
     match token.kind {
         TokenKind.Discard => {
             state.index = state.index + 1u64;
-            return parse_leaf(token, SyntaxKind.Wildcard);
+            return Result<SyntaxNode>.Ok(parse_leaf(token, SyntaxKind.Wildcard));
         }
         _ => {}
     }
     if parse_take(source, ref state, ref PARSE_OPEN_PAREN) {
         let tuple = parse_wrapper(source, ref state, SyntaxKind.PatternTuple);
-        let first = parse_pattern(source, ref state);
-        if first == null {
-            return null;
-        }
-        tuple.children.append(first!);
-        if !parse_expect(source, ref state, ref PARSE_COMMA) {
-            return null;
-        }
+        let first = parse_pattern(source, ref state)?;
+        tuple.children.append(first);
+        parse_expect(source, ref state, ref PARSE_COMMA)?;
         while !parse_at(source, ref state, ref PARSE_CLOSE_PAREN) {
-            let child = parse_pattern(source, ref state);
-            if child == null {
-                return null;
-            }
-            tuple.children.append(child!);
+            let child = parse_pattern(source, ref state)?;
+            tuple.children.append(child);
             if !parse_take(source, ref state, ref PARSE_COMMA) {
                 break;
             }
@@ -53,10 +44,8 @@ func parse_pattern_inner(source: SourceFile, state: ref ParseState) -> SyntaxNod
                 break;
             }
         }
-        if !parse_expect(source, ref state, ref PARSE_CLOSE_PAREN) {
-            return null;
-        }
-        return tuple;
+        parse_expect(source, ref state, ref PARSE_CLOSE_PAREN)?;
+        return Result<SyntaxNode>.Ok(tuple);
     }
     if parse_take(source, ref state, ref PATTERN_MINUS) {
         let integer = parse_current(source, ref state);
@@ -64,13 +53,13 @@ func parse_pattern_inner(source: SourceFile, state: ref ParseState) -> SyntaxNod
             TokenKind.Integer => {}
             _ => {
                 parse_fail(source, ref state);
-                return null;
+                return Result<SyntaxNode>.Err(parse_error(ref state));
             }
         }
         state.index = state.index + 1u64;
         let negative = parse_leaf(token, SyntaxKind.PatternNegative);
         negative.children.append(parse_leaf(integer, SyntaxKind.Literal));
-        return negative;
+        return Result<SyntaxNode>.Ok(negative);
     }
     var literal = false;
     match token.kind {
@@ -104,24 +93,18 @@ func parse_pattern_inner(source: SourceFile, state: ref ParseState) -> SyntaxNod
     }
     if literal {
         state.index = state.index + 1u64;
-        return parse_leaf(token, SyntaxKind.PatternLiteral);
+        return Result<SyntaxNode>.Ok(parse_leaf(token, SyntaxKind.PatternLiteral));
     }
-    let name = parse_qualified_name(source, ref state);
-    if name == null {
-        return null;
-    }
+    let name = parse_qualified_name(source, ref state)?;
     let result = parse_wrapper(source, ref state, SyntaxKind.PatternName);
-    result.children.append(name!);
+    result.children.append(name);
     let arguments_start = parse_current(source, ref state).span.start;
     if parse_take(source, ref state, ref PARSE_OPEN_PAREN) {
         let arguments = parse_wrapper(source, ref state, SyntaxKind.PatternArguments);
         if !parse_at(source, ref state, ref PARSE_CLOSE_PAREN) {
             while true {
-                let argument = parse_pattern(source, ref state);
-                if argument == null {
-                    return null;
-                }
-                arguments.children.append(argument!);
+                let argument = parse_pattern(source, ref state)?;
+                arguments.children.append(argument);
                 if !parse_take(source, ref state, ref PARSE_COMMA) {
                     break;
                 }
@@ -130,37 +113,27 @@ func parse_pattern_inner(source: SourceFile, state: ref ParseState) -> SyntaxNod
                 }
             }
         }
-        if !parse_expect(source, ref state, ref PARSE_CLOSE_PAREN) {
-            return null;
-        }
+        parse_expect(source, ref state, ref PARSE_CLOSE_PAREN)?;
         parse_finish_span(source, ref state, arguments, arguments_start);
         result.children.append(arguments);
     }
-    return result;
+    return Result<SyntaxNode>.Ok(result);
 }
 
-func parse_match(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
+func parse_match(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode> {
     let start = parse_current(source, ref state).span.start;
     state.index = state.index + 1u64;
     let result = parse_wrapper(source, ref state, SyntaxKind.Match);
-    let scrutinee = parse_expression_context(source, ref state, 1u64, true);
-    if scrutinee == null {
-        return null;
-    }
-    result.children.append(scrutinee!);
-    if !parse_expect(source, ref state, ref ST_OPEN) {
-        return null;
-    }
+    let scrutinee = parse_expression_context(source, ref state, 1u64, true)?;
+    result.children.append(scrutinee);
+    parse_expect(source, ref state, ref ST_OPEN)?;
     parse_skip_separators(source, ref state);
     while !parse_at(source, ref state, ref ST_CLOSE) {
         let arm = parse_wrapper(source, ref state, SyntaxKind.MatchArm);
         let alternatives = parse_wrapper(source, ref state, SyntaxKind.Patterns);
         while true {
-            let pattern = parse_pattern(source, ref state);
-            if pattern == null {
-                return null;
-            }
-            alternatives.children.append(pattern!);
+            let pattern = parse_pattern(source, ref state)?;
+            alternatives.children.append(pattern);
             if !parse_take(source, ref state, ref PATTERN_OR) {
                 break;
             }
@@ -169,39 +142,29 @@ func parse_match(source: SourceFile, state: ref ParseState) -> SyntaxNode? {
         arm.children.append(alternatives);
         let guard_start = parse_current(source, ref state).span.start;
         if parse_take(source, ref state, ref ST_IF) {
-            let condition = parse_expression(source, ref state, 1u64);
-            if condition == null {
-                return null;
-            }
+            let condition = parse_expression(source, ref state, 1u64)?;
             let guard = parse_wrapper(source, ref state, SyntaxKind.Guard);
-            guard.children.append(condition!);
+            guard.children.append(condition);
             parse_finish_span(source, ref state, guard, guard_start);
             arm.children.append(guard);
         }
-        if !parse_expect(source, ref state, ref MATCH_ARROW) {
-            return null;
-        }
+        parse_expect(source, ref state, ref MATCH_ARROW)?;
         var body: SyntaxNode? = null;
         if parse_at(source, ref state, ref ST_OPEN) {
-            body = parse_block(source, ref state);
+            body = parse_block(source, ref state)?;
         } else {
-            body = parse_expression(source, ref state, 1u64);
-        }
-        if body == null {
-            return null;
+            body = parse_expression(source, ref state, 1u64)?;
         }
         arm.children.append(body!);
         parse_finish_span(source, ref state, arm, arm.span.start);
         result.children.append(arm);
         if parse_take(source, ref state, ref PARSE_COMMA) {
             parse_fail(source, ref state);
-            return null;
+            return Result<SyntaxNode>.Err(parse_error(ref state));
         }
         parse_skip_separators(source, ref state);
     }
-    if !parse_expect(source, ref state, ref ST_CLOSE) {
-        return null;
-    }
+    parse_expect(source, ref state, ref ST_CLOSE)?;
     parse_finish_span(source, ref state, result, start);
-    return result;
+    return Result<SyntaxNode>.Ok(result);
 }

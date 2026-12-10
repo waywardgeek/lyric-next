@@ -555,6 +555,20 @@ match checked(true) {
 Use postfix `?` to propagate a compatible failure from a function that returns
 `Result`.
 
+**Prefer `?` for ordinary error propagation, especially in LLM-generated code.**
+Return `Result<T>` from fallible value-producing operations and use
+`let value = operation()?` rather than nullable failure sentinels followed by
+repeated null checks and early returns. Nullable values represent optional absence,
+not the default error protocol. Use `Result<unit>` when propagation is needed
+for a fallible operation without a value.
+
+Handle a result explicitly when the caller must recover, add context, restore a
+speculative checkpoint, or perform mandatory bookkeeping before returning. For
+example, a parser depth wrapper must decrement depth before returning the inner
+result; `?` before that decrement would skip it on error. Speculative parsing must
+not swallow resource failures. Keep detailed diagnostics authoritative in one place,
+not copied into both mutable state and every propagated result.
+
 **`Status`** is a struct with two static factories and query methods:
 
 | Operation | Signature |
