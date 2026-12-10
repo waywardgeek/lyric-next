@@ -340,18 +340,89 @@ read optional link is present, but it can't make an old invalidated handle
 valid. For deletion loops, fetch fresh pending membership after each
 destruction.
 
-### What About Arrays and Maps?
+### Converting Data Structures to Lyric: Stop Before Translating Containers
 
-Arrays of integers, byte buffers, and value data are fine. The red flag is
-**application-level collections of ordinary object handles** standing in for
-relationships. Those collections don't keep objects alive or clean up stale
-entries when a target is destroyed. When you need membership, pending work,
-indexed lookup, or a saved current-node slot — use a relationship.
+**If an LLM proposes translating a set or map into Lyric, it MUST STOP.** This is
+an architectural red flag, not a request to find the corresponding container API.
+Explain the underlying facts, propose a Lyric data model, and discuss it with the
+human before implementing the translation. Do not mechanically rebuild the set
+or map out of relationship-bearing membership objects. Do not disguise it as an
+array or bit vector indexed by object ordinals either.
 
-This isn't a ban on arrays, maps, or their use inside relationship
-implementations. Maintained array/hash storage must still uphold both ends,
-detachment, and ownership. A local collection isn't made safe merely by being
-short-lived: its targets must remain live throughout every use.
+Start with the objects and the facts about them:
+
+- “Has this node been visited?” usually belongs in a flag on that node.
+- “What result did this analysis compute for this node?” often belongs in an
+  algorithm-specific field on the node, not a node-to-result map.
+- An actual connection between objects belongs in a maintained relationship.
+- Pending work or cleanup can be a relationship from the algorithm's owner to
+  the objects involved, not a second identity registry.
+
+If you already have the object, read its field or follow its relationship. Do
+not turn its handle into a numeric key, hash that key, and find another object
+that points back to the original. A valid use of a definition ordinal for printed
+IR does not justify using it to recover facts about a node you already hold.
+
+Ordinary object handles stored outside maintained relationships can become stale;
+a set or map neither retains those objects nor removes entries when they are
+destroyed. Replacing the container with relations can address that lifetime issue
+while preserving a bad model. **Legal relationships do not make an unnecessary
+container idiomatic.** A lifetime-checker refusal is a reason to revisit the
+model, not automatically to add wrappers, snapshots, or delayed destruction.
+
+Genuine keyed lookup can occasionally justify a maintained hash index or a custom
+hash table. Establish that requirement first; it is different from looking up a
+flag on an object already in hand. Byte buffers, arrays of values, and the backing
+storage inside a relationship implementation are not prohibited. They must not
+be used to hide unmanaged collections of ordinary object references.
+
+### Algorithm State as Temporary Class Extensions
+
+Lyric the language supports **dynamic class extensions**: an algorithm can extend
+existing classes with its own working fields, allocated only while that extension
+is active. Visited flags and analysis results are normally temporary algorithm
+state, not permanent additions to the domain model.
+
+The bootstrap compiler does **not yet implement dynamic extensions**. Until it
+does, put the fields directly on the relevant classes and comment them as temporary
+extensions: name the owning algorithm, the meaning of each field, and its valid
+lifetime. Accept the extra resident storage for now. Do not compensate for the
+missing bootstrap feature by building external sets, maps, or wrapper graphs.
+Later, move the fields into the extension without changing the algorithm's model.
+
+### Flags and Visited-Node Cleanup
+
+**Assume algorithm flags are clear on entry, and leave them clear on exit.**
+Constructors initialize the bootstrap-resident fields; every invocation restores
+the invariant before returning, on success and on error. Describe what a flag
+means at the current traversal position, not merely that the object was visited
+sometime. Distinct facts need distinct flags. Branch and loop rules still govern
+when flags change during the analysis; final cleanup does not replace those rules.
+
+A second walk over an owner's existing nodes is a simple cleanup baseline. If
+that walk is costly or would duplicate a complicated traversal, use a temporary,
+**nonowning visited relationship** from the algorithm's owner to touched nodes:
+
+1. When a node first needs cleanup, link it into `visited`. A singly linked list
+   is sufficient. The node's normal owner continues to own it.
+2. Keep at most one cleanup membership per node. Check the relationship's actual
+   membership, not just an analysis flag: that flag may be cleared and set again
+   while the node is still waiting for final cleanup.
+3. On every exit path, call a cleanup function. Repeatedly fetch the first live
+   visited node, remove its visited link, and clear the algorithm's flags. Leave
+   the visited relationship empty. Removing this link must not destroy the node.
+
+This loop visits only touched nodes and does not repeat the analysis traversal.
+The relationship records **pending cleanup work**; the flags on nodes still answer
+the analysis questions directly. It is not a set used for availability lookup.
+Do not substitute a global array of ordinary handles: maintained reverse links
+let destruction remove any pending membership automatically. Never save a next
+handle across an operation that might destroy it; fetch again from the surviving
+owner. For fixed-graph analysis, no node destruction is needed at all.
+
+A single extension's working flags must not be shared by overlapping invocations
+on the same objects. If overlap is genuinely required, stop and model the separate
+analysis contexts explicitly rather than silently corrupting shared state.
 
 ### Object Flavors
 
