@@ -6,6 +6,7 @@ import "unicode"
 import "lexer";
 import "syntax";
 import "parser";
+import "semantics";
 
 // Fixed diagnostic fragments are immutable borrowed storage.
 const coordinate_separator: [u8] = ":";
@@ -58,7 +59,9 @@ ffi func main() {
     let inspect_expression = same_bytes(option, "--inspect-expression");
     let expression_mode = inspect_expression || same_bytes(option, "--parse-expression");
     let inspect_file = same_bytes(option, "--inspect-syntax");
-    let parser_mode = expression_mode || inspect_file || same_bytes(option, "--parse");
+    let library_mode = same_bytes(option, "--check-library");
+    let check_mode = library_mode || same_bytes(option, "--check");
+    let parser_mode = expression_mode || inspect_file || same_bytes(option, "--parse") || check_mode;
     if count != 3u64 || (!same_bytes(option, "--inspect-source") && !unicode_mode && !token_mode && !parser_mode) {
         let written = write_bytes(2u32, "Usage: Lyric --inspect-source FILE | --unicode-version\n");
         let status = host_status(2);
@@ -71,7 +74,8 @@ ffi func main() {
         let status = host_status(1);
         return;
     }
-    let compilation = Compilation();
+    let types = CanonicalTypes();
+    let compilation = Compilation(types);
     let source = SourceFile(compilation, path);
     if !source.load() {
         let written = write_bytes(2u32, "error LYC004: Cannot read source file.\n");
@@ -148,7 +152,14 @@ ffi func main() {
             return;
         }
         if parser_mode {
-            let parsed = parse_syntax(source, expression_mode);
+            var parsed = parse_syntax(source, expression_mode);
+            if parsed.code == 0u32 && check_mode {
+                let analysis = SemanticAnalysis(compilation);
+                match semantic_check(analysis, !library_mode) {
+                    Ok(value) => {}
+                    Err(error) => { parsed = copy analysis.diagnostic; }
+                }
+            }
             if parsed.code != 0u32 {
                 var message: [u8] = [];
                 append_json(ref message, path);

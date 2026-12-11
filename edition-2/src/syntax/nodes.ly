@@ -8,6 +8,10 @@ func SyntaxNode.SyntaxNode(self, kind: SyntaxKind, span: Span,
     self.text_offset = text_offset;
     self.text_length = text_length;
     self.has_text = has_text;
+    self.fact = null;
+    self.semantic_phase = 0u8;
+    self.semantic_hint = null;
+    self.semantic_expected = null;
 }
 
 // Only use this for wrappers that add no punctuation or keyword to the span.

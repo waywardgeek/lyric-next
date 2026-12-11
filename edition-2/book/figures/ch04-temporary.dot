@@ -1,12 +1,15 @@
 digraph Ch04Temporary {
-  graph [rankdir=LR, bgcolor="transparent", pad="0.2", nodesep="0.4", ranksep="0.65"];
-  node [shape=box, fontname="Helvetica", fontsize=11, margin="0.12,0.08"];
-  edge [fontname="Helvetica", fontsize=10, color="#34495e", penwidth=1.25, arrowsize=0.8];
-  SemanticAnalysis -> ArithmeticEntry [id="analysis-arithmetic-entries", penwidth=2.4, arrowhead=normal];
-  SemanticAnalysis -> FlowState [id="analysis-flow-states", penwidth=2.4, arrowhead=normal];
-  FlowState -> FlowMembership [id="flow-state-memberships", penwidth=2.4, arrowhead=normal];
-  ArithmeticEntry -> SyntaxNode [id="arithmetic-entry-node", label="expression", style=dashed, arrowhead=empty];
-  ArithmeticEntry -> SemanticType [id="arithmetic-entry-hint", label="hint", style=dashed, arrowhead=empty];
-  ArithmeticEntry -> SemanticType [id="arithmetic-entry-expected", label="expected", style=dashed, arrowhead=empty];
-  FlowMembership -> SemanticSymbol [id="flow-membership-symbol", style=dashed, arrowhead=empty];
+  graph [rankdir=LR, bgcolor="white", nodesep=0.4, ranksep=0.7];
+  node [shape=box, fontname="Helvetica", fontsize=14];
+  edge [fontname="Helvetica", fontsize=11];
+  SyntaxNode [label="Existing SyntaxNode\nsemantic_phase\nsemantic_hint\nsemantic_expected"];
+  SemanticSymbol [label="Existing local / parameter SemanticSymbol\ndefinitely_assigned\npossibly_assigned\nassignment_frames: array of plain values"];
+  AssignmentFrame [label="AssignmentFrame (value, not an object)\nincoming definite / possible\nthen definite / possible"];
+  SemanticType [label="Permanent SemanticType"];
+  SyntaxNode -> SemanticType [label="hint / expected: nullable handles", style=dashed];
+  SemanticSymbol -> AssignmentFrame [label="embedded array elements", style=dotted];
+  ExpressionExit [shape=note, label="Every expression exit clears scratch\nAccepted fact remains separate"];
+  BranchExit [shape=note, label="Every branch exit pops one frame\nErrors restore incoming flags\nOnly continuing arms join"];
+  ExpressionExit -> SyntaxNode [style=dotted, arrowhead=none];
+  BranchExit -> SemanticSymbol [style=dotted, arrowhead=none];
 }

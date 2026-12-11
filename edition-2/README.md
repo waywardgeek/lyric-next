@@ -20,7 +20,8 @@ in `edition-2/src`; no retired candidate or disposable experiment code is reused
 This is reference-assisted construction, not blind reconstruction. Original C#
 is useful for algorithms and behavior, not a mandate to translate its containers.
 
-Bill authorized autonomous work through Chapter 3, stopping before Chapter 4.
+Bill initially authorized work through Chapter 3, then explicitly authorized
+Chapter 4 after its cleanup. The current boundary is to stop before Chapter 5.
 Consequential design questions and bootstrap/language changes require discussion.
 Each chapter includes applicable checks and a personal C# comparison of size,
 efficiency and readability before a scoped local commit and advancement. Passing
@@ -70,7 +71,8 @@ nodes use value-only rollback checkpoints and iterative inspection. Generated
 counted cleanup is recursive: the 4,000-term fixture passes, not an unlimited-depth
 claim. See [`docs/ch03-implementation-review.md`](docs/ch03-implementation-review.md)
 for source comparison and verification limits. The human walkthrough is unperformed;
-this authorized execution stops before Chapter 4.
+that completed execution stopped before Chapter 4; the later authorization is
+recorded in the Chapter 4 section below.
 
 See the follow-up [`Result/? audit`](docs/ch03-result-propagation-review.md) for
 the verified error-propagation refactor: 293 fewer lines and unchanged current
@@ -107,3 +109,18 @@ single-child helper for function-type results. The current comparison total is
 **2,470 lines** (parser2,134 + support336), 28 fewer than the four-upgrade milestone.
 Both optimization levels pass all retained suites; 170 before/after diagnostic
 comparisons match exactly. No further parser abstraction is planned from this pass.
+
+### Chapter 4 local execution
+
+Chapter 4 adds silent `--check` and `--check-library` after normal source validation,
+tokenization and parsing. The scalar checker uses canonical permanent types,
+scope-owned symbols, counted facts and two-parent identifier bindings. Direct node
+scratch and per-symbol boolean frames replace the retired temporary work graphs.
+
+O0/O2 semantic 82 and retained source/token/Unicode/parser checks passed, with the
+explicit PEG 165 corpus and comparison self-check. Two review corrections—pruned
+scratch cleanup and fresh-analysis fact invalidation—then passed semantic 82 at both
+optimizations; a disposable real-driver recheck covered success and failure lifecycle.
+See [the review](docs/ch04-implementation-review.md) for exact evidence, comparison
+scope and limits. Human walkthrough and measured speed parity are not established.
+Chapter 5 is not authorized by this completion.

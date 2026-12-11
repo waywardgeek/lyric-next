@@ -125,6 +125,14 @@ value class SyntaxNode {
     text_offset: u64
     text_length: u64
     has_text: bool
+    // Counted accepted semantic result; no backlink or fact registry is needed.
+    fact: SemanticFact?
+    // Temporary extension for one nonoverlapping expression check. Phases mark
+    // hint/evaluation traversal; hints and expectations are permanent types.
+    // The entry wrapper clears these on success and error, bounded by its root.
+    semantic_phase: u8
+    semantic_hint: SemanticType?
+    semantic_expected: SemanticType?
     // Construct a detached draft. Attaching it later retains one child membership.
     func SyntaxNode(self, kind: SyntaxKind, span: Span,
         text_offset: u64, text_length: u64, has_text: bool)

@@ -335,7 +335,14 @@ Each family gives participants different navigation and storage characteristics:
 | `TailLinked` | `prepend`, `append`, `insert_after`, `remove`, `get_first`, `get_last`, `get_count`, `get_at` | `get_parent`, `get_next` | Singly linked with tail access |
 | `DoublyLinkedList` | `append`, `prepend`, `insert_after`, `insert_before`, `remove`, `get_first`, `get_last`, `get_count`, `get_at` | `get_parent`, `get_previous`, `get_next` | Doubly linked, insert/remove anywhere |
 | `ArrayList` | `append`, `remove`, `get_length`, `get_at` | `get_parent`, `get_index` | Dense storage; may swap on removal |
-| `HashIndex<P, C, K>` | `try_insert`, `get`, `remove`, `get_length` | `get_parent` | Keyed lookup by value |
+| `HashIndex<P, C, K>` | `try_insert`, `get`, `remove`, `get_length`, `get_first` | `get_parent`, `get_next` | Keyed lookup; unordered traversal |
+
+`HashIndex.get_first()` followed by each child's `get_next()` visits live members
+in unspecified order, scanning table capacity once without allocating a snapshot.
+An empty index and a detached child's successor return null. Do not insert,
+remove, change keys, or destroy participants during traversal; membership changes
+invalidate traversal progress. Updating non-key payload fields is allowed. These
+are caller preconditions, not a mutation-detecting iterator guarantee.
 
 All families import from `std.relations`. `ArrayList` indices are bookkeeping,
 not stable identities — removal swaps in the last element. `HashIndex` requires
@@ -377,11 +384,25 @@ while preserving a bad model. **Legal relationships do not make an unnecessary
 container idiomatic.** A lifetime-checker refusal is a reason to revisit the
 model, not automatically to add wrappers, snapshots, or delayed destruction.
 
-Genuine keyed lookup can occasionally justify a maintained hash index or a custom
-hash table. Establish that requirement first; it is different from looking up a
-flag on an object already in hand. Byte buffers, arrays of values, and the backing
-storage inside a relationship implementation are not prohibited. They must not
-be used to hide unmanaged collections of ordinary object references.
+**For keyed access to real children, prefer a maintained `HashIndex` relationship
+rather than a separate local map.** For example, a scope owns declaration symbols
+and finds them by name: `HashIndex<Scope:symbols, Symbol:scope, Sym> owns` expresses
+both ownership and efficient lookup. Each symbol holds its permanent `Sym` name;
+its hash operation reads the cached string hash on `Sym`, and key equality
+compares `Sym` identities. Scope lookup does not rehash or compare spelling
+bytes. The `Sym` canonicalization table itself compares full spelling bytes on
+collisions and reuses each stored hash when resizing. Search the scope's index, then
+follow lexical parents when necessary. This is a natural domain relationship,
+not an auxiliary membership object built to imitate a dictionary. Avoiding local
+maps does **not** mean replacing appropriate indexes with linear scans.
+
+First distinguish three cases: a fact about an object already in hand belongs on
+that object; an actual parent/child relationship requiring keyed lookup can use
+`HashIndex`; a custom hash table needs a separate demonstrated reason. The index
+must compare complete keys despite hash collisions, and changes must preserve
+both ends through its relationship operations. Byte buffers, arrays of values,
+and the backing storage inside a relationship implementation are not prohibited.
+They must not hide unmanaged collections of ordinary object references.
 
 ### Algorithm State as Temporary Class Extensions
 
@@ -620,10 +641,10 @@ destroying an entry invalidates saved handles. Enumeration order is undefined.
 Prefer an owning parent relationship over a detached local `Dict` when it
 matches your model.
 
-### Symbols: `Sym` — `import "std.sym"`
+### Symbols: `Sym` — available from root `std`
 
 ```lyric
-let name = std.sym.sym("identifier")
+let name = std.sym("identifier")
 let same = `identifier`             // backtick literal — same identity
 assert(name == same)
 let bytes = name.get_name()         // independent mutable copy
@@ -631,7 +652,7 @@ let bytes = name.get_name()         // independent mutable copy
 
 | Operation | Signature | Notes |
 | --- | --- | --- |
-| Intern | `std.sym.sym(text: [u8]) -> Sym` | Or use backtick literal |
+| Intern | `std.sym(text: [u8]) -> Sym` | Or use backtick literal |
 | Compare | `equals(self, other: Sym) -> bool` | Identity equality |
 | Get name | `get_name(self) -> [u8]` | Independent mutable copy |
 | Hash | `get_hash(self) -> u64` | For use in `HashIndex` |

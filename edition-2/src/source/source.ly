@@ -9,7 +9,9 @@ const scalar_suffix: [u8] = "\"}\n";
 const end_prefix: [u8] = "{\"kind\":\"end\"";
 const record_suffix: [u8] = "}\n";
 
-func Compilation.Compilation(self) {}
+func Compilation.Compilation(self, types: CanonicalTypes) {
+    types.compilations.prepend(self);
+}
 
 func SourceFile.SourceFile(self, parent: Compilation, path: string) {
     self.path = copy path;

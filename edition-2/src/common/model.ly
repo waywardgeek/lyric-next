@@ -4,7 +4,7 @@ alias std.relations as relations
 // Shared vocabulary only. The compilation owns sources; generated relationship
 // cleanup destroys them and releases their buffers when the compilation dies.
 class Compilation {
-    func Compilation(self)
+    func Compilation(self, types: CanonicalTypes)
 }
 
 // Bytes remain unchanged after loading. Spelling and offsets always refer here.
