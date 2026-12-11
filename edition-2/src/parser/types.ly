@@ -83,9 +83,7 @@ func parse_function_type(source: SourceFile, state: ref ParseState) -> Result<Sy
     parse_expect(source, ref state, ref PARSE_CLOSE_PAREN)?;
     parse_expect(source, ref state, ref TYPE_ARROW)?;
     let result_type = parse_type(source, ref state, true)?;
-    let result_wrapper = parse_wrapper(source, ref state, SyntaxKind.ResultType);
-    result_wrapper.span = copy result_type.span;
-    result_wrapper.children.append(result_type);
+    let result_wrapper = syntax_wrap_child(SyntaxKind.ResultType, result_type);
     function_type.children.append(result_wrapper);
     parse_finish_span(source, ref state, function_type, start);
     return Result<SyntaxNode>.Ok(function_type);

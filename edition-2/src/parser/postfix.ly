@@ -150,8 +150,7 @@ func parse_postfix(source: SourceFile, state: ref ParseState, header: bool) -> R
                 _ => {}
             }
             if !accepted {
-                parse_fail(source, ref state);
-                return Result<SyntaxNode>.Err(parse_error(ref state));
+                return Result<SyntaxNode>.Err(parse_failure(source, ref state));
             }
             state.index = state.index + 1u64;
             let access = parse_leaf(member, SyntaxKind.Member);

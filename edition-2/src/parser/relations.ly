@@ -41,20 +41,7 @@ func parse_relation(source: SourceFile, state: ref ParseState) -> Result<SyntaxN
     }
     let name = parse_qualified_name(source, ref state)?;
     result.children.append(name);
-    let bindings_start = parse_current(source, ref state).span.start;
-    parse_expect(source, ref state, ref PARSE_LESS)?;
-    let bindings = parse_wrapper(source, ref state, SyntaxKind.TypeArguments);
-    while true {
-        let argument = parse_binding_argument(source, ref state)?;
-        bindings.children.append(argument);
-        if !parse_take(source, ref state, ref PARSE_COMMA) {
-            break;
-        }
-    }
-    if !parse_type_close(source, ref state) {
-        return Result<SyntaxNode>.Err(parse_error(ref state));
-    }
-    parse_finish_span(source, ref state, bindings, bindings_start);
+    let bindings = parse_type_arguments(source, ref state)?;
     result.children.append(bindings);
     if (parse_at(source, ref state, ref RELATION_OWNS)
         || parse_at(source, ref state, ref RELATION_REFS)) {

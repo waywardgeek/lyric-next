@@ -36,8 +36,7 @@ func parse_function(source: SourceFile, state: ref ParseState) -> Result<SyntaxN
         let token = parse_current(source, ref state);
         let self_parameter = parse_at(source, ref state, ref FUN_SELF);
         if !self_parameter && !parse_identifier(source, ref state) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
         state.index = state.index + 1u64;
         let parameter = parse_leaf(token, SyntaxKind.Parameter);
@@ -57,8 +56,7 @@ func parse_function(source: SourceFile, state: ref ParseState) -> Result<SyntaxN
     function.children.append(parameters);
     if parse_take(source, ref state, ref TYPE_ARROW) {
         if safe_function && parse_at(source, ref state, ref TYPE_GEN) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
         let annotation = parse_type(source, ref state, true)?;
         let result = syntax_wrap_child(SyntaxKind.ResultType, annotation);

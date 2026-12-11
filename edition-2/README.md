@@ -100,3 +100,10 @@ optimizations pass all retained checks. Disposable full-span inspectors also
 preserve all spans across 76 inputs, with seven independently calculated statement
 spans checked. See [the comparison and verification record](docs/ch03-four-upgrades-review.md)
 for the bootstrap limitation, exact scope, commands and unmeasured costs.
+
+A subsequent [failure and identical-grammar cleanup](docs/ch03-error-cleanup-review.md)
+consolidates error reporting, shares relationship argument parsing, and reuses the
+single-child helper for function-type results. The current comparison total is
+**2,470 lines** (parser2,134 + support336), 28 fewer than the four-upgrade milestone.
+Both optimization levels pass all retained suites; 170 before/after diagnostic
+comparisons match exactly. No further parser abstraction is planned from this pass.

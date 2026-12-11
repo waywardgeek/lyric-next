@@ -49,8 +49,7 @@ func parse_cleanup_template(source: SourceFile, state: ref ParseState) -> Result
     state.index = state.index + 1u64;
     if (!parse_at(source, ref state, ref RELATION_OWNS)
         && !parse_at(source, ref state, ref RELATION_REFS)) {
-        parse_fail(source, ref state);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
+        return Result<SyntaxNode>.Err(parse_failure(source, ref state));
     }
     let marker = parse_current(source, ref state);
     state.index = state.index + 1u64;

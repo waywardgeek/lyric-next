@@ -53,8 +53,7 @@ func parse_declaration(source: SourceFile, state: ref ParseState) -> Result<Synt
     }
     if parse_at(source, ref state, ref RELATION_WORD) {
         if visibility != null {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
         return parse_relation(source, ref state);
     }
@@ -73,8 +72,7 @@ func parse_declaration(source: SourceFile, state: ref ParseState) -> Result<Synt
         let marker = parse_current(source, ref state);
         state.index = state.index + 1u64;
         if !parse_at(source, ref state, ref DECL_CLASS) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
         let modifier = parse_leaf(marker, SyntaxKind.Modifier);
         aggregate = parse_aggregate(source, ref state, SyntaxKind.Class, false, false, modifier)?;
@@ -89,16 +87,14 @@ func parse_declaration(source: SourceFile, state: ref ParseState) -> Result<Synt
     }
     if parse_at(source, ref state, ref DECL_IMPORT) {
         if visibility != null {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
         return parse_import(source, ref state);
     }
     if (parse_at(source, ref state, ref DECL_PACKAGE)
         || parse_at(source, ref state, ref DECL_ALIAS)) {
         if visibility != null {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
         return parse_package(source, ref state);
     }
@@ -135,8 +131,7 @@ func parse_file(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode>
         root.children.append(declaration);
         let separated = parse_separators(source, ref state, root);
         if !separated && !parse_is_end(source, ref state) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
     }
     // A file covers all bytes, including leading and trailing trivia.
@@ -159,8 +154,7 @@ func parse_import(source: SourceFile, state: ref ParseState) -> Result<SyntaxNod
     match path.kind {
         TokenKind.String => { }
         _ => {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
     }
     let offset = path.span.start.offset;
@@ -168,8 +162,7 @@ func parse_import(source: SourceFile, state: ref ParseState) -> Result<SyntaxNod
         if (source.bytes[offset] == 34u8
             && source.bytes[offset + 1u64] == 34u8
             && source.bytes[offset + 2u64] == 34u8) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
     }
     state.index = state.index + 1u64;
@@ -228,8 +221,7 @@ func parse_global(source: SourceFile, state: ref ParseState) -> Result<SyntaxNod
         result.children.append(value);
     } else {
         if constant || !annotated {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
     }
     return Result<SyntaxNode>.Ok(result);

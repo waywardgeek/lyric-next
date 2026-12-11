@@ -96,8 +96,7 @@ func parse_aggregate(source: SourceFile, state: ref ParseState,
             member = parse_cleanup_template(source, ref state)?;
         } else if parse_function_ahead(source, ref state) {
             if is_interface && !parse_at(source, ref state, ref FUN_WORD) {
-                parse_fail(source, ref state);
-                return Result<SyntaxNode>.Err(parse_error(ref state));
+                return Result<SyntaxNode>.Err(parse_failure(source, ref state));
             }
             member = parse_function(source, ref state)?;
         } else if !is_interface && parse_identifier(source, ref state) {
@@ -113,8 +112,7 @@ func parse_aggregate(source: SourceFile, state: ref ParseState,
             }
             member = field;
         } else {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
         if visibility != null {
             member!.children.append(visibility!);

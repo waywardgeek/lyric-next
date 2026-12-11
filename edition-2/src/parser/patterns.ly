@@ -52,8 +52,7 @@ func parse_pattern_inner(source: SourceFile, state: ref ParseState) -> Result<Sy
         match integer.kind {
             TokenKind.Integer => {}
             _ => {
-                parse_fail(source, ref state);
-                return Result<SyntaxNode>.Err(parse_error(ref state));
+                return Result<SyntaxNode>.Err(parse_failure(source, ref state));
             }
         }
         state.index = state.index + 1u64;
@@ -159,8 +158,7 @@ func parse_match(source: SourceFile, state: ref ParseState) -> Result<SyntaxNode
         parse_finish_span(source, ref state, arm, arm.span.start);
         result.children.append(arm);
         if parse_take(source, ref state, ref PARSE_COMMA) {
-            parse_fail(source, ref state);
-            return Result<SyntaxNode>.Err(parse_error(ref state));
+            return Result<SyntaxNode>.Err(parse_failure(source, ref state));
         }
         parse_skip_separators(source, ref state);
     }

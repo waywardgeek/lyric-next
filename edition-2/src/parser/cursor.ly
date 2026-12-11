@@ -208,3 +208,11 @@ func parse_require_identifier(source: SourceFile, state: ref ParseState,
     state.index = state.index + 1u64;
     return Result<unit>.Ok(());
 }
+
+// Record the ordinary syntax failure and return its recovery status together.
+// parse_fail preserves an earlier diagnostic, including a sticky depth failure;
+// parse_error therefore retains the authoritative recovery category as well.
+func parse_failure(source: SourceFile, state: ref ParseState) -> Status {
+    parse_fail(source, ref state);
+    return parse_error(ref state);
+}

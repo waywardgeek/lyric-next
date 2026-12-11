@@ -24,8 +24,7 @@ func parse_type_parameters(source: SourceFile, state: ref ParseState) -> Result<
         }
     }
     if !parse_type_close(source, ref state) {
-        parse_fail(source, ref state);
-        return Result<SyntaxNode>.Err(parse_error(ref state));
+        return Result<SyntaxNode>.Err(parse_failure(source, ref state));
     }
     parse_finish_span(source, ref state, parameters, start);
     return Result<SyntaxNode>.Ok(parameters);

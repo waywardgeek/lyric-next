@@ -22,8 +22,7 @@ func parse_expect(source: SourceFile, state: ref ParseState,
     if parse_take(source, ref state, ref spelling) {
         return Result<unit>.Ok(());
     }
-    parse_fail(source, ref state);
-    return Result<unit>.Err(parse_error(ref state));
+    return Result<unit>.Err(parse_failure(source, ref state));
 }
 
 // Separator runs have one discard marker at most, anchored at their first
@@ -79,8 +78,7 @@ func parse_block_body(source: SourceFile, state: ref ParseState) -> Result<Synta
         block.children.append(statement);
         if !parse_at(source, ref state, ref ST_CLOSE) {
             if !parse_separators(source, ref state, block) {
-                parse_fail(source, ref state);
-                return Result<SyntaxNode>.Err(parse_error(ref state));
+                return Result<SyntaxNode>.Err(parse_failure(source, ref state));
             }
         }
     }

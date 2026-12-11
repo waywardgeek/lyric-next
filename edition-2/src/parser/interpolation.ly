@@ -26,8 +26,7 @@ func parse_interpolated_string(source: SourceFile,
                         state.index = state.index + 1u64;
                     }
                     _ => {
-                        parse_fail(source, ref state);
-                        return Result<SyntaxNode>.Err(parse_error(ref state));
+                        return Result<SyntaxNode>.Err(parse_failure(source, ref state));
                     }
                 }
                 let interpolation = parse_wrapper(source, ref state,
@@ -45,8 +44,7 @@ func parse_interpolated_string(source: SourceFile,
                 return Result<SyntaxNode>.Ok(result);
             }
             _ => {
-                parse_fail(source, ref state);
-                return Result<SyntaxNode>.Err(parse_error(ref state));
+                return Result<SyntaxNode>.Err(parse_failure(source, ref state));
             }
         }
     }

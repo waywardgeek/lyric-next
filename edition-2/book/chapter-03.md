@@ -170,6 +170,20 @@ Thus `Box<Box<i32>>` works without changing lexer output, and `a >> b` remains a
 
 ### Consolidate repeated operations without hiding grammar
 
+When reporting an ordinary syntax failure immediately before returning an error,
+use `parse_failure`: it records the first diagnostic and returns the status derived
+from that same parser state. It must preserve an existing resource failure. Use
+`parse_fail` alone where the caller is recording a diagnostic without returning
+that status. Do not duplicate diagnostic text in the Result payload.
+
+Share grammar fragments only when their accepted forms, rejection behavior, tree
+shape and spans match. Relationship bindings use the existing `parse_type_arguments`
+operation: both are nonempty angle-bracket lists of `parse_binding_argument`, reject
+trailing commas and support split `>>`. Function and closure parameter lists remain
+separate because functions allow an unannotated `self` parameter while closures
+require named, typed parameters. A flag-driven generic list parser would obscure
+that difference rather than remove an identical rule.
+
 Keep identifier lookahead separate from requiring and consuming an identifier.
 The fresh implementation uses `parse_require_identifier(..., message)?` for the
 latter, preserving each caller's diagnostic. Capture the current token before the
