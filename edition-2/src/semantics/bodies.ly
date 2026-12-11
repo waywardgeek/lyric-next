@@ -90,7 +90,9 @@ func semantic_if(analysis: SemanticAnalysis, source: SourceFile,
     // Explicit result handling is required here: ? would skip frame cleanup.
     var then_continues = false;
     match semantic_block(analysis, source, scope, function, then_block) {
-        Ok(value) => { then_continues = value; }
+        Ok(value) => {
+            then_continues = value;
+        }
         Err(error) => {
             assignment_step(scope, AssignmentStep.Finish, false, false);
             return Result<bool>.Err(error);
@@ -107,7 +109,9 @@ func semantic_if(analysis: SemanticAnalysis, source: SourceFile,
             semantic_block(analysis, source, scope, function, arm)
         };
         match result {
-            Ok(value) => { else_continues = value; }
+            Ok(value) => {
+                else_continues = value;
+            }
             Err(error) => {
                 assignment_step(scope, AssignmentStep.Finish, false, false);
                 return Result<bool>.Err(error);
@@ -138,8 +142,12 @@ func semantic_block(analysis: SemanticAnalysis, source: SourceFile,
             If => {
                 continues = semantic_if(analysis, source, scope, function, statement)?;
             }
-            Binding => { semantic_binding(analysis, source, scope, statement)?; }
-            Assignment => { semantic_assignment(analysis, source, scope, statement)?; }
+            Binding => {
+                semantic_binding(analysis, source, scope, statement)?;
+            }
+            Assignment => {
+                semantic_assignment(analysis, source, scope, statement)?;
+            }
             ExpressionStatement => {
                 let expression: SyntaxNode = statement.children.get_first()!;
                 if expression.kind is SyntaxKind.If {

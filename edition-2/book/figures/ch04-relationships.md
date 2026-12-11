@@ -46,8 +46,10 @@ expected types are permanent handles. The expression entry captures its result,
 clears scratch across its subtree, then returns it, including on failure. Accepted
 facts remain separate from this scratch.
 
-Local and parameter symbols carry definite/possible assignment flags and an array
-of plain `AssignmentFrame` values. A frame contains only four booleans: incoming
+Local and parameter symbols carry definite/possible assignment flags. Only Local
+symbols need branch frames: parameters are immutable and assigned on entry. The
+branch walk stops before the global scope and stores an array
+of plain `AssignmentFrame` values on each participating local. A frame contains only four booleans: incoming
 and then-arm definite/possible state. Begin pushes incoming state; Else saves then
 and restores incoming; Finish merges only continuing arms and pops. Both continuing
 arms use AND for definite and OR for possible; one continuing arm supplies its own

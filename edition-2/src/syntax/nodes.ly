@@ -9,7 +9,7 @@ func SyntaxNode.SyntaxNode(self, kind: SyntaxKind, span: Span,
     self.text_length = text_length;
     self.has_text = has_text;
     self.fact = null;
-    self.semantic_phase = 0u8;
+    self.semantic_phase = SEMANTIC_CLEAR;
     self.semantic_hint = null;
     self.semantic_expected = null;
 }

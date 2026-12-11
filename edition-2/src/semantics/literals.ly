@@ -44,10 +44,34 @@ func semantic_integer(analysis: SemanticAnalysis, source: SourceFile,
             offset += 1u64
         }
         let kind = match width {
-            8u64 => { if signed { ScalarKind.I8 } else { ScalarKind.U8 } }
-            16u64 => { if signed { ScalarKind.I16 } else { ScalarKind.U16 } }
-            32u64 => { if signed { ScalarKind.I32 } else { ScalarKind.U32 } }
-            default => { if signed { ScalarKind.I64 } else { ScalarKind.U64 } }
+            8u64 => {
+                if signed {
+                    ScalarKind.I8
+                } else {
+                    ScalarKind.U8
+                }
+            }
+            16u64 => {
+                if signed {
+                    ScalarKind.I16
+                } else {
+                    ScalarKind.U16
+                }
+            }
+            32u64 => {
+                if signed {
+                    ScalarKind.I32
+                } else {
+                    ScalarKind.U32
+                }
+            }
+            default => {
+                if signed {
+                    ScalarKind.I64
+                } else {
+                    ScalarKind.U64
+                }
+            }
         }
         selected = canonical_type(types, kind)
     } else if expected != null {
@@ -96,10 +120,34 @@ func semantic_integer_hint(table: CanonicalTypes, source: SourceFile,
     }
     let signed = prefix == 105u8;
     let kind = match width {
-        8u64 => { if signed { ScalarKind.I8 } else { ScalarKind.U8 } }
-        16u64 => { if signed { ScalarKind.I16 } else { ScalarKind.U16 } }
-        32u64 => { if signed { ScalarKind.I32 } else { ScalarKind.U32 } }
-        default => { if signed { ScalarKind.I64 } else { ScalarKind.U64 } }
+        8u64 => {
+            if signed {
+                ScalarKind.I8
+            } else {
+                ScalarKind.U8
+            }
+        }
+        16u64 => {
+            if signed {
+                ScalarKind.I16
+            } else {
+                ScalarKind.U16
+            }
+        }
+        32u64 => {
+            if signed {
+                ScalarKind.I32
+            } else {
+                ScalarKind.U32
+            }
+        }
+        default => {
+            if signed {
+                ScalarKind.I64
+            } else {
+                ScalarKind.U64
+            }
+        }
     };
     return canonical_type(table, kind);
 }

@@ -5,13 +5,19 @@ import "common";
 
 func assignment_step(scope: SemanticScope, step: AssignmentStep,
                      then_continues: bool, else_continues: bool) {
+    // Exclude globals: unrelated function/type declarations cannot carry local
+    // assignment state and must not add scanning work to every branch stage.
+    let global = scope.analysis.get_parent()!.global_scope.get_child()!;
     var current: SemanticScope? = scope;
-    while current != null {
+    while current != null && current != global {
         let owner = current!;
         var entry: SemanticSymbol? = owner.symbols.get_first();
         while entry != null {
             let symbol = entry!;
-            if symbol.kind is SymbolKind.Local || symbol.kind is SymbolKind.Parameter {
+            // Parameters are immutable and assigned on entry in Chapter 4.
+            // Select by stable kind, never by mutable assignment flags, so all
+            // stages visit exactly the locals whose frames were pushed.
+            if symbol.kind is SymbolKind.Local {
                 match step {
                     Begin => {
                         symbol.assignment_frames.push(AssignmentFrame {

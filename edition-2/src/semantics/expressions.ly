@@ -39,8 +39,8 @@ func semantic_group(source: SourceFile, node: SyntaxNode) -> bool {
         ((node.kind is SyntaxKind.Unary) && semantic_text(source, node, "copy")));
 }
 
-// A read-only, bottom-up hint walk. Phase 0 enters, 1 completes the first child,
-// 2 completes the right child, and 3 marks a completed hint (including absence).
+// A read-only, bottom-up hint walk. Pending states resume after their child;
+// READY marks a completed hint, including the absence of an intrinsic type.
 // Names are looked up but not read or bound; calls supply only their result type.
 func semantic_discover(source: SourceFile, scope: SemanticScope,
     table: CanonicalTypes, root: SyntaxNode) {
@@ -48,13 +48,13 @@ func semantic_discover(source: SourceFile, scope: SemanticScope,
     while true {
         let binary = semantic_binary(source, node);
         let group = semantic_group(source, node);
-        if node.semantic_phase == 0u8 && (binary || group) {
-            node.semantic_phase = 1u8;
+        if node.semantic_phase == SEMANTIC_CLEAR && (binary || group) {
+            node.semantic_phase = SEMANTIC_HINT_LEFT_PENDING;
             node = node.children.get_first()!;
             continue;
         }
-        if binary && node.semantic_phase == 1u8 {
-            node.semantic_phase = 2u8;
+        if binary && node.semantic_phase == SEMANTIC_HINT_LEFT_PENDING {
+            node.semantic_phase = SEMANTIC_HINT_RIGHT_PENDING;
             node = node.children.get_last()!;
             continue;
         }
@@ -97,7 +97,7 @@ func semantic_discover(source: SourceFile, scope: SemanticScope,
                 }
             }
         }
-        node.semantic_phase = 3u8;
+        node.semantic_phase = SEMANTIC_READY;
         if node == root {
             break;
         }
@@ -112,8 +112,8 @@ func semantic_discover(source: SourceFile, scope: SemanticScope,
 func semantic_clear_scratch(root: SyntaxNode) {
     var node: SyntaxNode = root;
     while true {
-        if node.semantic_phase != 0u8 {
-            node.semantic_phase = 0u8;
+        if node.semantic_phase != SEMANTIC_CLEAR {
+            node.semantic_phase = SEMANTIC_CLEAR;
             node.semantic_hint = null;
             node.semantic_expected = null;
             let child = node.children.get_first();
@@ -144,15 +144,15 @@ func semantic_expression(analysis: SemanticAnalysis, source: SourceFile,
     return result;
 }
 
-// Phases 3/4/5 are arrival/left-complete/right-complete. Child expectations are
-// fixed before entering them. Parent facts are published only after both succeed.
+// READY enters evaluation; pending states resume after their child succeeds.
+// Child expectations are fixed before entry. Publish parents only after success.
 func semantic_evaluate(analysis: SemanticAnalysis, source: SourceFile,
     scope: SemanticScope, table: CanonicalTypes, root: SyntaxNode) -> Result<SemanticFact> {
     var node: SyntaxNode = root;
     while true {
         let binary = semantic_binary(source, node);
         let group = semantic_group(source, node);
-        if node.semantic_phase == 3u8 && (binary || group) {
+        if node.semantic_phase == SEMANTIC_READY && (binary || group) {
             let left: SyntaxNode = node.children.get_first()!;
             var context: SemanticType? = node.semantic_expected;
             if binary {
@@ -165,11 +165,11 @@ func semantic_evaluate(analysis: SemanticAnalysis, source: SourceFile,
                 }
             }
             left.semantic_expected = context;
-            node.semantic_phase = 4u8;
+            node.semantic_phase = SEMANTIC_VALUE_LEFT_PENDING;
             node = left;
             continue;
         }
-        if binary && node.semantic_phase == 4u8 {
+        if binary && node.semantic_phase == SEMANTIC_VALUE_LEFT_PENDING {
             let left: SyntaxNode = node.children.get_first()!;
             let right: SyntaxNode = node.children.get_last()!;
             var context: SemanticType? = node.semantic_expected;
@@ -180,7 +180,7 @@ func semantic_evaluate(analysis: SemanticAnalysis, source: SourceFile,
                 context = right.semantic_hint;
             }
             right.semantic_expected = context;
-            node.semantic_phase = 5u8;
+            node.semantic_phase = SEMANTIC_VALUE_RIGHT_PENDING;
             node = right;
             continue;
         }
@@ -231,13 +231,14 @@ func semantic_leaf(analysis: SemanticAnalysis, source: SourceFile,
     if node.kind is SyntaxKind.Name {
         let name = semantic_name(source, node);
         let symbol = scope_lookup(scope, name);
-        let spelling = name.get_name();
         if symbol == null {
+            let spelling = name.get_name();
             return Result<SemanticFact>.Err(semantic_error(analysis, source,
                 semantic_position(source, node), 301u32, f"Unknown name '{spelling}'."));
         }
         if (symbol!.kind is SymbolKind.Local) || (symbol!.kind is SymbolKind.Parameter) {
             if !symbol!.definitely_assigned {
+                let spelling = name.get_name();
                 return Result<SemanticFact>.Err(semantic_error(analysis, source,
                     semantic_position(source, node), 307u32,
                     f"Local '{spelling}' is not definitely assigned."));
@@ -260,9 +261,9 @@ func semantic_call(analysis: SemanticAnalysis, source: SourceFile,
         return Result<SemanticFact>.Err(semantic_unsupported(analysis, source, callee));
     }
     let name = semantic_name(source, callee);
-    let spelling = name.get_name();
     let function = scope_lookup(scope, name);
     if function == null {
+        let spelling = name.get_name();
         return Result<SemanticFact>.Err(semantic_error(analysis, source,
             semantic_position(source, callee), 301u32, f"Unknown name '{spelling}'."));
     }
@@ -272,6 +273,7 @@ func semantic_call(analysis: SemanticAnalysis, source: SourceFile,
     let count = node.children.get_count() - 1u64;
     let required = function!.parameters.get_count();
     if count != required {
+        let spelling = name.get_name();
         return Result<SemanticFact>.Err(semantic_error(analysis, source,
             semantic_position(source, callee), 303u32,
             f"Function '{spelling}' expects {required} argument(s), got {count}."));

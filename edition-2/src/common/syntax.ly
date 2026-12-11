@@ -116,6 +116,15 @@ enum SyntaxKind {
     Yield,
 }
 
+// Temporary semantic traversal states. A pending phase resumes after its child;
+// READY separates completed discovery from evaluation. Every exit clears state.
+const SEMANTIC_CLEAR: u8 = 0u8;
+const SEMANTIC_HINT_LEFT_PENDING: u8 = 1u8;
+const SEMANTIC_HINT_RIGHT_PENDING: u8 = 2u8;
+const SEMANTIC_READY: u8 = 3u8;
+const SEMANTIC_VALUE_LEFT_PENDING: u8 = 4u8;
+const SEMANTIC_VALUE_RIGHT_PENDING: u8 = 5u8;
+
 // Counted tree value: locals and direct fields retain draft or accepted nodes.
 // Coordinates refer to the enclosing source's immutable bytes; no source/token
 // handle is stored here. Operations resolving text receive that live source.
