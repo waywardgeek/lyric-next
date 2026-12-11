@@ -102,7 +102,7 @@ silent success within the ordinary case timeout, not a performance benchmark.
 The retained Chapter 3 PEG comparison is also required separately. Use the
 explicit native lexer command and supplied offline Peggy dependency documented
 in [Chapter 3](../../book/chapter-03.md#exercises-and-completion). Require exit
-zero, all 185 grammar rules, adapter negative controls, and all 164 authored
+zero, all 185 grammar rules, adapter negative controls, and all 165 authored
 expectations; do not silently select the C# reference lexer or install packages.
 
 The three retained `assert-*` cases add the ordinary `assert(bool) -> unit`
