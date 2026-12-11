@@ -7,6 +7,7 @@ import "lexer";
 import "syntax";
 import "parser";
 import "semantics";
+import "emission";
 
 // Fixed diagnostic fragments are immutable borrowed storage.
 const coordinate_separator: [u8] = ":";
@@ -60,7 +61,8 @@ ffi func main() {
     let expression_mode = inspect_expression || same_bytes(option, "--parse-expression");
     let inspect_file = same_bytes(option, "--inspect-syntax");
     let library_mode = same_bytes(option, "--check-library");
-    let check_mode = library_mode || same_bytes(option, "--check");
+    let emit_mode = same_bytes(option, "--emit-c");
+    let check_mode = emit_mode || library_mode || same_bytes(option, "--check");
     let parser_mode = expression_mode || inspect_file || same_bytes(option, "--parse") || check_mode;
     if count != 3u64 || (!same_bytes(option, "--inspect-source") && !unicode_mode && !token_mode && !parser_mode) {
         let written = write_bytes(2u32, "Usage: Lyric --inspect-source FILE | --unicode-version\n");
@@ -152,12 +154,19 @@ ffi func main() {
             return;
         }
         if parser_mode {
+            var emission = EmissionState { output: [], next_temporary: 0u64 };
             var parsed = parse_syntax(source, expression_mode);
             if parsed.code == 0u32 && check_mode {
                 let analysis = SemanticAnalysis(compilation);
                 match semantic_check(analysis, !library_mode) {
                     Ok(value) => {}
                     Err(error) => { parsed = copy analysis.diagnostic; }
+                }
+                if emit_mode && parsed.code == 0u32 {
+                    match emission_program(compilation, ref emission) {
+                        Ok(ignored) => {}
+                        Err(status) => { parsed = copy analysis.diagnostic; }
+                    }
                 }
             }
             if parsed.code != 0u32 {
@@ -182,6 +191,8 @@ ffi func main() {
             var emitted = true;
             if inspect_expression || inspect_file {
                 emitted = inspect_syntax(source, true);
+            } else if emit_mode {
+                emitted = write_bytes(1u32, emission.output);
             }
             compilation.destroy();
             if !emitted {

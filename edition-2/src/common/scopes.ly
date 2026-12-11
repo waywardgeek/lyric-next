@@ -21,8 +21,14 @@ class SemanticScope {
 
 enum SymbolKind { Type; Function; Parameter; Local; }
 
+// Installed identity, independent of user spelling or declaration storage.
+enum BuiltinKind { None; Print; Println; Assert; }
+
+// Emission-only symbol names are invalid outside the preparation/emission pass.
+const EMISSION_UNASSIGNED: u64 = 18446744073709551615u64;
+
 // Value-only branch snapshot: no object handles or independent model lifetime.
-// Each active conditional pushes one frame on every visible local/parameter.
+// Each active conditional pushes one frame on every visible local.
 struct AssignmentFrame {
     incoming_definite: bool;
     incoming_possible: bool;
@@ -38,6 +44,7 @@ enum AssignmentStep { Begin; Else; Finish; }
 class SemanticSymbol {
     name: Sym;
     kind: SymbolKind;
+    builtin: BuiltinKind;
     semantic_type: SemanticType?;
     mutable_binding: bool;
     definitely_assigned: bool;
@@ -45,6 +52,9 @@ class SemanticSymbol {
     // Temporary extension for nested conditional checking. Empty outside the
     // active branch chain; every success/error exit pops its own frame.
     assignment_frames: [AssignmentFrame];
+    // Temporary emission extension: C declaration number, assigned by the
+    // preparation pass before any body is emitted. Never used for lookup.
+    emission_ordinal: u64;
 
     // Registers with scope and, when present, retains the declaration through
     // its maintained relationship. The caller checks duplicate names first.
@@ -101,7 +111,7 @@ func semantic_error(analysis: SemanticAnalysis, source: SourceFile,
 // Source validation and parser spans guarantee scalar-aligned offsets.
 func semantic_position(source: SourceFile, node: SyntaxNode) -> Position;
 
-// Walk visible local/parameter symbols without changing index membership.
+// Walk visible local symbols without changing index membership.
 // Begin pushes incoming state. Else saves then and restores incoming state.
 // Finish merges continuing arms and pops; false/false restores incoming state,
 // including on failure. Every Begin requires Finish even when an arm fails.

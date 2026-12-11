@@ -48,11 +48,13 @@ func SemanticSymbol.SemanticSymbol(self, scope: SemanticScope, declaration: Synt
     mutable_binding: bool) {
     self.name = name;
     self.kind = kind;
+    self.builtin = BuiltinKind.None;
     self.semantic_type = semantic_type;
     self.mutable_binding = mutable_binding;
     self.definitely_assigned = false;
     self.possibly_assigned = false;
     self.assignment_frames = [];
+    self.emission_ordinal = EMISSION_UNASSIGNED;
     let inserted = scope.symbols.try_insert(self, name);
     assert(inserted);
     if declaration != null {

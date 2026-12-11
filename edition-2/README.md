@@ -20,8 +20,9 @@ in `edition-2/src`; no retired candidate or disposable experiment code is reused
 This is reference-assisted construction, not blind reconstruction. Original C#
 is useful for algorithms and behavior, not a mandate to translate its containers.
 
-Bill initially authorized work through Chapter 3, then explicitly authorized
-Chapter 4 after its cleanup. The current boundary is to stop before Chapter 5.
+Bill initially authorized work through Chapter 3, then Chapter 4 and its cleanup.
+He subsequently authorized autonomous completion and C# comparison through Chapter 5
+while resting. The current boundary is to stop before Chapter 6.
 Consequential design questions and bootstrap/language changes require discussion.
 Each chapter includes applicable checks and a personal C# comparison of size,
 efficiency and readability before a scoped local commit and advancement. Passing
@@ -124,3 +125,18 @@ optimizations; a disposable real-driver recheck covered success and failure life
 See [the review](docs/ch04-implementation-review.md) for exact evidence, comparison
 scope and limits. Human walkthrough and measured speed parity are not established.
 Chapter 5 is not authorized by this completion.
+
+## Chapter 5 completion
+
+The fresh compiler now supports `--emit-c`: checked scalar programs become
+self-contained C with ordered temporaries, checked arithmetic, length-bearing
+byte strings, and active runtime traces. Both compiler optimizations pass the
+80-case runtime grader (each generated program tested at C O0 and O2), plus the
+82-case semantic suite in Chapter 5 mode. Retained source/token/Unicode/parser
+checks, comparison self-check, and explicit PEG165 also passed; the detailed
+record distinguishes the full campaign from the final emission-only follow-up.
+
+See [`docs/ch05-implementation-review.md`](docs/ch05-implementation-review.md) for
+ownership, failed attempts, source/C# comparison, and verification limits. No fair
+same-Chapter-5 C# snapshot or measured speed parity is claimed. Human walkthrough
+and self-compilation remain unperformed. Stop before Chapter 6.

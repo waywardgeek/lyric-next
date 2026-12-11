@@ -60,9 +60,10 @@ func semantic_builtin_type(scope: SemanticScope, table: CanonicalTypes,
 }
 
 func semantic_builtin_function(analysis: SemanticAnalysis, scope: SemanticScope,
-    table: CanonicalTypes, name: Sym, parameter_type: ScalarKind) {
+    table: CanonicalTypes, name: Sym, parameter_type: ScalarKind, builtin: BuiltinKind) {
     let function = SemanticSymbol(scope, null, name, SymbolKind.Function,
         canonical_type(table, ScalarKind.Unit), false);
+    function.builtin = builtin;
     let parameters = SemanticScope(analysis, scope);
     function.function_scope.insert(parameters);
     let parameter = SemanticSymbol(parameters, null, `value`, SymbolKind.Parameter,
@@ -93,9 +94,9 @@ func semantic_builtins(analysis: SemanticAnalysis) {
     semantic_builtin_type(scope, table, `f32`, ScalarKind.F32);
     semantic_builtin_type(scope, table, `f64`, ScalarKind.F64);
     semantic_builtin_type(scope, table, `string`, ScalarKind.ByteArray);
-    semantic_builtin_function(analysis, scope, table, `print`, ScalarKind.ByteArray);
-    semantic_builtin_function(analysis, scope, table, `println`, ScalarKind.ByteArray);
-    semantic_builtin_function(analysis, scope, table, `assert`, ScalarKind.Bool);
+    semantic_builtin_function(analysis, scope, table, `print`, ScalarKind.ByteArray, BuiltinKind.Print);
+    semantic_builtin_function(analysis, scope, table, `println`, ScalarKind.ByteArray, BuiltinKind.Println);
+    semantic_builtin_function(analysis, scope, table, `assert`, ScalarKind.Bool, BuiltinKind.Assert);
 }
 
 // All function names are collected before this pass: even a later function name
@@ -152,6 +153,10 @@ func semantic_declarations(analysis: SemanticAnalysis) -> Result<unit> {
         var declaration: SyntaxNode? = file.syntax_root!.children.get_first();
         while declaration != null {
             let node: SyntaxNode = declaration!;
+            if node.kind is SyntaxKind.DiscardResult {
+                declaration = node.parent.get_next();
+                continue;
+            }
             if !(node.kind is SyntaxKind.Function) {
                 var message: [u8] = "Unsupported top-level semantic construct.";
                 if (node.kind is SyntaxKind.Class) {
@@ -179,7 +184,9 @@ func semantic_declarations(analysis: SemanticAnalysis) -> Result<unit> {
         var declaration: SyntaxNode? = file.syntax_root!.children.get_first();
         while declaration != null {
             let node: SyntaxNode = declaration!;
-            semantic_signature(analysis, file, node)?;
+            if !(node.kind is SyntaxKind.DiscardResult) {
+                semantic_signature(analysis, file, node)?;
+            }
             declaration = node.parent.get_next();
         }
         source = file.sources.get_next();

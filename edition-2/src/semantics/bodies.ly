@@ -205,6 +205,10 @@ func semantic_check(analysis: SemanticAnalysis, executable: bool) -> Result<unit
         var current: SyntaxNode? = source.syntax_root!.children.get_first();
         while current != null {
             let declaration: SyntaxNode = current!;
+            if declaration.kind is SyntaxKind.DiscardResult {
+                current = declaration.parent.get_next();
+                continue;
+            }
             let function = declaration.declared_symbol.get_parent()!;
             var body: SyntaxNode? = declaration.children.get_first();
             while body != null {
