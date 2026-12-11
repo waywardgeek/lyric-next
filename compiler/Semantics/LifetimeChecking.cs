@@ -198,7 +198,12 @@ internal sealed partial class Compilation
                 // no cleanup. Reference parameters instead designate caller storage.
                 cleanupFrames[0].Storage.Add(parameter);
             }
-            if (!parameter.IsReference && !borrowedSelf && parameter.Type is SemanticType ownedParameter)
+            // Maintained relationship participants borrow their handles, just as
+            // lowering does in FunctionLowering. Inventing a release here would
+            // export destruction effects for ordinary children of counted parents.
+            if (!parameter.IsReference && !borrowedSelf
+                && !function.BorrowsParticipantParameter(parameter)
+                && parameter.Type is SemanticType ownedParameter)
             {
                 RegisterHolder(parameter.Declaration!, ownedParameter, true);
             }
@@ -3173,18 +3178,23 @@ internal sealed partial class Compilation
                                     (destination, occurrence, assignedTargets.Count, assignedTargets[occurrence]));
                             }
                         }
-                        // Depth counts backing allocations, not inline fields.
-                        // A component alias must never disarm sibling cleanup.
-                        if (paths[destination].Depth == 0
-                            && !partialHolders.Contains(destination)
-                            && TryStorageHolder(paths[destination].Root, out int replacedHolder))
+                        // Participant links borrow their handles. Structural stores
+                        // must not invent releases; ordinary payloads still own values.
+                        if (target.Fact!.Symbol?.IsManagedHandle() != true)
                         {
-                            Event(target, LifetimeOperation.ReleaseHolder, replacedHolder);
-                            Event(target, KnownEmptyArray(statement.ChildAt(1)) ? LifetimeOperation.MoveHolder : LifetimeOperation.OccupyHolder, replacedHolder);
-                        }
-                        else
-                        {
-                            Release(target, target.Fact!.Type);
+                            // Depth counts backing allocations, not inline fields.
+                            // A component alias must never disarm sibling cleanup.
+                            if (paths[destination].Depth == 0
+                                && !partialHolders.Contains(destination)
+                                && TryStorageHolder(paths[destination].Root, out int replacedHolder))
+                            {
+                                Event(target, LifetimeOperation.ReleaseHolder, replacedHolder);
+                                Event(target, KnownEmptyArray(statement.ChildAt(1)) ? LifetimeOperation.MoveHolder : LifetimeOperation.OccupyHolder, replacedHolder);
+                            }
+                            else
+                            {
+                                Release(target, target.Fact!.Type);
+                            }
                         }
                         if ((paths[destination].Depth > 0 || partialHolders.Contains(destination))
                             && !KnownEmptyArray(statement.ChildAt(1))

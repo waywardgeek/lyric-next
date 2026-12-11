@@ -213,5 +213,38 @@ func main() {
     "LYC328",
 ))
 
+# A counted parent is borrowed while its ordinary dependent is constructed.
+# Structural participant slots must not invent counted releases. Destroying the
+# other owner must still detach the dependent from the surviving counted parent.
+CASES.append((
+    "counted-parent-borrowed-two-owner-binding",
+    """
+alias std.relations as relations
+value class Node {
+    func Node(self) {}
+}
+class Symbol {
+    func Symbol(self) {}
+}
+class Binding {
+    func Binding(self, node: const ref Node, symbol: Symbol) {
+        node.binding.insert(self)
+        symbol.uses.prepend(self)
+    }
+}
+relation relations.OneToOne<Node:binding, Binding:node> owns
+relation relations.LinkedList<Symbol:uses, Binding:symbol> owns
+func main() {
+    let node = Node()
+    let symbol = Symbol()
+    let binding = Binding(const ref node, symbol)
+    assert(node.binding.get_child() != null)
+    symbol.destroy()
+    assert(node.binding.get_child() == null)
+}
+""",
+    b"",
+))
+
 if __name__ == "__main__":
     raise SystemExit(main(CASES, NEGATIVE_CASES, "Chapter 32 relationship type parameters"))

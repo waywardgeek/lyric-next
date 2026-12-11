@@ -656,3 +656,53 @@ The same coder identified residual copy-on-read/value-argument-transfer wording 
 The coder reported a conflict between the ownership section and an execution-consumer summary/reference omission. The governing admitted Chapter 9 paragraph explicitly names owning array elements and yields as designated consumers. Cadence confirmed explicit Move consumption for those operands, with owning Yield consumption before checking remaining region-local pending transfers. Primitive scalar elements and Boolean loop-condition yields are not ownership consumers; counted-scalar elements remain owning consumers. Ordinary aggregate call arguments continue borrowing; counted-scalar owning arguments retain their distinct transfer contract. No RetainForStore or other new opcode is required.
 
 Direct inspection of the current working guide found generic “a consuming operand” wording, not the reported literal RetainForStore list; the edit therefore makes the existing ownership roles explicit rather than claiming to remove that list. Reference omission is not authority to weaken the explicit chapter requirement. Frozen generation, assignment and executable graders remain unchanged; no new test or acceptance gate was requested, and the same coder continues the whole chapter. Lesson: validate consumption by operand ownership role and consume an outgoing yield before testing for abandoned transfers.
+
+## Counted parents in maintained relationships: checker/lowering agreement
+
+Edition 2 Chapter 4 exposed a false `LYC330` when an ordinary identifier binding
+attached first to a counted syntax node and then to its ordinary symbol. The
+model is a real two-parent dependency, not a reason to make symbols counted or
+introduce lifetime wrapper objects.
+
+Two lifetime-checker paths disagreed with existing lowering:
+
+- Parameter setup registered cleanup for maintained relationship participants,
+  although `BorrowsParticipantParameter` makes those handles borrowed.
+- Assignment treated replacement of a structural participant handle as release
+  of an owning counted field. `IsManagedHandle` distinguishes these borrowed
+  links from genuine counted payload fields.
+
+Honor those existing predicates in lifetime analysis as lowering already does.
+Keep parameter storage tracking and assignment events; exclude only the invented
+owned-holder/release effects. Counted payload replacement and genuine last-holder
+cleanup must still propagate destruction of ordinary dependents.
+
+The first parameter-only repair did not solve the reproduction. Diagnostic effect
+tracing exposed the structural-store release as a second cause. The trace was
+removed before verification. Both corrections removed destruction from `insert`'s
+summary, but a by-value counted constructor parameter still caused rejection at
+constructor-exit validation. That check is not removed: argument lowering may
+transfer a fresh counted temporary into the callee, whose cleanup could destroy
+the new dependent before it returns. The constructor instead declares its parent
+as `const ref SyntaxNode`, expressing that it borrows rather than consumes the
+parent. Ordinary symbol ownership and the two-parent model remain unchanged.
+
+The original approved bootstrap rejects the minimal borrowed-parent example;
+the repaired build accepts it. The retained Chapter 32 relationship-parameter
+runner now includes construction plus runtime assertions that destroying the
+symbol detaches the binding from its surviving counted node. It passes at O0 and
+O2 (7 execution cases, 6 rejection cases). Existing Chapter 30 relationships and
+Chapter 14 handles checks also pass. The actual Edition 2 Chapter 4 scope model
+builds with the separate repaired DLL. Additional negative lifetime and compiler
+integration checks are recorded with the final repair evidence; this paragraph
+alone does not claim their completion or adoption of the new bootstrap.
+
+Final verification of this repair: Chapter 30 execution14/rejection9, Chapter 32
+execution7/rejection6 (including the new O0/O2 runtime regression), Chapter 14
+handle contracts2, Chapter 8 static154 and Chapter 25 cleanup refusals2 all passed.
+The actual Edition 2 O0 build and source82/recognition165/trees74/boundaries7 passed.
+All saved stage statuses were zero and stderr empty. The repaired DLL is preserved
+separately, not overwritten onto the original; its SHA-256 is
+`1bbe3b13894cdc1b080dfb1723b061129e58f3b05d931aa437ab5461b0dd93e9`.
+See `edition-2/docs/ch04-bootstrap-binding-repair.md` for exact inputs, artifact
+locations, earlier failed repairs, and verification limits.
