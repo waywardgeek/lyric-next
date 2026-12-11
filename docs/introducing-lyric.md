@@ -401,6 +401,8 @@ func main() {
 }
 ```
 
+Do not end Lyric lines with semicolons; reserve them for separating constructs on the same line.
+
 Newlines end statements (semicolons work too). `let` fixes a binding, `var` lets
 you reassign, and `const` is compile-time. Comments start with `//`. The entry
 point is `func main()`. If that much looks obvious, good — the interesting parts

@@ -1,4 +1,4 @@
-package compiler;
+package compiler
 // Literal facts use permanent type identities and value-only constant payloads.
 // Source validation and lexing have already checked spelling and separators.
 import "common"
@@ -86,7 +86,7 @@ func semantic_integer(analysis: SemanticAnalysis, source: SourceFile,
         let name = semantic_type_name(selected.kind)
         let message = f"Integer literal is outside {name} range."
         return Result<SemanticFact>.Err(semantic_error(analysis, source,
-            semantic_position(source, location), 310u32, message));
+            semantic_position(source, location), 310u32, message))
     }
     return Result<SemanticFact>.Ok(
         SemanticFact(selected, ValueCategory.Value, value))
@@ -96,29 +96,29 @@ func semantic_integer(analysis: SemanticAnalysis, source: SourceFile,
 // unsuffixed arbitrarily large decimal spellings must not overflow hint discovery.
 func semantic_integer_hint(table: CanonicalTypes, source: SourceFile,
     node: SyntaxNode) -> SemanticType? {
-    let end = node.text_offset + node.text_length;
+    let end = node.text_offset + node.text_length
     if node.text_length < 2u64 {
-        return null;
+        return null
     }
-    var marker = end - 2u64;
-    var width = 8u64;
+    var marker = end - 2u64
+    var width = 8u64
     if source.bytes[end - 1u64] != 56u8 {
         if node.text_length < 3u64 {
-            return null;
+            return null
         }
-        marker = end - 3u64;
+        marker = end - 3u64
         // Decode width only after establishing the suffix marker below.
-        width = 0u64;
+        width = 0u64
     }
-    let prefix = source.bytes[marker];
+    let prefix = source.bytes[marker]
     if prefix != 105u8 && prefix != 117u8 {
-        return null;
+        return null
     }
     if width == 0u64 {
-        width = ((source.bytes[end - 2u64] - 48u8) as u64) * 10u64;
-        width += (source.bytes[end - 1u64] - 48u8) as u64;
+        width = ((source.bytes[end - 2u64] - 48u8) as u64) * 10u64
+        width += (source.bytes[end - 1u64] - 48u8) as u64
     }
-    let signed = prefix == 105u8;
+    let signed = prefix == 105u8
     let kind = match width {
         8u64 => {
             if signed {
@@ -148,6 +148,6 @@ func semantic_integer_hint(table: CanonicalTypes, source: SourceFile,
                 ScalarKind.U64
             }
         }
-    };
-    return canonical_type(table, kind);
+    }
+    return canonical_type(table, kind)
 }

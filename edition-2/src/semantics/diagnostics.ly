@@ -1,11 +1,11 @@
-package compiler;
-import "common";
+package compiler
+import "common"
 
 func semantic_unsupported(analysis: SemanticAnalysis, source: SourceFile,
     node: SyntaxNode) -> Status {
-    let name = semantic_kind_name(node.kind);
+    let name = semantic_kind_name(node.kind)
     return semantic_error(analysis, source, semantic_position(source, node),
-        306u32, f"Unsupported semantic construct: {name}.");
+        306u32, f"Unsupported semantic construct: {name}.")
 }
 
 // Mechanical diagnostic names from Common's SyntaxKind vocabulary. Keep the
@@ -122,5 +122,5 @@ func semantic_kind_name(kind: SyntaxKind) -> [u8] {
         While => { "While" }
         Wildcard => { "Wildcard" }
         Yield => { "Yield" }
-    };
+    }
 }

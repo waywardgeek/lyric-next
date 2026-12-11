@@ -1,5 +1,5 @@
-package compiler;
-alias std.relations as relations;
+package compiler
+alias std.relations as relations
 
 // Closed tree vocabulary shared by the parser, inspector, and later passes.
 // Names follow the published tree-shape contract and original C# reference.
@@ -118,12 +118,12 @@ enum SyntaxKind {
 
 // Temporary semantic traversal states. A pending phase resumes after its child;
 // READY separates completed discovery from evaluation. Every exit clears state.
-const SEMANTIC_CLEAR: u8 = 0u8;
-const SEMANTIC_HINT_LEFT_PENDING: u8 = 1u8;
-const SEMANTIC_HINT_RIGHT_PENDING: u8 = 2u8;
-const SEMANTIC_READY: u8 = 3u8;
-const SEMANTIC_VALUE_LEFT_PENDING: u8 = 4u8;
-const SEMANTIC_VALUE_RIGHT_PENDING: u8 = 5u8;
+const SEMANTIC_CLEAR: u8 = 0u8
+const SEMANTIC_HINT_LEFT_PENDING: u8 = 1u8
+const SEMANTIC_HINT_RIGHT_PENDING: u8 = 2u8
+const SEMANTIC_READY: u8 = 3u8
+const SEMANTIC_VALUE_LEFT_PENDING: u8 = 4u8
+const SEMANTIC_VALUE_RIGHT_PENDING: u8 = 5u8
 
 // Counted tree value: locals and direct fields retain draft or accepted nodes.
 // Coordinates refer to the enclosing source's immutable bytes; no source/token
@@ -150,7 +150,7 @@ value class SyntaxNode {
 // Each membership retains its counted child exactly once. Parent and sibling
 // backlinks are structural, not additional counted holders. Generated cleanup
 // detaches/releases children; no handwritten recursive destructor is needed.
-relation relations.DoublyLinkedList<SyntaxNode:children, SyntaxNode:parent> refs;
+relation relations.DoublyLinkedList<SyntaxNode:children, SyntaxNode:parent> refs
 
 // Value diagnostic returned after parsing. A failure publishes no root.
 struct ParseResult {
@@ -158,10 +158,10 @@ struct ParseResult {
     position: Position,
     message: [u8],
 }
-func parse_syntax(source: SourceFile, expression: bool) -> ParseResult;
-ffi func inspect_syntax(source: SourceFile, expression: bool) -> bool;
+func parse_syntax(source: SourceFile, expression: bool) -> ParseResult
+ffi func inspect_syntax(source: SourceFile, expression: bool) -> bool
 
 // Construct a textless single-child wrapper whose full span equals the child's.
 // The child must be unattached. Appending retains it once and establishes its
 // structural parent backlink; the returned counted node owns that membership.
-func syntax_wrap_child(kind: SyntaxKind, child: SyntaxNode) -> SyntaxNode;
+func syntax_wrap_child(kind: SyntaxKind, child: SyntaxNode) -> SyntaxNode

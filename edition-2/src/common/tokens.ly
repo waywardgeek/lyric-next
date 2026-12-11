@@ -1,5 +1,5 @@
-package compiler;
-alias std.relations as relations;
+package compiler
+alias std.relations as relations
 
 // Positions and spans are value-like coordinates in immutable source bytes.
 struct Position {
@@ -31,7 +31,7 @@ class Token {
     func Token(self, source: SourceFile, kind: TokenKind, span: Span,
         suffix_offset: u64, suffix_length: u64, has_value: bool, value: [u8])
 }
-relation relations.ArrayList<SourceFile:tokens, Token:source> owns;
+relation relations.ArrayList<SourceFile:tokens, Token:source> owns
 
 // Value-like diagnostic. Message owns its bytes; no model reference escapes.
 struct LexResult {
@@ -39,9 +39,9 @@ struct LexResult {
     position: Position,
     message: [u8],
 }
-func clear_tokens(source: SourceFile);
+func clear_tokens(source: SourceFile)
 
 // Replace source-owned tokens; failures retain partial tokens for source cleanup.
-func tokenize(source: SourceFile) -> LexResult;
+func tokenize(source: SourceFile) -> LexResult
 
-ffi func inspect_tokens(source: SourceFile) -> bool;
+ffi func inspect_tokens(source: SourceFile) -> bool

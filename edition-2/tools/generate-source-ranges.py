@@ -24,11 +24,11 @@ for low, high in sorted(ranges):
         merged.append((low, high))
 text = '''// Generated from pinned Unicode 16.0.0; do not edit by hand.
 // Unicode license: ../../../unicode/LICENSE.txt from this file.
-package compiler;
+package compiler
 // Immutable scalar values, not object-reference relationships.
 const forbidden_ranges: [u32] = [
 '''
 text += ''.join(f'    {low}u32, {high}u32,\n' for low, high in merged)
-text += '];\n'
+text += ']\n'
 (ROOT / 'src/source/ranges.ly').write_text(text)
 print(f'Generated {len(merged)} source-ban ranges.')

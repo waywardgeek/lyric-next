@@ -3,23 +3,23 @@ package std
 // Recovery categories are closed. Messages describe failures for people;
 // callers must not parse them to decide how to recover.
 pub enum StatusCode {
-    Ok;
-    Cancelled;
-    Unknown;
-    InvalidArgument;
-    OutOfRange;
-    NotFound;
-    AlreadyExists;
-    PermissionDenied;
-    Unauthenticated;
-    ResourceExhausted;
-    DeadlineExceeded;
-    FailedPrecondition;
-    Aborted;
-    Unavailable;
-    Unimplemented;
-    Internal;
-    DataLoss;
+    Ok
+    Cancelled
+    Unknown
+    InvalidArgument
+    OutOfRange
+    NotFound
+    AlreadyExists
+    PermissionDenied
+    Unauthenticated
+    ResourceExhausted
+    DeadlineExceeded
+    FailedPrecondition
+    Aborted
+    Unavailable
+    Unimplemented
+    Internal
+    DataLoss
 }
 
 // Private counted storage shares diagnostic ownership across Status copies.
@@ -75,6 +75,6 @@ pub struct Status {
 // Success comes first so its ordinary enum ordinal is zero. Canonical
 // propagation and Err(OK) enforcement are compiler obligations.
 pub enum Result<T> {
-    Ok(value:T);
-    Err(error:Status);
+    Ok(value:T)
+    Err(error:Status)
 }

@@ -1,11 +1,11 @@
-package compiler;
-import "common";
+package compiler
+import "common"
 
-const SYNTAX_KIND: [u8] = "{\"kind\":";
-const SYNTAX_TEXT: [u8] = ",\"text\":";
-const SYNTAX_CHILDREN: [u8] = ",\"children\":[";
-const SYNTAX_NULL: [u8] = "null";
-const SYNTAX_CLOSE: [u8] = "]}";
+const SYNTAX_KIND: [u8] = "{\"kind\":"
+const SYNTAX_TEXT: [u8] = ",\"text\":"
+const SYNTAX_CHILDREN: [u8] = ",\"children\":["
+const SYNTAX_NULL: [u8] = "null"
+const SYNTAX_CLOSE: [u8] = "]}"
 
 func syntax_kind_name(kind: SyntaxKind) -> [u8] {
     match kind {
@@ -125,43 +125,43 @@ func syntax_kind_name(kind: SyntaxKind) -> [u8] {
 // Walk only this root's tree. Counted cursor holders preserve the current node;
 // maintained links supply traversal, not an auxiliary stack of object handles.
 ffi func inspect_syntax(source: SourceFile, expression: bool) -> bool {
-    let root: SyntaxNode = source.syntax_root!;
-    var node: SyntaxNode = root;
-    var entering = true;
-    var output: [u8] = [];
+    let root: SyntaxNode = source.syntax_root!
+    var node: SyntaxNode = root
+    var entering = true
+    var output: [u8] = []
     while true {
         if entering {
-            append_text(ref output, ref SYNTAX_KIND);
-            let name = syntax_kind_name(node.kind);
-            append_json(ref output, name);
-            append_text(ref output, ref SYNTAX_TEXT);
+            append_text(ref output, ref SYNTAX_KIND)
+            let name = syntax_kind_name(node.kind)
+            append_json(ref output, name)
+            append_text(ref output, ref SYNTAX_TEXT)
             if node.has_text {
                 append_json_span(ref output, source.bytes,
-                    node.text_offset, node.text_length);
+                    node.text_offset, node.text_length)
             } else {
-                append_text(ref output, ref SYNTAX_NULL);
+                append_text(ref output, ref SYNTAX_NULL)
             }
-            append_text(ref output, ref SYNTAX_CHILDREN);
-            let child: SyntaxNode? = node.children.get_first();
+            append_text(ref output, ref SYNTAX_CHILDREN)
+            let child: SyntaxNode? = node.children.get_first()
             if child != null {
-                node = child!;
-                continue;
+                node = child!
+                continue
             }
         }
-        append_text(ref output, ref SYNTAX_CLOSE);
+        append_text(ref output, ref SYNTAX_CLOSE)
         if node == root {
-            break;
+            break
         }
-        let next: SyntaxNode? = node.parent.get_next();
+        let next: SyntaxNode? = node.parent.get_next()
         if next != null {
-            output.push(44u8);
-            node = next!;
-            entering = true;
+            output.push(44u8)
+            node = next!
+            entering = true
         } else {
-            node = node.parent.get_parent()!;
-            entering = false;
+            node = node.parent.get_parent()!
+            entering = false
         }
     }
-    output.push(10u8);
-    return write_bytes(1u32, output);
+    output.push(10u8)
+    return write_bytes(1u32, output)
 }

@@ -4,7 +4,7 @@ package std.io
 // The const reference borrows caller storage without an array-value copy.
 // The inner foreign call exposes those same bytes only during the synchronous call.
 // NativeWrite is shared with the owned File adapter.
-extern "C" func lyric_posix_write(fd:i32, bytes:[u8])->NativeWrite;
+extern "C" func lyric_posix_write(fd:i32, bytes:[u8])->NativeWrite
 
 // One operating-system write, not write-all. A successful short count is useful
 // progress: the caller decides how and when to send the remaining bytes.

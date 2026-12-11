@@ -22,11 +22,17 @@ is useful for algorithms and behavior, not a mandate to translate its containers
 
 Bill initially authorized work through Chapter 3, then Chapter 4 and its cleanup.
 He subsequently authorized autonomous completion and C# comparison through Chapter 5
-while resting. The current boundary is to stop before Chapter 6.
+while resting. Bill subsequently authorized Chapter 6; the current boundary is
+to stop before Chapter 7.
 Consequential design questions and bootstrap/language changes require discussion.
 Each chapter includes applicable checks and a personal C# comparison of size,
 efficiency and readability before a scoped local commit and advancement. Passing
 tests alone does not establish a good model. No publication or installation follows.
+
+Use newline-terminated Lyric statements without redundant trailing semicolons.
+Keep separators when multiple constructs share a line, and preserve required
+semicolons inside generated C or other literal data. Generator templates follow
+the same Lyric style so regeneration does not restore unnecessary punctuation.
 
 From the repository root, select the approved existing bootstrap and runtime
 recorded in `edition-2/docs/ch01-implementation-review.md`:

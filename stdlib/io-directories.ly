@@ -30,8 +30,8 @@ pub struct DirectoryEntry {
     pub is_symlink: bool
 }
 pub enum DirectoryStep {
-    Entry(entry: DirectoryEntry);
-    End;
+    Entry(entry: DirectoryEntry)
+    End
 }
 
 ffi func close_directory_state(state: ptr<NativeDirectory>) -> Status {

@@ -4,7 +4,9 @@ alias std.relations as relations
 // Shared vocabulary only. The compilation owns sources; generated relationship
 // cleanup destroys them and releases their buffers when the compilation dies.
 class Compilation {
-    func Compilation(self, types: CanonicalTypes)
+    // Fixed for one compilation; unsafe removes checks, never typing or ownership.
+    unsafe_mode: bool
+    func Compilation(self, types: CanonicalTypes, unsafe_mode: bool)
 }
 
 // Bytes remain unchanged after loading. Spelling and offsets always refer here.
@@ -41,17 +43,17 @@ extern "C" func host_status(status: i32) -> i32
 
 // Value-like decoder result. Width zero means malformed UTF-8 at this byte.
 struct DecodedScalar {
-    value: u32;
-    width: u64;
+    value: u32
+    width: u64
 }
-func decode(bytes: [u8], offset: u64) -> DecodedScalar;
-func forbidden(value: u32) -> bool;
-func append_number(target: ref [u8], value: u64);
-func append_text(target: ref [u8], text: const ref [u8]);
-func append_json(target: ref [u8], text: [u8]);
-func append_position(target: ref [u8], offset: u64, line: u64, column: u64);
-func write_bytes(channel: u32, bytes: [u8]) -> bool;
+func decode(bytes: [u8], offset: u64) -> DecodedScalar
+func forbidden(value: u32) -> bool
+func append_number(target: ref [u8], value: u64)
+func append_text(target: ref [u8], text: const ref [u8])
+func append_json(target: ref [u8], text: [u8])
+func append_position(target: ref [u8], offset: u64, line: u64, column: u64)
+func write_bytes(channel: u32, bytes: [u8]) -> bool
 
-func append_scalar(target: ref [u8], scalar: u32);
+func append_scalar(target: ref [u8], scalar: u32)
 
-func append_json_span(target: ref [u8], text: [u8], start: u64, length: u64);
+func append_json_span(target: ref [u8], text: [u8], start: u64, length: u64)

@@ -1,6 +1,6 @@
 // Generated from pinned Unicode 16.0.0; do not edit by hand.
 // Unicode license: ../../../unicode/LICENSE.txt from this file.
-package compiler;
+package compiler
 // Immutable scalar values, not object-reference relationships.
 const forbidden_ranges: [u32] = [
     0u32, 8u32,
@@ -24,4 +24,4 @@ const forbidden_ranges: [u32] = [
     113824u32, 113827u32,
     119155u32, 119162u32,
     917504u32, 921599u32,
-];
+]

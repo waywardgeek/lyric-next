@@ -19,10 +19,10 @@ pub struct WriteProgress {
     pub written:u64
     pub status:Status
 }
-extern "C" func lyric_file_open(path:[u8], mode:i32)->NativeOpen;
-extern "C" func lyric_file_read(descriptor:i32, bytes:ref [u8])->NativeRead;
-extern "C" func lyric_file_write(descriptor:i32, bytes:const ref [u8], offset:u64)->NativeWrite;
-extern "C" func lyric_file_close(descriptor:i32)->i32;
+extern "C" func lyric_file_open(path:[u8], mode:i32)->NativeOpen
+extern "C" func lyric_file_read(descriptor:i32, bytes:ref [u8])->NativeRead
+extern "C" func lyric_file_write(descriptor:i32, bytes:const ref [u8], offset:u64)->NativeWrite
+extern "C" func lyric_file_close(descriptor:i32)->i32
 
 // Copies share this owner, not independently closeable copies of its descriptor.
 // -1 means closed. Explicit close reports failure; finalization cannot do so.
