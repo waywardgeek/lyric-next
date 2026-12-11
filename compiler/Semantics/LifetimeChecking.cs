@@ -344,11 +344,63 @@ internal sealed partial class Compilation
             Dictionary<int, List<HashSet<int>>>?[] referentSlots =
                 new Dictionary<int, List<HashSet<int>>>?[graph.Count];
             referentSlots[entry] = new();
-            Queue<int> pending = new();
-            pending.Enqueue(entry);
+            // Summary discovery is monotone. Reverse postorder carries facts
+            // forward through a loop body before revisiting its joins, avoiding
+            // repeated full-state copies caused by breadth-first scheduling.
+            // Validation retains FIFO order so diagnostic selection is unchanged.
+            int[] rank = new int[graph.Count];
+            if (!diagnose)
+            {
+                bool[] visited = new bool[graph.Count];
+                List<int> postorder = new();
+                Stack<(int Node, bool Exit)> traversal = new();
+                traversal.Push((entry, false));
+                while (traversal.Count != 0)
+                {
+                    var item = traversal.Pop();
+                    if (item.Exit)
+                    {
+                        postorder.Add(item.Node);
+                        continue;
+                    }
+                    if (visited[item.Node])
+                    {
+                        continue;
+                    }
+                    visited[item.Node] = true;
+                    traversal.Push((item.Node, true));
+                    for (int edge = graph[item.Node].Next.Count - 1; edge >= 0; edge--)
+                    {
+                        traversal.Push((graph[item.Node].Next[edge], false));
+                    }
+                }
+                for (int i = 0; i < postorder.Count; i++)
+                {
+                    rank[postorder[i]] = postorder.Count - 1 - i;
+                }
+            }
+
+            bool[] queued = new bool[graph.Count];
+            int sequence = 0;
+            PriorityQueue<int, int> pending = new();
+            void Schedule(int node)
+            {
+                // State is merged before scheduling: an already-pending visit
+                // reads every accumulated change. Do not coalesce validation;
+                // preserve its original queue order, including repeated entries.
+                if (!diagnose && queued[node])
+                {
+                    return;
+                }
+                pending.Enqueue(node, diagnose ? sequence++ : rank[node]);
+                queued[node] = true;
+            }
+            Schedule(entry);
             while (pending.Count != 0)
             {
                 int index = pending.Dequeue();
+                // Clear before transfer so a back-edge can schedule us again.
+                queued[index] = false;
                 var step = graph[index];
                 var state = new HashSet<(int Borrow, ((SemanticSymbol? Symbol, SyntaxNode? Temporary) Root, int Depth, int Component) Cause)>(incoming[index]!);
                 HashSet<int> objectState = new(invalidObjects[index]!);
@@ -1104,7 +1156,7 @@ internal sealed partial class Compilation
                         consumedLocals[next] = new(consumedState);
                         targets[next] = CopyTargets(targetState);
                         referentSlots[next] = CopyStorage(storageState);
-                        pending.Enqueue(next);
+                        Schedule(next);
                     }
                     else
                     {
@@ -1145,7 +1197,7 @@ internal sealed partial class Compilation
                             || targetsChanged || incoming[next]!.Count + invalidObjects[next]!.Count
                             + occupiedHolders[next]!.Count + expiredStorage[next]!.Count != before)
                         {
-                            pending.Enqueue(next);
+                            Schedule(next);
                         }
                     }
                 }

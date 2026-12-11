@@ -731,3 +731,38 @@ compiler DLL is byte-identical to the prior counted-participant repair; a comple
 copy comparison found only `stdlib/relations-hash-index.ly` changed. Detailed input
 identity and evidence are in `edition-2/docs/ch04-hash-enumeration.md`. This does
 not establish Chapter 4 semantic-checker completion.
+
+### Lifetime solver scheduling during the fresh Chapter 6 build
+
+The fresh Edition 2 compiler exposed a bootstrap performance problem: an isolated
+header invocation took about 95 seconds, of which 92.53 seconds were lifetime
+analysis. Actual header/C emission took only 0.60 seconds. The build invoked the
+whole compiler separately for C and its header, so the apparent header-generation
+stall was mostly repeated semantic work, not output formatting.
+
+Profiling found ten whole-program summary sweeps over 476 functions. One large
+looping function, `emission_expression`, dominated: mature analyses processed
+81,432 work items for a 1,545-event graph and allocated about 12.39 GB cumulatively
+per call. This was allocation churn, not retained memory. The solver clones flow
+state at each visit, making redundant propagation expensive.
+
+Coalescing already-pending events alone removed only 33 visits and did not solve
+the problem. Reverse-postorder scheduling of summary discovery reduced that
+function to 5,539 visits and about 1.95 GB allocated per discovery pass. Instrumented
+lifetime time fell from 92.53 to 34.56 seconds. These are single-workload timings,
+not a general speed guarantee or a tenfold end-to-end improvement.
+
+The correction keeps the graph, transfer functions, state merges and lifetime
+rules unchanged. An iterative DFS computes reverse-postorder ranks. Discovery
+processes pending events by rank and coalesces duplicate pending entries; incoming
+state is merged before scheduling. Clear the pending flag before transfer so a
+back-edge can schedule the current node again. The final diagnostic pass retains
+its original FIFO order, including duplicates, to preserve diagnostic selection.
+
+The clean candidate passed the existing static lifetime154, counted handles2,
+cleanup refusals2, relationships14 execution/9 rejection, relationship parameters7
+execution/6 rejection, and HashIndex6 execution/4 rejection suites. Applicable
+execution cases were tested at both C optimization levels by their existing
+runners. Instrumented header outputs matched the approved bootstrap byte-for-byte.
+The fresh compiler workload and clean timing evidence are recorded separately in
+`edition-2/docs/ch06-build-profile.md`. No bootstrap lifetime rule was weakened.
