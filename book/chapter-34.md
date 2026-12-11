@@ -706,3 +706,28 @@ separately, not overwritten onto the original; its SHA-256 is
 `1bbe3b13894cdc1b080dfb1723b061129e58f3b05d931aa437ab5461b0dd93e9`.
 See `edition-2/docs/ch04-bootstrap-binding-repair.md` for exact inputs, artifact
 locations, earlier failed repairs, and verification limits.
+
+### Chapter 4: enumerate the scope's owning HashIndex
+
+Edition 2 branch checking must save and restore assignment flags on every visible
+scope-owned symbol. The HashIndex supplied name lookup but no public traversal.
+Adding a parallel list would duplicate membership maintenance; reconstructing
+symbols from syntax would bypass the authoritative scope relationship. Bill
+authorized the narrow library API addition.
+
+Add `P.get_first() -> C?` and `C.get_next() -> C?`, sharing a private `find_from`
+slot scan. The existing child slot backlink supplies the next starting point.
+Skip empty/deleted controls; return null at the end or for a detached child.
+Order is unspecified, traversal costs O(capacity), and no snapshot is allocated.
+Membership/key changes or participant destruction during a traversal are forbidden
+caller operations; changing non-key child payloads is allowed. No mutation detector,
+new object, generator facility, or compiler semantic change was added.
+
+The expanded root `graders/ch32/hash_index.py` passes six execution cases at O0/O2
+and four rejection cases against the isolated library. Its added case checks empty
+and detached endpoints, collisions, growth, deletion holes, exactly-once visitation,
+lookup preservation and surviving backlinks. Existing cases are retained. The
+compiler DLL is byte-identical to the prior counted-participant repair; a complete
+copy comparison found only `stdlib/relations-hash-index.ly` changed. Detailed input
+identity and evidence are in `edition-2/docs/ch04-hash-enumeration.md`. This does
+not establish Chapter 4 semantic-checker completion.

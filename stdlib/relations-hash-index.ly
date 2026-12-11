@@ -22,6 +22,23 @@ pub interface HashIndex<parent P, child C, K> {
             return self.length
         }
 
+        // Enumeration is unordered and scans capacity, not just live length.
+        // Do not change membership, keys, or object lifetimes during a traversal.
+        // Non-key child payloads may change; traversal allocates no snapshot.
+        pub func get_first(self) -> C? {
+            return self.find_from(0u64)
+        }
+        func find_from(self, index: u64) -> C? {
+            var cursor = index
+            while cursor < len(self.controls) {
+                if self.controls[cursor] >= 128u8 {
+                    return self.slots[cursor]
+                }
+                cursor = cursor + 1u64
+            }
+            return null
+        }
+
         // Fingerprints are only a filter: equal hashes never establish identity.
         // Control bytes: zero is empty, one is deleted, high-bit tags occupied.
         func place(self, child: C) {
@@ -179,6 +196,15 @@ pub interface HashIndex<parent P, child C, K> {
         slot: u64
         pub func get_parent(self) -> P? {
             return self.parent
+        }
+        // A detached child has no successor. While attached, resume after its
+        // recorded slot; get_first/get_next together scan each slot at most once.
+        // Any membership mutation invalidates an in-progress enumeration.
+        pub func get_next(self) -> C? {
+            if self.parent == null {
+                return null
+            }
+            return self.parent!.find_from(self.slot + 1u64)
         }
         partial owns destroy(self) {
             if self.parent != null {

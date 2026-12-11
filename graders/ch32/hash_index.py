@@ -192,6 +192,76 @@ func main() {
 CASES.append(("hash-index-direct-struct-key", DIRECT_STRUCT_CASE,
               b"true true true 23\n"))
 
+# Enumerate survivors after growth and deletion, without depending on slot order.
+# Every child's visit flag is checked independently; count/sum alone could hide
+# a duplicate visit paired with a missing child.
+ENUMERATION_CASE = """
+alias std.relations as relations
+struct Key {
+    value: i32
+    pub func get_hash(self) -> u64 { return 0u64 }
+    pub func equals(self, other: Key) -> bool { return self.value == other.value }
+}
+class Table { func Table(self) {} }
+class Entry {
+    key: Key
+    visited: bool
+    func Entry(self, table: Table, key: Key) {
+        self.key = copy key
+        self.visited = false
+        let inserted = table.index.try_insert(self, key)
+        assert(inserted)
+    }
+    pub func get_hash(self) -> u64 { return self.key.get_hash() }
+    pub func key_equals(self, key: Key) -> bool { return self.key.equals(key) }
+}
+relation relations.HashIndex<Table:index, Entry:owner, Key> owns
+func main() {
+    let table = Table()
+    assert(table.index.get_first() == null)
+    var key = 0i32
+    while key < 32i32 {
+        let added = Entry(table, Key { value: key })
+        key = key + 1i32
+    }
+    let removed = table.index.get(Key { value: 7i32 })!
+    table.index.remove(removed)
+    assert(removed.owner.get_next() == null)
+    removed.destroy()
+    let second = table.index.get(Key { value: 18i32 })!
+    second.destroy()
+    var count = 0u64
+    var sum = 0i32
+    var cursor: Entry? = table.index.get_first()
+    while cursor != null {
+        let child: Entry = cursor!
+        assert(!child.visited)
+        assert(child.owner.get_parent() == table)
+        child.visited = true
+        count = count + 1u64
+        sum = sum + child.key.value
+        cursor = child.owner.get_next()
+    }
+    assert(count == 30u64)
+    assert(sum == 471i32)
+    assert(table.index.get_length() == 30u64)
+    key = 0i32
+    while key < 32i32 {
+        let found = table.index.get(Key { value: key })
+        if key == 7i32 || key == 18i32 {
+            assert(found == null)
+        } else {
+            assert(found != null)
+            assert(found!.visited)
+        }
+        key = key + 1i32
+    }
+    table.destroy()
+    println("enumerated")
+}
+"""
+CASES.append(("hash-index-enumeration", ENUMERATION_CASE, b"enumerated\n"))
+
 NEGATIVE_CASES = [
     # Ordinary type arguments may be structs; relationship participants may not.
     ("hash-index-struct-participant", DIRECT_STRUCT_CASE.replace(
