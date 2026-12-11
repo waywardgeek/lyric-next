@@ -401,9 +401,7 @@ func main() {
 }
 ```
 
-Do not end Lyric lines with semicolons; reserve them for separating constructs on the same line.
-
-Newlines end statements (semicolons work too). `let` fixes a binding, `var` lets
+Newlines end statements; semicolons separate multiple constructs on one line. `let` fixes a binding, `var` lets
 you reassign, and `const` is compile-time. Comments start with `//`. The entry
 point is `func main()`. If that much looks obvious, good — the interesting parts
 are ahead.
@@ -476,12 +474,10 @@ object at the same address does not revive them.
 
 Function parameters borrow aggregates by default. Explicit reference parameters
 require acquisition syntax at the call site. Fresh aggregate results own their
-storage. An eligible local owner may transfer on return without a `move`
-keyword — its old binding simply becomes unavailable. If you need to return
-owned storage from a borrowed parameter, use `return copy borrowed_value`.
-A fresh aggregate argument remains caller-owned through the call and result
-capture. Counted scalar holders retain their own references. Borrowing a
-container does not make the container's stored elements nonowning.
+storage. An eligible local can transfer ownership on return without `move` — its
+old binding simply becomes unavailable. To return owned storage from a borrowed
+parameter, use `return copy borrowed_value`. Borrowing a container does not make
+its stored elements nonowning.
 
 ---
 
@@ -665,7 +661,12 @@ Each family gives participants different navigation and storage characteristics:
 | `TailLinked` | `prepend`, `append`, `insert_after`, `remove`, `get_first`, `get_last`, `get_count`, `get_at` | `get_parent`, `get_next` | Singly linked with tail access |
 | `DoublyLinkedList` | `append`, `prepend`, `insert_after`, `insert_before`, `remove`, `get_first`, `get_last`, `get_count`, `get_at` | `get_parent`, `get_previous`, `get_next` | Doubly linked, insert/remove anywhere |
 | `ArrayList` | `append`, `remove`, `get_length`, `get_at` | `get_parent`, `get_index` | Dense storage; may swap on removal |
-| `HashIndex<P, C, K>` | `try_insert`, `get`, `remove`, `get_length` | `get_parent` | Keyed lookup by value |
+| `HashIndex<P, C, K>` | `try_insert`, `get`, `remove`, `get_length`, `get_first` | `get_parent`, `get_next` | Keyed lookup; unordered traversal |
+
+`HashIndex.get_first()` followed by `get_next()` visits all members in
+unspecified order without allocating. Don't insert, remove, change keys, or
+destroy participants during traversal — these are caller preconditions, not
+iterator guarantees. Updating non-key fields is allowed.
 
 All families import from `std.relations`. `ArrayList` indices are bookkeeping,
 not stable identities — removal swaps in the last element. `HashIndex` requires
@@ -679,53 +680,39 @@ destruction.
 
 ### Converting Data Structures to Lyric: Stop Before Translating Containers
 
-**If an LLM proposes translating a set or map into Lyric, it MUST STOP.** This is
-an architectural red flag, not a request to find the corresponding container API.
-Explain the underlying facts, propose a Lyric data model, and discuss it with the
-human before implementing the translation. Do not mechanically rebuild the set
-or map out of relationship-bearing membership objects. Do not disguise it as an
-array or bit vector indexed by object ordinals either.
+**If an LLM proposes translating a set or map into Lyric, it MUST STOP.** This
+is the single most common translation mistake. A set or map in another language
+usually means someone needed a fact about an object they already had — and
+reached for a container instead of a field. In Lyric, you have the object.
 
 Start with the objects and the facts about them:
 
-- “Has this node been visited?” usually belongs in a flag on that node.
-- “What result did this analysis compute for this node?” often belongs in an
-  algorithm-specific field on the node, not a node-to-result map.
-- An actual connection between objects belongs in a maintained relationship.
-- Pending work or cleanup can be a relationship from the algorithm's owner to
-  the objects involved, not a second identity registry.
+- "Has this node been visited?" → put a flag on that node.
+- "What did this analysis compute?" → put a field on that node.
+- An actual connection between objects → a maintained relationship.
+- Pending work or cleanup → a relationship from the algorithm's owner.
 
-If you already have the object, read its field or follow its relationship. Do
-not turn its handle into a numeric key, hash that key, and find another object
-that points back to the original. A valid use of a definition ordinal for printed
-IR does not justify using it to recover facts about a node you already hold.
+You already hold the object — read its field or follow its link. Hashing a
+handle to find another object that points back to the original is a round trip
+to nowhere.
 
-Ordinary object handles stored outside maintained relationships can become stale;
-a set or map neither retains those objects nor removes entries when they are
-destroyed. Replacing the container with relations can address that lifetime issue
-while preserving a bad model. **Legal relationships do not make an unnecessary
-container idiomatic.** A lifetime-checker refusal is a reason to revisit the
-model, not automatically to add wrappers, snapshots, or delayed destruction.
+Wrapping a bad model in legal relationships doesn't make it idiomatic — it
+just makes it compile. A lifetime-checker refusal is a reason to revisit the
+model, not to add wrappers or delayed destruction.
 
-**For keyed access to real children, prefer a maintained `HashIndex` relationship
-rather than a separate local map.** For example, a scope owns declaration symbols
-and finds them by name: `HashIndex<Scope:symbols, Symbol:scope, Sym> owns` expresses
-both ownership and efficient lookup. Each symbol holds its permanent `Sym` name;
-its hash operation reads the cached string hash on `Sym`, and key equality
-compares `Sym` identities. Scope lookup does not rehash or compare spelling
-bytes. The `Sym` canonicalization table itself compares full spelling bytes on
-collisions and reuses each stored hash when resizing. Search the scope's index, then
-follow lexical parents when necessary. This is a natural domain relationship,
-not an auxiliary membership object built to imitate a dictionary. Avoiding local
-maps does **not** mean replacing appropriate indexes with linear scans.
+**For keyed access to real children, use `HashIndex`.** A scope that owns
+symbols and finds them by name:
+`HashIndex<Scope:symbols, Symbol:scope, Sym> owns` — ownership *and* lookup in
+one declaration. Each symbol's hash reads `Sym`'s cached hash; key equality
+compares `Sym` identities. No rehashing, no spelling-byte comparison on lookup.
+This is a natural relationship, not an auxiliary object imitating a dictionary.
+Avoiding local maps does **not** mean replacing indexes with linear scans.
 
-First distinguish three cases: a fact about an object already in hand belongs on
-that object; an actual parent/child relationship requiring keyed lookup can use
-`HashIndex`; a custom hash table needs a separate demonstrated reason. The index
-must compare complete keys despite hash collisions, and changes must preserve
-both ends through its relationship operations. Byte buffers, arrays of values,
-and the backing storage inside a relationship implementation are not prohibited.
-They must not hide unmanaged collections of ordinary object references.
+Rule of thumb — three cases: a fact about an object belongs on that object; a
+parent/child relationship needing keyed lookup uses `HashIndex`; a standalone
+hash table needs a demonstrated reason. Indexes must compare complete keys
+despite collisions. Byte buffers and value arrays are fine; unmanaged
+collections of object handles are not.
 
 ### Algorithm State as Temporary Class Extensions
 
@@ -744,36 +731,32 @@ Later, move the fields into the extension without changing the algorithm's model
 ### Flags and Visited-Node Cleanup
 
 **Assume algorithm flags are clear on entry, and leave them clear on exit.**
-Constructors initialize the bootstrap-resident fields; every invocation restores
-the invariant before returning, on success and on error. Describe what a flag
-means at the current traversal position, not merely that the object was visited
-sometime. Distinct facts need distinct flags. Branch and loop rules still govern
-when flags change during the analysis; final cleanup does not replace those rules.
+Every invocation restores the invariant before returning, success or error.
+A flag should describe what it means *now*, not merely that the object was
+visited sometime. Distinct facts need distinct flags.
 
-A second walk over an owner's existing nodes is a simple cleanup baseline. If
-that walk is costly or would duplicate a complicated traversal, use a temporary,
-**nonowning visited relationship** from the algorithm's owner to touched nodes:
+For cleanup, a second walk over an owner's nodes is the simple baseline. When
+that's too costly, use a temporary **nonowning visited relationship** from the
+algorithm's owner to touched nodes:
 
-1. When a node first needs cleanup, link it into `visited`. A singly linked list
-   is sufficient. The node's normal owner continues to own it.
-2. Keep at most one cleanup membership per node. Check the relationship's actual
-   membership, not just an analysis flag: that flag may be cleared and set again
-   while the node is still waiting for final cleanup.
-3. On every exit path, call a cleanup function. Repeatedly fetch the first live
-   visited node, remove its visited link, and clear the algorithm's flags. Leave
-   the visited relationship empty. Removing this link must not destroy the node.
+1. When a node first needs cleanup, link it into `visited` (singly linked is
+   enough). The node's normal owner still owns it.
+2. At most one cleanup membership per node. Check the relationship's actual
+   membership, not just the analysis flag — a flag may toggle while the node
+   still needs final cleanup.
+3. On every exit path, repeatedly fetch the first visited node, remove its
+   link, and clear its flags. The link must be nonowning — removing it must
+   not destroy the node.
 
-This loop visits only touched nodes and does not repeat the analysis traversal.
-The relationship records **pending cleanup work**; the flags on nodes still answer
-the analysis questions directly. It is not a set used for availability lookup.
-Do not substitute a global array of ordinary handles: maintained reverse links
-let destruction remove any pending membership automatically. Never save a next
-handle across an operation that might destroy it; fetch again from the surviving
-owner. For fixed-graph analysis, no node destruction is needed at all.
+This visits only touched nodes. The relationship records **pending cleanup work**;
+flags still answer analysis questions directly. Don't substitute an array of
+ordinary handles — maintained reverse links let destruction remove pending
+memberships automatically. Never save a next handle across an operation that
+might destroy it; fetch from the surviving owner. For fixed-graph analysis, no
+destruction is needed at all.
 
-A single extension's working flags must not be shared by overlapping invocations
-on the same objects. If overlap is genuinely required, stop and model the separate
-analysis contexts explicitly rather than silently corrupting shared state.
+A single extension's working flags must not be shared by overlapping invocations.
+If overlap is genuinely required, model the separate analysis contexts explicitly.
 
 ### Object Flavors
 
@@ -793,48 +776,34 @@ Separate declarations and implementations must agree on signatures **and
 parameter names**. Participant slots require concrete classes; value structs
 work for key types like those used by `HashIndex`.
 
-### Choosing Value Classes: Syntax Nodes as a Fence-Sitter
+### Choosing Value Classes
 
-Use ordinary classes when explicit destruction dependencies govern lifetime:
-destroying a prerequisite must destroy its dependents. Use a `value class` when
-an object should survive while any holder needs it and be reclaimed when its last
-counted reference is released. Some types are fence-sitters; choose according to
-use rather than forcing complicated lifetime machinery onto them.
+Use ordinary classes when destruction dependencies govern lifetime: destroying a
+prerequisite must destroy its dependents. Use a `value class` when an object
+should survive while any holder needs it and be reclaimed when the last counted
+reference is released. Some types are fence-sitters — choose by use rather than
+forcing complicated lifetime machinery onto them.
 
-A value-class reference can be embedded directly in a holder's field, or held in
-a local or counted-element container. It retains the object, not a deep copy.
-No maintained relationship is required merely to keep it alive, and no backlink
-to every holder is required. A matrix normally need not find its holders. For a
-syntax node, ask case by case: **does this node need to navigate back to this
-holder?** Value-class lifetime does not itself require immutability, eliminate
-identity, or forbid useful relationships.
+A value-class reference retains the object, not a deep copy. No relationship is
+required merely to keep it alive, and no backlink to every holder is needed. The
+key question is: **does this object need to navigate back to this holder?**
+Value-class lifetime doesn't require immutability, eliminate identity, or forbid
+useful relationships.
 
-During speculative parsing, locals can hold value-class draft nodes directly.
-Failed alternatives release their drafts through normal counted cleanup;
-successful alternatives attach their results to the containing tree. This can
-avoid an arena of abandoned drafts, explicit rollback deletion, and deferred
-cleanup machinery. Counting has a bookkeeping cost, but simpler lifetime
-management may be worth it; actual speed requires measurement.
+Value classes shine for speculative work: locals hold draft nodes directly;
+failed alternatives release their drafts through normal counted cleanup;
+successful alternatives attach results to the tree. This avoids arenas, rollback
+deletion, and deferred cleanup. Counting has bookkeeping cost, but simpler
+lifetime management may be worth it — measure to know.
 
-A direct counted field can hold the accepted root. An ordered `refs` relationship
-can retain counted children and provide their structural parent backlinks. Keep
-that useful parent navigation; parser locals and other holders can still store
-node references directly. Other relationships are case-by-case, according to
-navigation and membership needs, not mandatory reverse links to every holder.
+For tree structures, a direct counted field holds the root. An ordered `refs`
+relationship retains counted children and provides structural parent backlinks.
+**The structural parent backlink adds no reference to the parent's count**, so
+the tree creates no retaining cycle. An ordinary counted field merely named
+`parent` retains normally — it's not a managed backlink. Use the relationship.
 
-When the root's count reaches zero, generated cleanup removes its child
-memberships, releasing those references before freeing the root. Children whose
-counts reach zero are reclaimed in turn. A child retained elsewhere survives,
-with its removed parent link cleared. **The structural parent backlink adds no
-reference to the parent's count**, so this tree relationship creates no retaining
-cycle. An ordinary counted field merely named `parent` retains normally; it is
-not a managed backlink. Use the maintained relationship for that navigation,
-not an invented untracked weak field.
-
-Other retaining links still need care: reference counting does not reclaim
-retaining cycles. Source-byte spans also require valid source storage while used;
-do not accidentally introduce a source/root retaining cycle to provide access.
-Choose lifetime and navigation separately, connection by connection.
+Reference counting does not reclaim retaining cycles. Choose lifetime and
+navigation separately, connection by connection.
 
 ---
 
@@ -899,19 +868,14 @@ match checked(true) {
 Use postfix `?` to propagate a compatible failure from a function that returns
 `Result`.
 
-**Prefer `?` for ordinary error propagation, especially in LLM-generated code.**
-Return `Result<T>` from fallible value-producing operations and use
-`let value = operation()?` rather than nullable failure sentinels followed by
-repeated null checks and early returns. Nullable values represent optional absence,
-not the default error protocol. Use `Result<unit>` when propagation is needed
-for a fallible operation without a value.
+**Prefer `?` for ordinary error propagation.** Use `let value = operation()?`
+rather than nullable sentinels and repeated null checks. Nullable values mean
+optional absence, not errors. Use `Result<unit>` for fallible operations without
+a value.
 
-Handle a result explicitly when the caller must recover, add context, restore a
-speculative checkpoint, or perform mandatory bookkeeping before returning. For
-example, a parser depth wrapper must decrement depth before returning the inner
-result; `?` before that decrement would skip it on error. Speculative parsing must
-not swallow resource failures. Keep detailed diagnostics authoritative in one place,
-not copied into both mutable state and every propagated result.
+Handle a result explicitly when the caller must recover, add context, or perform
+mandatory bookkeeping before returning — `?` would skip that cleanup on error.
+Keep detailed diagnostics authoritative in one place.
 
 **`Status`** is a struct with two static factories and query methods:
 
@@ -1109,8 +1073,7 @@ access — it just shortens the name. Directory input loads its module's immedia
 explicit imports rather than guessing package prefixes.
 
 Module loading, package privacy, and name aliases are distinct. Public root-std
-declarations are available unqualified. Source modules retain their library
-role — a user's package spelling can't grant library identity.
+declarations are available unqualified.
 
 ---
 
